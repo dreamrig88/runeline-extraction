@@ -5,6 +5,13 @@ const Balance := preload("res://tools/balance/monte_carlo.gd")
 
 
 func _initialize() -> void:
+	# Start after the autoloads so headless runs can release their audio streams.
+	_run_headless.call_deferred()
+
+
+func _run_headless() -> void:
+	for player in root.find_children("*", "AudioStreamPlayer", true, false):
+		player.stop()
 	# Default to failure even when a script aborts before returning a result.
 	quit(1)
 	if _run():

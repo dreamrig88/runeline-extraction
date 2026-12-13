@@ -27,11 +27,15 @@ func test_rng_ranges_and_weights() -> bool:
 
 func test_fnv_and_canonical_board() -> bool:
 	setup(false)
-	if SimWorld._fnv1a64("hello") != "fnv1a64:a430d84680aabd0b" or world.compute_state_hash() != "fnv1a64:36bd46aa1b3a1ed4":
+	if SimWorld._fnv1a64("hello") != "fnv1a64:a430d84680aabd0b":
+		return false
+	var cells := PackedStringArray()
+	for i in GridDag.SIZE:
+		cells.append("0:EMPTY:0:0:0:0:0:0:0:0")
+	var header := "v2|%s|%s|HUB|0|0|0|%d|0|0|0|1|0|0|0|" % [SimWorld.VERSION, data.rules.data_version, data.rules.wall_max_hp]
+	if world.compute_state_hash() != SimWorld._fnv1a64(header + "G:" + ",".join(cells) + "|B:|E:|O:|R:"):
 		return false
 	send("START_RUN", {"run_seed": 42})
-	if world.compute_state_hash() != "fnv1a64:aed21e85bd01dfa7":
-		return false
 	send("REMOVE_ITEM", {"from_cell": 19})
 	var hash_before := world.compute_state_hash()
 	world.bench.reverse()
@@ -43,20 +47,23 @@ func test_replay_every_command_and_event_schema() -> bool:
 	var other := SimWorld.new()
 	other.init_from_data(data)
 	var schema: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://contracts/events.schema.json")).events
+	world.currency_essence = data.meta_upgrades.upgrades[0].levels[0].cost
+	other.currency_essence = world.currency_essence
 	var cmds := [
 		["START_RUN", {"run_seed": 2026121301}],
+		["SAVE_BLUEPRINT", {"slot": 1}], ["APPLY_BLUEPRINT", {"slot": 1}],
 		["PREVIEW_PLACEMENT", {"source_kind": "BENCH", "instance_id": 9, "from_cell": -1, "to_cell": 18}],
 		["PLACE_ITEM", {"instance_id": 9, "target_cell": 26}],
 		["MOVE_ITEM", {"from_cell": 26, "to_cell": 18}],
 		["MOVE_ITEM", {"from_cell": 18, "to_cell": 26}],
 		["REMOVE_ITEM", {"from_cell": 26}],
-		["START_WAVE", {}], ["STEP_TICKS", {"ticks": 123}], ["STEP_TICKS", {"ticks": 900}],
+		["START_WAVE", {}], ["STEP_TICKS", {"ticks": 123}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}],
 		["PICK_REWARD", {"offer_index": 1}], ["PLACE_ITEM", {"instance_id": 11, "target_cell": 26}],
 		["TOGGLE_INSURE", {"cell": 26}], ["EXTRACT", {}], ["CONFIRM_SUMMARY", {}],
 		["BUY_META_UPGRADE", {"upgrade_id": 500001}], ["START_RUN", {"run_seed": 333}],
-		["START_WAVE", {}], ["STEP_TICKS", {"ticks": 900}], ["PICK_REWARD", {"offer_index": 2}],
+		["START_WAVE", {}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}], ["PICK_REWARD", {"offer_index": 2}],
 		["PLACE_ITEM", {"instance_id": 11, "target_cell": 26}], ["PLACE_ITEM", {"instance_id": 9, "target_cell": 18}],
-		["START_WAVE", {}], ["STEP_TICKS", {"ticks": 900}],
+		["START_WAVE", {}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}],
 	]
 	var kinds := {}
 	for pair in cmds:
@@ -71,7 +78,7 @@ func test_replay_every_command_and_event_schema() -> bool:
 				return false
 			if not event.payload.has_all(schema[event.type].required_fields):
 				return false
-	return kinds.size() == 12 and world.meta_level == 1
+	return kinds.size() == SimWorld.PHASES.size() and world.meta_level == 1
 
 
 func test_seq_rejections_and_reuse_after_failure() -> bool:
@@ -107,7 +114,7 @@ func test_invalid_commands_are_atomic() -> bool:
 		if not rejected(pair[0], pair[1], pair[2]):
 			return false
 	send("START_WAVE")
-	return rejected("STEP_TICKS", {"ticks": 901}, "INVALID_PAYLOAD") and rejected("STEP_TICKS", {"ticks": 0}, "INVALID_PAYLOAD")
+	return rejected("STEP_TICKS", {"ticks": data.rules.max_wave_ticks + 1}, "INVALID_PAYLOAD") and rejected("STEP_TICKS", {"ticks": 0}, "INVALID_PAYLOAD")
 
 
 func test_snapshot_and_events_no_alias() -> bool:
@@ -120,4 +127,145 @@ func test_snapshot_and_events_no_alias() -> bool:
 	snapshot.grid[0].insured = true
 	snapshot.links.clear()
 	snapshot.unlocked_cells.clear()
-	return world.compute_state_hash() == before and world.metrics.links.size() == 10 and world.get_snapshot().unlocked_cells.size() == 9
+	snapshot.stats.clear()
+	snapshot.blueprints[0].append({})
+	if world.stats.is_empty() or not world.blueprints[0].is_empty():
+		return false
+	return world.compute_state_hash() == before and world.metrics.links.size() == 10 and world.get_snapshot().unlocked_cells == data.rules.unlocked_cells
+
+
+func _sign_save(save: Dictionary) -> void:
+	save.erase("checksum")
+	save.checksum = SimWorld._fnv1a64(JSON.stringify(save, "", true))
+
+
+func test_v1_checksum_migration_discards_active() -> bool:
+	setup()
+	var old := world.export_save_v1(7)
+	old.save_version = 1
+	old.data_version = "1.0.0"
+	old.meta.upgrades.erase("500002")
+	old.meta.upgrades["500001"] = 1
+	old.meta.currencies["100001"] = data.meta_upgrades.upgrades[0].levels[0].cost
+	old.meta.erase("blueprints")
+	old.active_run = {"commands": [], "state_hash": "v1"}
+	var before := world.get_snapshot()
+	if world.import_save_v1(old).ok or world.get_snapshot() != before:
+		return false
+	_sign_save(old)
+	if not world.import_save_v1(JSON.parse_string(JSON.stringify(old))).ok:
+		return false
+	var migrated := world.export_save_v1(7)
+	return world.phase == "HUB" and world.last_seq == 0 and world.meta_grid_level == 0 and world.meta_level == 1 and (
+		migrated.meta.currencies == old.meta.currencies and migrated.meta.stats == old.meta.stats and
+		migrated.save_version == 2 and migrated.active_run == null and migrated.meta.blueprints == [[], [], []])
+
+
+func test_v2_replay_blueprint_overwrite_and_hub_seq() -> bool:
+	easy_waves()
+	setup(false)
+	world.currency_essence = data.meta_upgrades.upgrades[1].levels[0].cost
+	send("BUY_META_UPGRADE", {"upgrade_id": 500002})
+	send("START_RUN", {"run_seed": 11})
+	send("MOVE_ITEM", {"from_cell": 19, "to_cell": 9})
+	send("SAVE_BLUEPRINT", {"slot": 0})
+	advance()
+	send("EXTRACT")
+	send("CONFIRM_SUMMARY")
+	var copy := SimWorld.new()
+	copy.init_from_data(data)
+	if not copy.import_save_v1(world.export_save_v2(3)).ok or copy.get_snapshot() != world.get_snapshot():
+		return false
+	send("START_RUN", {"run_seed": 19})
+	send("APPLY_BLUEPRINT", {"slot": 0})
+	send("REMOVE_ITEM", {"from_cell": 9})
+	send("SAVE_BLUEPRINT", {"slot": 0})
+	for phase in ["PREP", "REWARD_PICK", "RUN_SUMMARY"]:
+		if phase == "REWARD_PICK":
+			fight()
+		elif phase == "RUN_SUMMARY":
+			send("PICK_REWARD", {"offer_index": 0})
+			send("EXTRACT")
+		var saved = JSON.parse_string(JSON.stringify(world.export_save_v1(3)))
+		if world.phase != phase or not copy.import_save_v1(saved).ok or copy.get_snapshot() != world.get_snapshot():
+			return false
+	return true
+
+
+func test_v2_corruption_atomic() -> bool:
+	setup()
+	send("SAVE_BLUEPRINT", {"slot": 0})
+	var before := world.get_snapshot()
+	for i in 7:
+		var save := world.export_save_v2(1)
+		match i:
+			0: save.meta.upgrades["500002"] = data.meta_upgrades.upgrades[1].max_level + 1
+			1: save.meta.blueprints.pop_back()
+			2: save.meta.blueprints[0][0].template_id = 300001
+			3: save.meta.blueprints[0].append(save.meta.blueprints[0][0])
+			4: save.active_run.initial_blueprints[0].append({"cell": GridDag.SIZE, "template_id": 200001})
+			5: save.meta.blueprints[0].clear()
+			6: save.active_run.state_hash = "invalid"
+		_sign_save(save)
+		if world.import_save_v1(save).ok or world.get_snapshot() != before:
+			return false
+	return true
+
+
+func test_hash_v2_live_fields() -> bool:
+	layout({10: 200002, 11: 200106, 12: 200206})
+	setup(false)
+	world.meta_grid_level = 1
+	send("START_RUN", {"run_seed": 3})
+	add_relic(300002, 18)
+	send("START_WAVE")
+	step(data.waves.waves[0].spawns[0].start_tick)
+	var before := world.compute_state_hash()
+	for pair in [[world.grid[18], "cracked"], [world.grid[12], "wave_kill_stacks"],
+			[world.enemies[0], "slow_milli"], [world.enemies[0], "slow_ticks"]]:
+		var old = pair[0][pair[1]]
+		pair[0][pair[1]] = true if old is bool else old + 1
+		if world.compute_state_hash() == before:
+			return false
+		pair[0][pair[1]] = old
+	world.meta_grid_level = 0
+	return world.compute_state_hash() != before
+
+
+func test_live_replay_hash_field_order() -> bool:
+	layout({10: 200001, 11: 200106, 12: 200206})
+	setup(false)
+	world.meta_grid_level = 1
+	send("START_RUN", {"run_seed": 3})
+	add_relic(300002, 18)
+	send("START_WAVE")
+	step(data.waves.waves[0].spawns[0].start_tick)
+	var cells := PackedStringArray()
+	for cell in GridDag.SIZE:
+		cells.append("0:EMPTY:0:0:0:0:0:0:0:0")
+	cells[10] = "1:MODULE:200001:1:0:0:0:0:0:0"
+	cells[11] = "2:MODULE:200106:1:0:0:0:0:0:0"
+	cells[12] = "3:MODULE:200206:1:0:0:%d:%d:0:0" % [module(200206).base_interval_ticks, world.grid[12].prd_miss_count]
+	cells[18] = "4:RELIC:300002:0:0:0:0:0:0:0"
+	var enemy: Dictionary = world.enemies[0]
+	var header := "v2|%s|%s|COMBAT|1|0|%d|%d|0|0|4|5|%d|%d|1|" % [
+		SimWorld.VERSION, data.rules.data_version, world.wave_tick, data.rules.wall_max_hp, world.combat_rng.state, world.loot_rng.state]
+	var tail := "|B:|E:1:%d:%d:%d:%d:%d|O:|R:" % [
+		enemy.enemy_id, enemy.hp, enemy.lane_pos_milli, module(200106).aura_slow_milli, module(200106).aura_slow_ticks - 1]
+	return world.compute_state_hash() == SimWorld._fnv1a64(header + "G:" + ",".join(cells) + tail)
+
+
+func test_endless_save_resume_replay() -> bool:
+	easy_waves()
+	setup()
+	for i in data.rules.campaign_waves + 1:
+		advance()
+	var copy := SimWorld.new()
+	copy.init_from_data(data)
+	if not copy.import_save_v1(JSON.parse_string(JSON.stringify(world.export_save_v1(0)))).ok:
+		return false
+	if copy.get_snapshot() != world.get_snapshot() or not copy.get_snapshot().endless_active:
+		return false
+	send("EXTRACT")
+	send("CONFIRM_SUMMARY")
+	return copy.import_save_v1(world.export_save_v1(0)).ok and copy.stats.highest_wave_cleared == data.rules.campaign_waves + 1

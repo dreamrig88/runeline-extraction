@@ -1,10 +1,13 @@
 class_name SimWorld
 extends RefCounted
 ## The host owns persistence and the clock. Only successful writes advance last_seq.
-const VERSION := "1.0.0"
+const VERSION := "2.0.0"
+const CORE := 500001
+const GRID := 500002
 const SCALE := 1000
 const PREVIEW := "CMD_PREVIEW_PLACEMENT"
 const PHASES := {
+	"CMD_SAVE_BLUEPRINT": "PREP", "CMD_APPLY_BLUEPRINT": "PREP",
 	"CMD_START_RUN": "HUB", "CMD_BUY_META_UPGRADE": "HUB",
 	"CMD_PLACE_ITEM": "PREP", "CMD_MOVE_ITEM": "PREP", "CMD_REMOVE_ITEM": "PREP",
 	"CMD_TOGGLE_INSURE": "PREP", PREVIEW: "PREP", "CMD_START_WAVE": "PREP",
@@ -12,6 +15,7 @@ const PHASES := {
 	"CMD_PICK_REWARD": "REWARD_PICK", "CMD_CONFIRM_SUMMARY": "RUN_SUMMARY",
 }
 const FIELDS := {
+	"CMD_SAVE_BLUEPRINT": ["slot"], "CMD_APPLY_BLUEPRINT": ["slot"],
 	"CMD_START_RUN": ["run_seed"], "CMD_BUY_META_UPGRADE": ["upgrade_id"],
 	"CMD_PLACE_ITEM": ["instance_id", "target_cell"], "CMD_MOVE_ITEM": ["from_cell", "to_cell"],
 	"CMD_REMOVE_ITEM": ["from_cell"], "CMD_TOGGLE_INSURE": ["cell"],
@@ -28,6 +32,11 @@ var wave_tick := 0
 var wall_hp := 0
 var currency_essence := 0
 var meta_level := 0
+var meta_grid_level := 0
+var blueprints := []
+var unlocked_cells: Array:
+	get:
+		return _rules.unlocked_cells if meta_grid_level == 0 else _upgrades[GRID].levels[meta_grid_level - 1].unlocked_cells
 var last_seq := 0
 var grid := []
 var bench := []
@@ -43,8 +52,12 @@ var loot_rng := SimRng.new()
 var _data: Dictionary
 var _rules: Dictionary
 var _currency: Dictionary
-var _upgrade: Dictionary
-var _relic: Dictionary
+var _upgrades := {}
+var _relics := {}
+var _initial_blueprints := []
+var _speed_bonus := 0
+var _hp_bonus := 0
+var _groups := []
 var _modules := {}
 var _enemy_specs := {}
 var _waves := {}
@@ -60,7 +73,7 @@ var _journal := []
 
 
 ## Godot's JSON parser can return integral tokens as doubles. Normalize exclusively
-## at the file boundary. Large signed seeds/seqs in SaveV1 use decimal strings.
+## at the file boundary. Large signed seeds/seqs in saves use decimal strings.
 static func _normalize_json(value: Variant) -> Variant:
 	match typeof(value):
 		TYPE_DICTIONARY:
@@ -90,8 +103,12 @@ func init_from_data(data_bundle: Dictionary) -> void:
 	_data = _normalize_json(data_bundle)
 	_rules = _data.rules
 	_currency = _data.currencies.currencies[0]
-	_upgrade = _data.meta_upgrades.upgrades[0]
-	_relic = _data.relics.relics[0]
+	_upgrades.clear()
+	_relics.clear()
+	for spec in _data.meta_upgrades.upgrades:
+		_upgrades[spec.id] = spec
+	for spec in _data.relics.relics:
+		_relics[spec.id] = spec
 	_modules.clear()
 	_enemy_specs.clear()
 	_waves.clear()
@@ -106,8 +123,10 @@ func init_from_data(data_bundle: Dictionary) -> void:
 		_enemy_specs[spec.id] = spec
 	for spec in _data.waves.waves:
 		_waves[spec.wave_index] = spec
-	_dag = GridDag.new(_rules, _modules, _relic)
+	_dag = GridDag.new(_rules, _modules, _relics)
 	meta_level = 0
+	meta_grid_level = 0
+	blueprints = _empty_blueprints()
 	currency_essence = 0
 	last_seq = 0
 	stats = EMPTY_STATS.duplicate()
@@ -115,7 +134,18 @@ func init_from_data(data_bundle: Dictionary) -> void:
 	_clear_run()
 
 
+func _empty_blueprints() -> Array:
+	var slots := []
+	for slot in _rules.blueprint_slots:
+		slots.append([])
+	return slots
+
+
 func _clear_run() -> void:
+	_initial_blueprints = []
+	_groups = []
+	_speed_bonus = 0
+	_hp_bonus = 0
 	grid.resize(GridDag.SIZE)
 	grid.fill(null)
 	bench.clear()
@@ -181,19 +211,26 @@ func _validate(kind: String, seq: int, p: Dictionary) -> String:
 				continue
 			if cell < 0 or cell >= GridDag.SIZE:
 				return "INVALID_CELL"
-			if cell not in _rules.unlocked_cells:
+			if cell not in unlocked_cells:
 				return "CELL_LOCKED"
 	match kind:
 		"CMD_START_RUN":
 			if p.run_seed < 1:
 				return "INVALID_PAYLOAD"
 		"CMD_BUY_META_UPGRADE":
-			if p.upgrade_id != _upgrade.id:
-				return "INVALID_PAYLOAD"
-			if meta_level >= _upgrade.max_level:
+			if not _upgrades.has(p.upgrade_id):
+				return "UNKNOWN_UPGRADE_ID"
+			var level := meta_level if p.upgrade_id == CORE else meta_grid_level
+			var upgrade: Dictionary = _upgrades[p.upgrade_id]
+			if level >= upgrade.max_level:
 				return "MAX_UPGRADE_REACHED"
-			if currency_essence < _upgrade.levels[meta_level].cost:
+			if currency_essence < upgrade.levels[level].cost:
 				return "INSUFFICIENT_CURRENCY"
+		"CMD_SAVE_BLUEPRINT", "CMD_APPLY_BLUEPRINT":
+			if p.slot < 0 or p.slot >= blueprints.size():
+				return "INVALID_BLUEPRINT_SLOT"
+			if kind == "CMD_APPLY_BLUEPRINT" and blueprints[p.slot].is_empty():
+				return "BLUEPRINT_EMPTY"
 		"CMD_PLACE_ITEM", PREVIEW:
 			if kind == PREVIEW and p.source_kind == "GRID":
 				if p.instance_id < -1:
@@ -216,13 +253,15 @@ func _validate(kind: String, seq: int, p: Dictionary) -> String:
 				return "CELL_EMPTY"
 			if item.kind != "RELIC":
 				return "NOT_A_RELIC"
+			if not _relics[item.template_id].insurable:
+				return "RELIC_NOT_INSURABLE"
 			if not item.insured and _insured_ids().size() >= _rules.safe_vault_slots:
 				return "VAULT_FULL"
 		"CMD_EXTRACT":
 			if completed_waves < 1:
 				return "EXTRACT_NOT_AVAILABLE"
 		"CMD_STEP_TICKS":
-			if p.ticks < 1 or p.ticks > 900:
+			if p.ticks < 1 or p.ticks > 1200:
 				return "INVALID_PAYLOAD"
 		"CMD_PICK_REWARD":
 			if p.offer_index < 0 or p.offer_index >= pending_offers.size():
@@ -246,11 +285,24 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 		"CMD_START_RUN":
 			_start_run(p.run_seed, events)
 		"CMD_BUY_META_UPGRADE":
-			var cost: int = _upgrade.levels[meta_level].cost
+			var level := meta_level if p.upgrade_id == CORE else meta_grid_level
+			var cost: int = _upgrades[p.upgrade_id].levels[level].cost
 			currency_essence -= cost
-			meta_level += 1
-			events.append(_event("EVT_META_UPGRADED", {"upgrade_id": _upgrade.id, "new_level": meta_level,
+			if p.upgrade_id == CORE:
+				meta_level += 1
+			else:
+				meta_grid_level += 1
+			events.append(_event("EVT_META_UPGRADED", {"upgrade_id": p.upgrade_id, "new_level": level + 1,
 				"cost_paid": cost, "remaining_currency": currency_essence}))
+		"CMD_SAVE_BLUEPRINT":
+			var layout := []
+			for cell in grid.size():
+				if grid[cell] != null and grid[cell].kind == "MODULE":
+					layout.append({"cell": cell, "template_id": grid[cell].template_id})
+			blueprints[p.slot] = layout
+			events.append(_event("EVT_BLUEPRINT_SAVED", {"slot": p.slot, "module_count": layout.size()}))
+		"CMD_APPLY_BLUEPRINT":
+			_apply_blueprint(p.slot, events)
 		"CMD_PLACE_ITEM":
 			var item: Dictionary = bench.pop_at(_bench_index(p.instance_id))
 			_unload(p.target_cell)
@@ -284,7 +336,7 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 			wave_tick = 0
 			_transition("PREP", events)
 		"CMD_EXTRACT":
-			_finish("EXTRACTED_EARLY", events)
+			_finish("EXTRACTED_FULL" if completed_waves >= _rules.campaign_waves else "EXTRACTED_EARLY", events)
 		"CMD_CONFIRM_SUMMARY":
 			currency_essence = mini(_currency.max_cap, currency_essence + summary.earned_currency)
 			if summary.outcome == "FAILED_VAULT_ONLY":
@@ -305,7 +357,8 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 
 func _grant(kind: String, id: int) -> void:
 	bench.append({"instance_id": _next_instance_id, "kind": kind, "template_id": id,
-		"refine_stacks": 0, "insured": false, "cooldown": 0, "prd_miss_count": 0})
+		"refine_stacks": 0, "insured": false, "cooldown": 0, "prd_miss_count": 0,
+		"cracked": false, "wave_kill_stacks": 0})
 	_next_instance_id += 1
 
 
@@ -317,7 +370,26 @@ func _unload(cell: int) -> void:
 		grid[cell] = null
 
 
+func _apply_blueprint(slot: int, events: Array) -> void:
+	for cell in grid.size():
+		if grid[cell] != null and grid[cell].kind == "MODULE":
+			_unload(cell)
+	var placed := 0
+	for entry in blueprints[slot]:
+		if entry.cell not in unlocked_cells or grid[entry.cell] != null:
+			continue
+		for i in bench.size():
+			if bench[i].kind == "MODULE" and bench[i].template_id == entry.template_id:
+				grid[entry.cell] = bench.pop_at(i)
+				placed += 1
+				break
+	events.append(_event("EVT_BLUEPRINT_APPLIED", {"slot": slot, "placed_count": placed,
+		"skipped_count": blueprints[slot].size() - placed}))
+	_recompute(events)
+
+
 func _start_run(seed_value: int, events: Array) -> void:
+	_initial_blueprints = blueprints.duplicate(true)
 	stats.runs_started += 1
 	combat_rng.state = SimRng.splitmix64(seed_value ^ 0x434F4D4241545F31)
 	loot_rng.state = SimRng.splitmix64(seed_value ^ 0x4C4F4F545F323032)
@@ -329,7 +401,7 @@ func _start_run(seed_value: int, events: Array) -> void:
 		bench[slot.slot_index] = null
 	bench = bench.filter(func(item): return item != null)
 	for i in meta_level:
-		var id: int = _upgrade.levels[i].bonus_starter_module_id
+		var id: int = _upgrades[CORE].levels[i].bonus_starter_module_id
 		if id != 0:
 			_grant("MODULE", id)
 	_transition("PREP", events)
@@ -337,7 +409,7 @@ func _start_run(seed_value: int, events: Array) -> void:
 
 
 func _meta_bonus() -> int:
-	return 0 if meta_level == 0 else _upgrade.levels[meta_level - 1].global_dmg_bonus_milli
+	return 0 if meta_level == 0 else _upgrades[CORE].levels[meta_level - 1].global_dmg_bonus_milli
 
 
 func _recompute(events: Variant = null) -> void:
@@ -364,22 +436,41 @@ func _preview(p: Dictionary) -> Dictionary:
 
 func _start_wave(events: Array) -> void:
 	wave_tick = 0
-	for item in grid:
-		if item != null:
-			item.cooldown = 0
-			item.prd_miss_count = 0
+	_speed_bonus = 0
+	_hp_bonus = 0
+	_transition("COMBAT", events)
+	for item in bench:
+		item.wave_kill_stacks = 0
+	for cell in grid.size():
+		var item = grid[cell]
+		if item == null:
+			continue
+		item.cooldown = 0
+		item.prd_miss_count = 0
+		item.wave_kill_stacks = 0
+		if item.kind == "RELIC":
+			var relic: Dictionary = _relics[item.template_id]
+			_hp_bonus += relic.enemy_hp_bonus_milli
+			if relic.start_wave_wall_heal > 0:
+				var heal := mini(_rules.wall_max_hp - wall_hp, relic.start_wave_wall_heal)
+				wall_hp += heal
+				events.append(_event("EVT_WALL_HEALED", {"amount": heal, "wall_hp": wall_hp,
+					"wall_max_hp": _rules.wall_max_hp}))
+		elif cell in metrics.active_cells:
+			var spec: Dictionary = _modules[item.template_id]
+			wall_hp = maxi(1, wall_hp - spec.start_wave_wall_cost)
+			_speed_bonus = mini(_rules.max_enemy_speed_bonus_milli, _speed_bonus + spec.enemy_speed_bonus_milli)
 	_spawned.clear()
 	_remaining = 0
-	for group in _waves[wave].spawns:
+	_groups = _waves[mini(wave, _rules.campaign_waves)].spawns
+	for group in _groups:
 		_spawned.append(0)
 		_remaining += group.count
-	_transition("COMBAT", events)
 
 
 func _spawn_due(events: Array) -> void:
-	var groups: Array = _waves[wave].spawns
-	for i in groups.size():
-		var group: Dictionary = groups[i]
+	for i in _groups.size():
+		var group: Dictionary = _groups[i]
 		if _spawned[i] >= group.count or wave_tick < group.start_tick:
 			continue
 		if (wave_tick - group.start_tick) % group.interval_ticks != 0:
@@ -387,13 +478,18 @@ func _spawn_due(events: Array) -> void:
 		_spawned[i] += 1
 		_remaining -= 1
 		var spec: Dictionary = _enemy_specs[group.enemy_id]
-		var enemy := {"enemy_uid": _next_enemy_uid, "enemy_id": spec.id, "hp": spec.max_hp,
-			"max_hp": spec.max_hp, "lane_pos_milli": 0}
+		var extra := maxi(0, wave - _rules.campaign_waves)
+		var hp: int = spec.max_hp * (SCALE + extra * _rules.endless_hp_step_milli) / SCALE
+		hp = hp * (SCALE + _hp_bonus) / SCALE
+		var enemy := {"enemy_uid": _next_enemy_uid, "enemy_id": spec.id, "hp": hp,
+			"max_hp": hp, "lane_pos_milli": 0}
 		_next_enemy_uid += 1
 		events.append(_event("EVT_ENEMY_SPAWNED", enemy.duplicate()))
 		enemy.speed = spec.speed_milli_per_tick
 		enemy.wall_damage = spec.wall_damage
-		enemy.def_ratio = SCALE * _rules.defense_k / (spec.defense + _rules.defense_k)
+		enemy.defense = spec.defense + extra * _rules.endless_def_step
+		enemy.slow_milli = 0
+		enemy.slow_ticks = 0
 		enemies.append(enemy)
 
 
@@ -403,21 +499,34 @@ static func _ahead(a: Dictionary, b: Dictionary) -> bool:
 	return a.lane_pos_milli > b.lane_pos_milli
 
 
+static func _highest_hp(a: Dictionary, b: Dictionary) -> bool:
+	return a.hp > b.hp if a.hp != b.hp else _ahead(a, b)
+
+
 func _fire(gun: Dictionary, item: Dictionary, events: Array) -> void:
 	var targets := enemies.duplicate()
-	targets.sort_custom(_ahead)
+	if targets.size() > 1:
+		targets.sort_custom(_highest_hp if gun.target_mode == "HIGHEST_HP" else _ahead)
 	var crit := combat_rng.next_milli() < mini(SCALE, gun.prd_c * (item.prd_miss_count + 1))
 	item.prd_miss_count = 0 if crit else item.prd_miss_count + 1
 	item.cooldown = gun.interval
 	var jitter := combat_rng.next_range_int(_rules.damage_jitter_min_milli, _rules.damage_jitter_max_milli)
-	var d3: int = gun.d2 * (SCALE + (_rules.base_crit_dmg_bonus_milli if crit else 0)) / SCALE
+	var d2: int = gun.d2
+	if item.wave_kill_stacks > 0:
+		var mult: int = gun.mult + gun.ramp * item.wave_kill_stacks
+		d2 = gun.d1 * maxi(_rules.min_dmg_mult_milli, mult) / SCALE
+	var d3: int = d2 * (SCALE + (gun.crit_damage if crit else 0)) / SCALE
 	var d4 := d3 * jitter / SCALE
 	var ids := []
 	var damages := []
 	var count := mini(gun.splash, targets.size())
 	for i in count:
 		var enemy: Dictionary = targets[i]
-		var damage := maxi(1, d4 * enemy.def_ratio / SCALE)
+		var defense: int = enemy.defense * (SCALE - gun.armor_pen_milli) / SCALE
+		var ratio: int = SCALE * _rules.defense_k / (defense + _rules.defense_k)
+		var damage := maxi(1, d4 * ratio / SCALE)
+		enemy.slow_milli = maxi(enemy.slow_milli, gun.slow_milli)
+		enemy.slow_ticks = maxi(enemy.slow_ticks, gun.slow_ticks)
 		enemy.hp -= damage
 		ids.append(enemy.enemy_uid)
 		damages.append(damage)
@@ -427,6 +536,7 @@ func _fire(gun: Dictionary, item: Dictionary, events: Array) -> void:
 		var enemy: Dictionary = targets[i]
 		if enemy.hp <= 0:
 			enemies.erase(enemy)
+			item.wave_kill_stacks = mini(gun.stack_cap, item.wave_kill_stacks + 1)
 			events.append(_event("EVT_ENEMY_KILLED", {"enemy_uid": enemy.enemy_uid, "enemy_id": enemy.enemy_id}))
 
 
@@ -434,15 +544,23 @@ func _leak(uid: int, damage: int, events: Array) -> void:
 	wall_hp -= damage
 	events.append(_event("EVT_WALL_DAMAGED", {"enemy_uid": uid, "damage": damage,
 		"wall_hp": wall_hp, "wall_max_hp": _rules.wall_max_hp}))
+	var cracked := false
+	for cell in grid.size():
+		var item = grid[cell]
+		if item != null and item.kind == "RELIC" and not item.cracked and _relics[item.template_id].fragile:
+			item.cracked = true
+			cracked = true
+			events.append(_event("EVT_RELIC_CRACKED", {"cell": cell, "instance_id": item.instance_id}))
+	if cracked:
+		_recompute(events)
 
 
 func _timeout(events: Array) -> void:
 	for enemy in enemies:
 		_leak(enemy.enemy_uid, enemy.wall_damage, events)
 	enemies.clear()
-	var groups: Array = _waves[wave].spawns
-	for i in groups.size():
-		var group: Dictionary = groups[i]
+	for i in _groups.size():
+		var group: Dictionary = _groups[i]
 		while _spawned[i] < group.count:
 			_leak(_next_enemy_uid, _enemy_specs[group.enemy_id].wall_damage, events)
 			_next_enemy_uid += 1
@@ -463,7 +581,11 @@ func _tick(events: Array) -> void:
 	# Maintain uid order independently of temporary target selection.
 	var leaked := false
 	for enemy in enemies:
-		enemy.lane_pos_milli += enemy.speed
+		enemy.lane_pos_milli += maxi(1, enemy.speed * (SCALE + _speed_bonus - enemy.slow_milli) / SCALE)
+		if enemy.slow_ticks > 0:
+			enemy.slow_ticks -= 1
+			if enemy.slow_ticks == 0:
+				enemy.slow_milli = 0
 		if enemy.lane_pos_milli >= _rules.lane_length_milli:
 			leaked = true
 	if leaked:
@@ -492,29 +614,35 @@ func _win_wave(events: Array) -> void:
 			continue
 		var item: Dictionary = grid[link.to_cell]
 		var old: int = item.refine_stacks
-		if old >= _relic.max_refine_stacks:
+		if old >= _relics[item.template_id].max_refine_stacks:
 			continue
 		var spec: Dictionary = _modules[grid[link.from_cell].template_id]
-		item.refine_stacks = mini(_relic.max_refine_stacks, old + spec.refine_stacks_per_wave)
+		item.refine_stacks = mini(_relics[item.template_id].max_refine_stacks, old + spec.refine_stacks_per_wave)
 		changed = true
 		events.append(_event("EVT_RELIC_REFINED", {"cell": link.to_cell, "instance_id": item.instance_id,
-			"old_stacks": old, "new_stacks": item.refine_stacks, "new_base_value": _dag.relic_value(item.refine_stacks)}))
+			"old_stacks": old, "new_stacks": item.refine_stacks, "new_base_value": _dag.relic_value(grid, link.to_cell, item.refine_stacks)}))
 	if changed:
 		_recompute(events)
-	if wave == _rules.max_waves:
-		_finish("EXTRACTED_FULL", events)
-		return
 	_transition("REWARD_PICK", events)
 	for i in _rules.reward_offer_count:
 		pending_offers.append(_offer_ids[loot_rng.weighted_pick_index(_weights)])
-	for i in _waves[wave].drop_relic_count:
-		pending_relic_templates.append(_waves[wave].drop_relic_id)
+	var endless: bool = wave > _rules.campaign_waves
+	var spec: Dictionary = _waves[mini(wave, _rules.campaign_waves)]
+	var pool: Array = _rules.endless_drop_relic_pool if endless else spec.drop_relic_pool
+	var count: int = 1 if endless else spec.drop_relic_count
+	for i in count:
+		var id: int = spec.drop_relic_id if pool.is_empty() else pool[loot_rng.next_range_int(0, pool.size() - 1)]
+		pending_relic_templates.append(id)
 	events.append(_event("EVT_REWARD_OFFERED", {"wave": wave, "module_offers": pending_offers.duplicate(),
 		"dropped_relic_templates": pending_relic_templates.duplicate()}))
 
 
 func _multiplier(cleared: int) -> int:
-	return _rules.extract_multipliers_milli.get(str(cleared), 0)
+	var last: int = _rules.campaign_waves
+	if cleared <= last:
+		return _rules.extract_multipliers_milli.get(str(cleared), 0)
+	return mini(_rules.endless_mult_cap_milli,
+		_rules.extract_multipliers_milli[str(last)] + (cleared - last) * _rules.endless_mult_step_milli)
 
 
 func _finish(outcome: String, events: Array) -> void:
@@ -523,14 +651,15 @@ func _finish(outcome: String, events: Array) -> void:
 	var secured := []
 	var lost := []
 	var value := 0
-	for item in grid:
+	for cell in grid.size():
+		var item = grid[cell]
 		if item == null or item.kind != "RELIC":
 			continue
 		if failed and not item.insured:
 			lost.append(item.instance_id)
 		else:
 			secured.append(item.instance_id)
-			value += _dag.relic_value(item.refine_stacks)
+			value += _dag.relic_value(grid, cell, item.refine_stacks)
 	for item in bench:
 		if item.kind == "RELIC":
 			lost.append(item.instance_id)
@@ -553,7 +682,9 @@ func get_snapshot() -> Dictionary:
 		"phase": phase, "wave": wave, "completed_waves": completed_waves,
 		"wave_tick": wave_tick, "wall_hp": wall_hp, "wall_max_hp": _rules.wall_max_hp,
 		"currency_essence": currency_essence, "meta_level": meta_level, "last_seq": last_seq,
-		"safe_vault_slots": _rules.safe_vault_slots, "unlocked_cells": _rules.unlocked_cells.duplicate(),
+		"safe_vault_slots": _rules.safe_vault_slots, "unlocked_cells": unlocked_cells.duplicate(),
+		"meta_grid_level": meta_grid_level, "blueprints": blueprints.duplicate(true),
+		"stats": stats.duplicate(), "endless_active": wave > _rules.campaign_waves,
 		"insured_instance_ids": _insured_ids(), "extract_multiplier_milli": _multiplier(completed_waves),
 		"next_wave_multiplier_milli": _multiplier(completed_waves + 1), "grid": cells,
 		"bench": bench.duplicate(true), "enemies": enemies.duplicate(true), "summary": summary.duplicate(true),
@@ -579,10 +710,11 @@ func compute_state_hash() -> String:
 	for cell in grid.size():
 		var item = grid[cell]
 		if item == null:
-			cells.append("0:EMPTY:0:0:0:0:0:0")
+			cells.append("0:EMPTY:0:0:0:0:0:0:0:0")
 		else:
-			cells.append("%d:%s:%d:%d:%d:%d:%d:%d" % [item.instance_id, item.kind, item.template_id,
-				int(cell in metrics.active_cells), item.refine_stacks, int(item.insured), item.cooldown, item.prd_miss_count])
+			cells.append("%d:%s:%d:%d:%d:%d:%d:%d:%d:%d" % [item.instance_id, item.kind, item.template_id,
+				int(cell in metrics.active_cells), item.refine_stacks, int(item.insured), item.cooldown, item.prd_miss_count,
+				int(item.cracked), item.wave_kill_stacks])
 	var sorted := bench.duplicate()
 	sorted.sort_custom(func(a, b): return a.instance_id < b.instance_id)
 	var items := PackedStringArray()
@@ -590,19 +722,28 @@ func compute_state_hash() -> String:
 		items.append("%d:%s:%d:%d" % [item.instance_id, item.kind, item.template_id, item.refine_stacks])
 	var live := PackedStringArray()
 	for enemy in enemies:
-		live.append("%d:%d:%d:%d" % [enemy.enemy_uid, enemy.enemy_id, enemy.hp, enemy.lane_pos_milli])
-	return _fnv1a64("|".join(["v1", VERSION, _rules.data_version, phase, wave, completed_waves,
+		live.append("%d:%d:%d:%d:%d:%d" % [enemy.enemy_uid, enemy.enemy_id, enemy.hp, enemy.lane_pos_milli,
+			enemy.slow_milli, enemy.slow_ticks])
+	return _fnv1a64("|".join(["v2", VERSION, _rules.data_version, phase, wave, completed_waves,
 		wave_tick, wall_hp, currency_essence, meta_level, last_seq, _next_instance_id,
-		combat_rng.state, loot_rng.state, "G:" + ",".join(cells), "B:" + ",".join(items),
+		combat_rng.state, loot_rng.state, meta_grid_level, "G:" + ",".join(cells), "B:" + ",".join(items),
 		"E:" + ",".join(live), "O:" + ",".join(pending_offers), "R:" + ",".join(pending_relic_templates)]))
 
 
 func export_save_v1(updated_unix: int) -> Dictionary:
-	var save := {"save_version": 1, "data_version": _rules.data_version, "updated_unix": updated_unix,
+	return export_save_v2(updated_unix)
+
+
+func export_save_v2(updated_unix: int) -> Dictionary:
+	var save := {"save_version": 2, "data_version": _rules.data_version, "updated_unix": updated_unix,
 		"meta": {"currencies": {str(_currency.id): currency_essence},
-			"upgrades": {str(_upgrade.id): meta_level}, "stats": stats.duplicate()}, "active_run": null}
+			"upgrades": {str(CORE): meta_level, str(GRID): meta_grid_level},
+			"blueprints": blueprints.duplicate(true), "stats": stats.duplicate()}, "active_run": null}
+	if phase == "HUB" and last_seq > 0:
+		save.last_seq = str(last_seq)
 	if phase != "HUB":
-		save.active_run = {"commands": _journal.duplicate(true), "state_hash": compute_state_hash()}
+		save.active_run = {"commands": _journal.duplicate(true), "state_hash": compute_state_hash(),
+			"initial_blueprints": _initial_blueprints.duplicate(true)}
 	save.checksum = _fnv1a64(JSON.stringify(save, "", true))
 	return save
 
@@ -611,10 +752,30 @@ static func _valid_number(value: Variant, cap: int = 0x7fffffffffffffff) -> bool
 	return value is int and value >= 0 and value <= cap
 
 
-func _valid_save(save: Dictionary) -> bool:
-	if not save.get("checksum") is String or not save.get("save_version") is int or save.save_version != 1:
+func _valid_blueprints(slots: Variant) -> bool:
+	if not slots is Array or slots.size() != _rules.blueprint_slots:
 		return false
-	if not save.get("data_version") is String or save.data_version != _rules.data_version:
+	for layout in slots:
+		if not layout is Array or layout.size() > GridDag.SIZE:
+			return false
+		var seen := {}
+		for entry in layout:
+			if not entry is Dictionary or not _valid_number(entry.get("cell"), GridDag.SIZE - 1):
+				return false
+			if seen.has(entry.cell) or not entry.get("template_id") is int or not _modules.has(entry.template_id):
+				return false
+			seen[entry.cell] = true
+	return true
+
+
+func _valid_save(save: Dictionary) -> bool:
+	if not save.get("checksum") is String or not save.get("save_version") is int or save.save_version not in [1, 2]:
+		return false
+	if not save.get("data_version") is String or save.data_version.is_empty():
+		return false
+	if save.save_version == 2 and save.data_version != _rules.data_version:
+		return false
+	if save.has("last_seq") and not _positive_decimal(save.last_seq):
 		return false
 	if not _valid_number(save.get("updated_unix")) or not save.has("active_run") or not save.get("meta") is Dictionary:
 		return false
@@ -624,13 +785,18 @@ func _valid_save(save: Dictionary) -> bool:
 			return false
 	if not _valid_number(meta.currencies.get(str(_currency.id)), _currency.max_cap):
 		return false
-	if not _valid_number(meta.upgrades.get(str(_upgrade.id)), _upgrade.max_level):
+	if not _valid_number(meta.upgrades.get(str(CORE)), _upgrades[CORE].max_level):
 		return false
 	for key in EMPTY_STATS:
 		if not _valid_number(meta.stats.get(key)):
 			return false
-	if meta.stats.highest_wave_cleared > _rules.max_waves:
+	if save.active_run != null and not save.active_run is Dictionary:
 		return false
+	if save.save_version == 2:
+		if not _valid_number(meta.upgrades.get(str(GRID)), _upgrades[GRID].max_level):
+			return false
+		if not _valid_blueprints(meta.get("blueprints")):
+			return false
 	var checksum: String = save.checksum
 	save.erase("checksum")
 	return checksum == _fnv1a64(JSON.stringify(save, "", true))
@@ -640,13 +806,19 @@ static func _positive_decimal(value: Variant) -> bool:
 	return value is String and value.is_valid_int() and int(value) > 0 and str(int(value)) == value
 
 
-func _restore(meta: Dictionary, commands: Array) -> void:
-	_clear_run()
+func _restore(save: Dictionary, commands: Array) -> void:
+	var meta: Dictionary = save.meta
 	phase = "HUB"
 	currency_essence = meta.currencies[str(_currency.id)]
-	meta_level = meta.upgrades[str(_upgrade.id)]
+	meta_level = meta.upgrades[str(CORE)]
+	meta_grid_level = meta.upgrades[str(GRID)]
+	blueprints = meta.blueprints.duplicate(true)
+	last_seq = int(save.get("last_seq", "0"))
+	_clear_run()
 	stats = meta.stats.duplicate()
 	if not commands.is_empty():
+		# Replay from the slots as they existed before any in-run overwrite.
+		blueprints = save.active_run.get("initial_blueprints", meta.blueprints).duplicate(true)
 		stats.runs_started -= 1
 		last_seq = 0
 		for cmd in commands:
@@ -660,12 +832,18 @@ func import_save_v1(save_dict: Dictionary) -> Dictionary:
 	var corrupt := {"ok": false, "code": "SAVE_CORRUPTED"}
 	if not _valid_save(save):
 		return corrupt
+	if save.save_version == 1:
+		save.meta.upgrades[str(GRID)] = 0
+		save.meta.blueprints = _empty_blueprints()
+		save.active_run = null
 	var active = save.active_run
 	var commands := []
 	if active != null:
 		if not active is Dictionary or not active.get("commands") is Array or active.commands.is_empty():
 			return corrupt
 		if not active.get("state_hash") is String or save.meta.stats.runs_started < 1:
+			return corrupt
+		if not _valid_blueprints(active.get("initial_blueprints", save.meta.blueprints)):
 			return corrupt
 		for cmd in active.commands:
 			if not cmd is Dictionary or not cmd.get("type") is String or not cmd.get("payload") is Dictionary:
@@ -683,8 +861,10 @@ func import_save_v1(save_dict: Dictionary) -> Dictionary:
 		# Reject even correctly checksummed journals that cannot reproduce their state.
 		var trial := SimWorld.new()
 		trial.init_from_data(_data)
-		trial._restore(save.meta, commands)
+		trial._restore(save, commands)
+		if trial.blueprints != save.meta.blueprints:
+			return corrupt
 		if trial._journal.size() != commands.size() or trial.compute_state_hash() != active.state_hash:
 			return corrupt
-	_restore(save.meta, commands)
+	_restore(save, commands)
 	return {"ok": true}

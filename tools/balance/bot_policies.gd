@@ -1,21 +1,30 @@
 extends RefCounted
-## All three policies see only public state. No seed lookahead or combat shortcuts.
+## All policies use public state, shared seed schedules and ordinary commands.
 const CONSERVATIVE := "CONSERVATIVE"
 const GREEDY_REFINE := "GREEDY_REFINE"
 const DPS_GREEDY := "DPS_GREEDY"
 const POLICIES := [CONSERVATIVE, GREEDY_REFINE, DPS_GREEDY]
-const BALLISTA := 200201
-const SPLASH := 200202
-const REFINER := 200103
+const GUNS := [200206, 200203, 200202, 200204, 200205, 200201]
+const CATALYSTS := [200102, 200104, 200101, 200105, 200106]
+const SOURCES := [200002, 200001, 200003]
+const REFINERS := [200107, 200103]
 
 var world := SimWorld.new()
 var policy: String
 var error := ""
+var rules: Dictionary
+var relics := {}
+var upgrades := {}
 
 
 func _init(name: String, data: Dictionary) -> void:
 	policy = name
 	world.init_from_data(data)
+	rules = data.rules
+	for spec in data.relics.relics:
+		relics[spec.id] = spec
+	for spec in data.meta_upgrades.upgrades:
+		upgrades[spec.id] = spec
 
 
 func _send(kind: String, payload: Dictionary = {}) -> void:
@@ -27,9 +36,13 @@ func _send(kind: String, payload: Dictionary = {}) -> void:
 
 
 func _pick() -> void:
-	var order := [BALLISTA, SPLASH]
-	if policy == GREEDY_REFINE:
-		order.push_front(REFINER)
+	var order := GUNS + CATALYSTS + SOURCES + REFINERS
+	if world.meta_grid_level > 0 and world.grid[21] == null:
+		order = SOURCES + order
+	elif policy == GREEDY_REFINE and world.meta_grid_level >= 2 and world.grid[22] == null:
+		order = REFINERS + order
+	elif world.grid[26] != null and world.grid[21] != null and world.grid[13] == null:
+		order = CATALYSTS + order
 	var choice := 0
 	for id in order:
 		var index := world.pending_offers.find(id)
@@ -39,68 +52,149 @@ func _pick() -> void:
 	_send("PICK_REWARD", {"offer_index": choice})
 
 
-func _place(id: int, cell: int, insure := false) -> bool:
-	for item in world.bench:
-		if item.template_id == id:
-			_send("PLACE_ITEM", {"instance_id": item.instance_id, "target_cell": cell})
-			if insure:
-				_send("TOGGLE_INSURE", {"cell": cell})
-			return true
-	return false
+func _place(item: Dictionary, cell: int) -> void:
+	_send("PLACE_ITEM", {"instance_id": item.instance_id, "target_cell": cell})
 
 
-func _prepare(jade: int) -> void:
-	if policy == CONSERVATIVE:
-		_place(jade, 26)
-		_place(jade, 28)
-		_send("EXTRACT")
-	elif policy == GREEDY_REFINE:
-		# Trade one prism and one corner gun for two insured, refinable jades.
-		if world.wave == 2:
-			_place(REFINER, 27)
-			_place(jade, 26, true)
-			_place(jade, 28, true)
-		else:
-			_place(REFINER, 18)
+func _fill(cells: Array, ids: Array) -> void:
+	for cell in cells:
+		if cell not in world.unlocked_cells or world.grid[cell] != null:
+			continue
+		for id in ids:
+			var found := false
+			for item in world.bench:
+				if item.template_id == id:
+					_place(item, cell)
+					found = true
+					break
+			if found:
+				break
+
+
+func _arm() -> void:
+	# Extend the starter cross symmetrically. Only deploy guns with a live link.
+	_fill([21, 17], SOURCES)
+	if world.grid[21] != null and world.grid[21].kind == "MODULE":
+		_fill([13, 29], CATALYSTS)
+		if policy == GREEDY_REFINE:
+			_fill([22], REFINERS)
+	if world.grid[17] != null and world.grid[17].kind == "MODULE":
+		_fill([9, 25], CATALYSTS)
+		if policy == GREEDY_REFINE:
+			_fill([16], REFINERS)
+	_fill([26, 3, 35], GUNS)
+	for pair in [[13, 14, 5], [29, 30, 37], [9, 8, 1], [25, 24, 33]]:
+		var item = world.grid[pair[0]]
+		if item != null and item.template_id in CATALYSTS:
+			var refiner_cell := 22 if pair[0] in [13, 29] else 16
+			if policy == GREEDY_REFINE and world.grid[refiner_cell] != null:
+				_fill([pair[2]], GUNS)
+			else:
+				_fill([pair[1], pair[2]], GUNS)
+
+
+func _cargo(final: bool) -> void:
+	var cargo := world.bench.filter(func(item): return item.kind == "RELIC")
+	cargo.sort_custom(func(a, b): return relics[a.template_id].base_value > relics[b.template_id].base_value)
+	var slots := []
+	if final:
+		# At extraction all modules are expendable. Pack adjacent pairs for resonance.
+		if policy == CONSERVATIVE:
+			slots = world.unlocked_cells.duplicate()
+		for cell in world.unlocked_cells:
+			if world.grid[cell] == null and cell not in slots:
+				slots.append(cell)
+		for cell in world.unlocked_cells:
+			if world.grid[cell] != null and world.grid[cell].kind == "MODULE" and cell not in slots:
+				slots.append(cell)
+	elif world.meta_grid_level == 0:
+		slots = [26, 27] if policy == GREEDY_REFINE else [26]
+	elif world.meta_grid_level == 1:
+		slots = [25, 9]
 	else:
-		# Keep all four cross-zone buff pairs. Fill the fourth corner in W2.
-		# Reserve one insured cargo slot for W3 (otherwise full DPS earns zero).
-		if world.wave == 2:
-			if not _place(BALLISTA, 26) and not _place(SPLASH, 26):
-				_place(jade, 26, true)
-		else:
-			if world.grid[26].kind == "MODULE":
-				_place(jade, 26, true)
-			_place(BALLISTA, 10)
+		slots = [23, 15, 31, 8, 24, 32, 36, 34, 38, 0, 2, 4, 6, 7, 39]
+		if policy == GREEDY_REFINE and world.grid[22] != null:
+			slots.push_front(30)
+			slots.push_front(14)
+	var insured := 0
+	for item in world.grid:
+		if item != null and item.insured:
+			insured += 1
+	for cell in slots:
+		if cargo.is_empty():
+			break
+		if cell not in world.unlocked_cells:
+			continue
+		if not final and world.grid[cell] != null and (world.grid[cell].kind == "RELIC" or world.meta_grid_level > 0):
+			continue
+		var item: Dictionary = cargo.pop_front()
+		_place(item, cell)
+		if not final and insured < rules.safe_vault_slots and relics[item.template_id].insurable:
+			_send("TOGGLE_INSURE", {"cell": cell})
+			insured += 1
 
 
-func play(seed_value: int, data: Dictionary) -> Dictionary:
+func _goal() -> int:
+	if policy == CONSERVATIVE:
+		return 1
+	# Limit exposure while building up permanent damage and board space.
+	var goal := 2 + world.meta_level / 2
+	if world.meta_level >= upgrades[SimWorld.CORE].max_level:
+		goal = rules.campaign_waves
+	return mini(goal, rules.campaign_waves)
+
+
+func _buy() -> void:
+	# Buy the cheaper next step, including all affordable upgrades after a windfall.
+	while error.is_empty():
+		var best := 0
+		var cost := world.currency_essence
+		for id in [SimWorld.CORE, SimWorld.GRID]:
+			var level := world.meta_level if id == SimWorld.CORE else world.meta_grid_level
+			if level < upgrades[id].max_level and upgrades[id].levels[level].cost <= cost:
+				best = id
+				cost = upgrades[id].levels[level].cost
+		if best == 0:
+			break
+		_send("BUY_META_UPGRADE", {"upgrade_id": best})
+
+
+func play(seed_value: int) -> Dictionary:
 	var ticks := 0
 	var start_level := world.meta_level
+	var start_grid := world.meta_grid_level
+	var goal := _goal()
 	_send("START_RUN", {"run_seed": seed_value})
-	for i in data.rules.max_waves:
+	for i in goal:
 		if not error.is_empty():
 			return {}
+		_arm()
 		_send("START_WAVE")
-		_send("STEP_TICKS", {"ticks": data.rules.max_wave_ticks})
+		_send("STEP_TICKS", {"ticks": rules.max_wave_ticks})
 		ticks += world.wave_tick
-		if world.phase == "REWARD_PICK":
-			_pick()
-			_prepare(data.relics.relics[0].id)
 		if world.phase == "RUN_SUMMARY":
 			break
+		if world.phase != "REWARD_PICK":
+			return {}
+		_pick()
+		var final := world.completed_waves == goal
+		if not final and policy == GREEDY_REFINE and world.meta_grid_level < 2:
+			if world.grid[18].template_id == 200102:
+				_send("REMOVE_ITEM", {"from_cell": 18})
+				_fill([18], REFINERS)
+		_cargo(final)
+		if final:
+			_send("EXTRACT")
 	if world.phase != "RUN_SUMMARY" or not error.is_empty():
 		return {}
 	var result := world.summary.duplicate()
 	result.ticks = ticks
 	result.start_level = start_level
+	result.start_grid = start_grid
 	var before := world.currency_essence
 	_send("CONFIRM_SUMMARY")
-	var upgrade: Dictionary = data.meta_upgrades.upgrades[0]
-	while world.meta_level < upgrade.max_level and error.is_empty():
-		if world.currency_essence < upgrade.levels[world.meta_level].cost:
-			break
-		_send("BUY_META_UPGRADE", {"upgrade_id": upgrade.id})
+	_buy()
 	result.end_level = world.meta_level
+	result.end_grid = world.meta_grid_level
 	result.net = world.currency_essence - before
 	return result if error.is_empty() else {}

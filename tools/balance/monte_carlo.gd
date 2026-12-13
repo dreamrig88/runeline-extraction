@@ -3,6 +3,9 @@ const Bot := preload("res://tools/balance/bot_policies.gd")
 const PROFILE_RUNS := 100
 const FIRST_SEED := 2026121301
 
+var _gross_rates := {}
+var _net_rates := {}
+
 
 static func _percentiles(values: Array) -> Array:
 	if values.is_empty():
@@ -20,72 +23,120 @@ static func _percent(count: int, total: int) -> String:
 	return "%.2f%%" % (100.0 * count / total)
 
 
+# One independent world per profile. Reduce in seed order regardless of scheduling.
+func _profile(name: String, data: Dictionary, offset: int, count: int) -> Array:
+	var bot := Bot.new(name, data)
+	var results := []
+	for i in count:
+		var seed_value := FIRST_SEED + offset + i
+		var result := bot.play(seed_value)
+		if result.is_empty() or result.ticks <= 0:
+			printerr("FAIL policy=%s seed=%d %s" % [name, seed_value, bot.error])
+			return []
+		results.append(result)
+	return results
+
+
 func _simulate(name: String, data: Dictionary, runs: int) -> bool:
-	var cleared := [0, 0, 0]
-	var attempted := [0, 0, 0]
-	var extracted := [0, 0, 0]
+	var n: int = data.rules.campaign_waves
+	var cleared := []
+	var attempted := []
+	var extracted := []
+	for j in n:
+		cleared.append(0)
+		attempted.append(0)
+		extracted.append(0)
 	var failed := 0
 	var anomalies := []
 	var gross := 0
-	var rates := []
-	var waits := []
-	var by_level := []
-	for i in data.meta_upgrades.upgrades[0].max_level + 1:
-		waits.append([])
-		by_level.append([0, 0, 0, 0])
-	var bot: Bot
-	var last_purchase := 0
-	var elapsed := 0
 	var net := 0
+	var elapsed := 0
+	var rates := []
+	var gross_rates := []
+	var bot := Bot.new(name, data)
+	var grid_at := []
+	var core_at := []
+	for i in bot.upgrades[SimWorld.GRID].max_level:
+		grid_at.append([])
+	for i in bot.upgrades[SimWorld.CORE].max_level:
+		core_at.append([])
+	var period := 1800 * int(data.rules.tick_hz)
+	var profile_ticks := 0
+	var profile_net := 0
+	var profile_gross := 0
+	var batch := mini(6, OS.get_processor_count()) * PROFILE_RUNS
+	var results := []
+	for start in range(0, runs, batch):
+		var threads := []
+		for offset in range(start, mini(start + batch, runs), PROFILE_RUNS):
+			var thread := Thread.new()
+			var count := mini(runs - offset, PROFILE_RUNS)
+			if thread.start(_profile.bind(name, data, offset, count)) != OK:
+				break
+			threads.append(thread)
+		for thread in threads:
+			var profile = thread.wait_to_finish()
+			if profile is Array:
+				results.append_array(profile)
+		if results.size() != mini(start + batch, runs):
+			return false
+		print("  %s %d/%d" % [name, results.size(), runs])
 	for i in runs:
 		if i % PROFILE_RUNS == 0:
-			bot = Bot.new(name, data)
-			last_purchase = i
-			elapsed = 0
-			net = 0
+			profile_ticks = 0
+			profile_net = 0
+			profile_gross = 0
 		var seed_value := FIRST_SEED + i
-		var result := bot.play(seed_value, data)
-		if result.is_empty() or result.ticks <= 0:
-			printerr("FAIL policy=%s seed=%d %s" % [name, seed_value, bot.error])
-			return false
+		var result: Dictionary = results[i]
 		var w: int = result.completed_waves
 		var loss: bool = result.outcome == "FAILED_VAULT_ONLY"
+		if w < 0 or w + int(loss) > n or (w == 0 and not loss):
+			printerr("Invalid wave count at seed ", seed_value)
+			return false
 		if loss:
 			failed += 1
 		else:
 			extracted[w - 1] += 1
 		for j in w + int(loss):
 			attempted[j] += 1
-		by_level[result.start_level][0] += 1
 		for j in w:
 			cleared[j] += 1
-			by_level[result.start_level][j + 1] += 1
-		# Losing a hard wave is expected. Flag unexpected opening losses,
-		# zero-income extractions and breaks in the economy / progression bounds.
-		if w == 0 or (not loss and result.earned_currency == 0) or result.net > result.earned_currency or result.end_level < result.start_level:
+		var spend := 0
+		for level in range(result.start_level, result.end_level):
+			spend += bot.upgrades[SimWorld.CORE].levels[level].cost
+			core_at[level].append(i % PROFILE_RUNS + 1)
+		for level in range(result.start_grid, result.end_grid):
+			spend += bot.upgrades[SimWorld.GRID].levels[level].cost
+			grid_at[level].append(i % PROFILE_RUNS + 1)
+		var cap: int = data.currencies.currencies[0].max_cap
+		var expected := mini(cap, profile_net + result.earned_currency) - spend
+		var multiplier: int = data.rules.failed_vault_multiplier_milli if loss else data.rules.extract_multipliers_milli[str(w)]
+		if w == 0 or (not loss and result.earned_currency == 0) or result.multiplier_milli != multiplier or (
+				result.end_level < result.start_level or result.end_grid < result.start_grid or
+				profile_net + result.net != expected or expected < 0 or result.earned_currency < 0):
 			anomalies.append(seed_value)
-		for level in range(result.start_level + 1, result.end_level + 1):
-			waits[level].append(i + 1 - last_purchase)
-			last_purchase = i + 1
+		profile_gross += result.earned_currency
 		gross += result.earned_currency
 		net += result.net
 		elapsed += result.ticks
+		profile_ticks += result.ticks
+		profile_net += result.net
 		if (i + 1) % PROFILE_RUNS == 0 or i + 1 == runs:
-			rates.append(net * 1800 * data.rules.tick_hz / elapsed)
-	var all_rates := []
+			rates.append(profile_net * period / profile_ticks)
+			gross_rates.append(profile_gross * period / profile_ticks)
+	_gross_rates[name] = gross_rates
+	_net_rates[name] = rates.duplicate()
 	var conditional := []
-	for j in 3:
-		all_rates.append(_percent(cleared[j], runs))
+	for j in n:
 		conditional.append(_percent(cleared[j], attempted[j]))
-	var waiting := []
-	for level in range(1, waits.size()):
-		waiting.append(_percentiles(waits[level]))
-	print("[%s] N=%d clear/all W1..3=%s clear/attempt=%s" % [name, runs, all_rates, conditional])
-	print("  extracted W1..3=%s failed=%d (%s) gross/run=%.2f" % [extracted, failed, _percent(failed, runs), float(gross) / runs])
-	print("  net/30min P10/P50/P90=%s upgrade waits L1..10=%s" % [_percentiles(rates), waiting])
-	print("  L0..10 [starts,W1,W2,W3]=%s" % [by_level])
+	print("[%s] N=%d clears=%s conditional=%s" % [name, runs, cleared, conditional])
+	print("  extracted=%s failed=%d (%s) gross/run=%.2f" % [extracted, failed, _percent(failed, runs), float(gross) / runs])
+	print("  ticks=%d gross=%d net=%d gross/30min=%d net/30min=%d profile net P10/50/90=%s" % [
+		elapsed, gross, net, gross * period / elapsed, net * period / elapsed, _percentiles(rates)])
+	print("  grid purchase run P10/50/90=%s profiles=%s" % [grid_at.map(_percentiles), grid_at.map(func(a): return a.size())])
+	print("  core purchase run P10/50/90=%s" % [core_at.map(_percentiles)])
 	print("  anomaly_seeds=%s" % [anomalies])
-	return true
+	return anomalies.is_empty()
 
 
 func run(data: Dictionary, runs: int) -> bool:
@@ -93,4 +144,13 @@ func run(data: Dictionary, runs: int) -> bool:
 	for name in Bot.POLICIES:
 		if not _simulate(name, data, runs):
 			return false
+	for name in [Bot.DPS_GREEDY, Bot.GREEDY_REFINE]:
+		var gross_wins := 0
+		var net_wins := 0
+		var profiles: int = _gross_rates[name].size()
+		for i in profiles:
+			gross_wins += int(_gross_rates[name][i] > _gross_rates[Bot.CONSERVATIVE][i])
+			net_wins += int(_net_rates[name][i] > _net_rates[Bot.CONSERVATIVE][i])
+		print("  %s vs W1 per 30min: gross wins %d/%d, net wins %d/%d" % [
+			name, gross_wins, profiles, net_wins, profiles])
 	return true
