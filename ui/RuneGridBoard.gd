@@ -140,6 +140,7 @@ func _gui_input(event: InputEvent) -> void:
 				_drag_cur_pos = mb.position
 				if _selected_bench_id > 0:
 					if hit >= 0:
+						_selected_cell = hit
 						place_requested.emit(_selected_bench_id, hit)
 						_selected_bench_id = -1
 						_preview_links.clear()
@@ -150,8 +151,9 @@ func _gui_input(event: InputEvent) -> void:
 					_drag_from_cell = hit
 					_dragging = false
 				elif hit >= 0 and _selected_cell >= 0 and _grid_map.has(_selected_cell):
-					move_requested.emit(_selected_cell, hit)
-					_selected_cell = -1
+					var from_sel := _selected_cell
+					_selected_cell = hit
+					move_requested.emit(from_sel, hit)
 					_preview_links.clear()
 					preview_cleared.emit()
 					queue_redraw()
@@ -172,8 +174,10 @@ func _gui_input(event: InputEvent) -> void:
 					else:
 						# Quick tap behavior
 						if _selected_cell >= 0 and _selected_cell != from_c:
-							move_requested.emit(_selected_cell, from_c)
+							var prev_sel := _selected_cell
 							_selected_cell = from_c
+							move_requested.emit(prev_sel, from_c)
+							cell_selected.emit(from_c)
 						else:
 							_selected_cell = from_c
 							cell_selected.emit(from_c)

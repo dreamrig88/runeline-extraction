@@ -24,6 +24,7 @@ var _tick_accum: float = 0.0
 var _combat_speed: int = 1
 var _selected_bench_id: int = -1
 var _selected_grid_cell: int = -1
+var _bench_render_key: String = ""
 var _toast_timer: float = 0.0
 
 # UI Views
@@ -219,7 +220,10 @@ func _handle_events(events: Array) -> void:
 func _persist_save() -> void:
 	if _sim != null and _sim.has_method("export_save_v1"):
 		var save_dict: Dictionary = _sim.export_save_v1(int(Time.get_unix_time_from_system()))
-		PlatformAdapter.save_state_dict(save_dict)
+		var ok := PlatformAdapter.save_state_dict(save_dict)
+		if not ok:
+			push_error("Failed to persist SaveV1 to storage.")
+			_show_toast("⚠ 存档写入失败，请检查存储空间或浏览器权限", 4.0)
 
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
@@ -235,11 +239,9 @@ func _process(delta: float) -> void:
 		while _tick_accum >= TICK_DURATION and steps < 4:
 			_tick_accum -= TICK_DURATION
 			steps += 1
-			var evts := _dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
+			_dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
 			if str(_last_snapshot.get("phase", "")) != "COMBAT":
 				_tick_accum = 0.0
-				break
-			if evts.is_empty():
 				break
 	else:
 		_tick_accum = 0.0
@@ -437,11 +439,14 @@ func _build_battle_view() -> void:
 	_grid_board.preview_cleared.connect(_render_normal_telemetry)
 	_grid_board.move_requested.connect(func(fc: int, tc: int) -> void:
 		AudioManager.play_sfx("sfx_place")
+		_selected_grid_cell = tc
+		_selected_bench_id = -1
 		_dispatch_write("CMD_MOVE_ITEM", {"from_cell": fc, "to_cell": tc})
 	)
 	_grid_board.place_requested.connect(func(iid: int, tc: int) -> void:
 		AudioManager.play_sfx("sfx_place")
 		_selected_bench_id = -1
+		_selected_grid_cell = tc
 		_dispatch_write("CMD_PLACE_ITEM", {"instance_id": iid, "target_cell": tc})
 	)
 	_grid_board.remove_requested.connect(func(fc: int) -> void:
@@ -860,10 +865,17 @@ func _refresh_inspector_bar() -> void:
 	_inspector_lbl.text = "拖拽或点选黄金格/暂存栏模块；悬停可 0 延迟预览 DPS 与精炼价差（右键快捷卸回）"
 
 func _refresh_bench_tray(is_prep: bool) -> void:
+	var bench: Array = _last_snapshot.get("bench", [])
+	var key_parts := PackedStringArray([str(is_prep), str(_selected_bench_id)])
+	for b in bench:
+		key_parts.append("%d:%d:%d" % [int(b["instance_id"]), int(b["template_id"]), int(b.get("refine_stacks", 0))])
+	var new_key := "|".join(key_parts)
+	if new_key == _bench_render_key:
+		return
+	_bench_render_key = new_key
+
 	for child in _bench_box.get_children():
 		child.queue_free()
-
-	var bench: Array = _last_snapshot.get("bench", [])
 	var unplaced_relics := 0
 	for b in bench:
 		if str(b.get("kind", "")) == "RELIC":
