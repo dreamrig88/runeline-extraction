@@ -53,6 +53,33 @@ func advance_enemy_motion_one_tick() -> void:
 		var e: Dictionary = _enemies[uid]
 		e["lane_pos_milli"] = mini(_lane_length_milli, int(e["lane_pos_milli"]) + int(e["speed"]))
 
+func sync_enemies_from_snapshot(snap_enemies: Array) -> void:
+	var alive_uids := {}
+	for se in snap_enemies:
+		var uid := int(se.get("enemy_uid", 0))
+		alive_uids[uid] = true
+		if _enemies.has(uid):
+			_enemies[uid]["hp"] = int(se.get("hp", _enemies[uid]["hp"]))
+			_enemies[uid]["lane_pos_milli"] = int(se.get("lane_pos_milli", _enemies[uid]["lane_pos_milli"]))
+		else:
+			var eid := int(se.get("enemy_id", 0))
+			var def: Dictionary = _enemy_defs.get(eid, {})
+			var y_lane: float = 0.54 if bool(def.get("is_elite", false)) else (0.34 + float(uid % 5) * 0.105)
+			_enemies[uid] = {
+				"enemy_id": eid,
+				"hp": int(se.get("hp", 1)),
+				"max_hp": maxi(1, int(se.get("max_hp", int(def.get("max_hp", 1))))),
+				"lane_pos_milli": int(se.get("lane_pos_milli", 0)),
+				"speed": int(def.get("speed_milli_per_tick", 40)),
+				"is_elite": bool(def.get("is_elite", false)),
+				"hit_flash": 0.0,
+				"y_lane": y_lane,
+			}
+	for uid in _enemies.keys():
+		if not alive_uids.has(uid):
+			_enemies.erase(uid)
+	queue_redraw()
+
 func apply_events(events: Array) -> void:
 	for evt in events:
 		var etype: String = str(evt.get("type", ""))

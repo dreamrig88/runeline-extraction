@@ -122,6 +122,15 @@ func _init_simulation() -> void:
 			_show_toast("旧存档校验异常，已备份并重置新档", 3.5)
 
 	_last_snapshot = _sim.get_snapshot()
+	_seq = int(_last_snapshot.get("last_seq", 0))
+	_last_links = _last_snapshot.get("links", [])
+	_last_summary_event = _last_snapshot.get("summary", {})
+	if str(_last_snapshot.get("phase", "")) == "REWARD_PICK":
+		_last_reward_event = {
+			"wave": int(_last_snapshot.get("wave", 1)),
+			"module_offers": _last_snapshot.get("pending_offers", []),
+			"dropped_relic_templates": _last_snapshot.get("pending_relic_templates", []),
+		}
 
 func _next_seq() -> int:
 	_seq += 1
@@ -138,6 +147,8 @@ func _dispatch_write(cmd_type: String, payload: Dictionary = {}) -> Array:
 	var events: Array = _sim.dispatch(cmd)
 	_handle_events(events)
 	_last_snapshot = _sim.get_snapshot()
+	if _last_snapshot.has("links"):
+		_last_links = _last_snapshot.get("links", [])
 	_refresh_all_views()
 	return events
 
@@ -228,7 +239,6 @@ func _process(delta: float) -> void:
 			if str(_last_snapshot.get("phase", "")) != "COMBAT":
 				_tick_accum = 0.0
 				break
-			_combat_stage.advance_enemy_motion_one_tick()
 			if evts.is_empty():
 				break
 	else:
@@ -694,7 +704,10 @@ func _refresh_hub_view() -> void:
 	var levels: Array = _upgrade_def.get("levels", [])
 
 	_hub_currency_lbl.text = "灵髓库存：%d" % essence
-	var stats: Dictionary = _last_snapshot.get("stats", {})
+	var stats: Dictionary = {}
+	if _sim != null and _sim.has_method("export_save_v1"):
+		var sv: Dictionary = _sim.export_save_v1(0)
+		stats = sv.get("meta", {}).get("stats", {})
 	_hub_stats_lbl.text = "累计下潜：%d  |  成功撤离：%d  |  翻车：%d  |  带出古玉：%d" % [
 		int(stats.get("runs_started", 0)),
 		int(stats.get("runs_extracted", 0)),
@@ -738,6 +751,8 @@ func _refresh_battle_view(phase: String) -> void:
 
 	var is_prep := (phase == "PREP")
 	_combat_stage.sync_header(wave, hp, max_hp, phase == "COMBAT", wave_name)
+	if phase == "COMBAT":
+		_combat_stage.sync_enemies_from_snapshot(_last_snapshot.get("enemies", []))
 	_grid_board.set_editable(is_prep)
 	_grid_board.update_from_snapshot(_last_snapshot, _last_links)
 
@@ -899,8 +914,8 @@ func _refresh_reward_overlay() -> void:
 	for child in _reward_cards_box.get_children():
 		child.queue_free()
 
-	var dropped: Array = _last_reward_event.get("dropped_relic_templates", [])
-	var offers: Array = _last_reward_event.get("module_offers", [])
+	var dropped: Array = _last_reward_event.get("dropped_relic_templates", _last_snapshot.get("pending_relic_templates", []))
+	var offers: Array = _last_reward_event.get("module_offers", _last_snapshot.get("pending_offers", []))
 	_reward_sub_lbl.text = "本波战利品：获得 %d 件【未铭刻古玉】！请选择 1 件战术模块一并带入下波整备：" % dropped.size()
 
 	for i in range(offers.size()):
@@ -922,13 +937,16 @@ func _refresh_reward_overlay() -> void:
 		_reward_cards_box.add_child(btn)
 
 func _refresh_summary_overlay() -> void:
-	var out := str(_last_summary_event.get("outcome", "EXTRACTED_EARLY"))
-	var cw := int(_last_summary_event.get("completed_waves", 0))
-	var mult := float(int(_last_summary_event.get("multiplier_milli", 1000))) / 1000.0
-	var sec := int(_last_summary_event.get("relics_secured", 0))
-	var lost := int(_last_summary_event.get("relics_lost", 0))
-	var earn := int(_last_summary_event.get("earned_currency", 0))
-	var h := str(_last_summary_event.get("state_hash", ""))
+	var src: Dictionary = _last_summary_event if not _last_summary_event.is_empty() else _last_snapshot.get("summary", {})
+	var out := str(src.get("outcome", "EXTRACTED_EARLY"))
+	var cw := int(src.get("completed_waves", 0))
+	var mult := float(int(src.get("multiplier_milli", 1000))) / 1000.0
+	var raw_sec: Variant = src.get("relics_secured", 0)
+	var raw_lost: Variant = src.get("relics_lost", 0)
+	var sec: int = (raw_sec as Array).size() if typeof(raw_sec) == TYPE_ARRAY else int(raw_sec)
+	var lost: int = (raw_lost as Array).size() if typeof(raw_lost) == TYPE_ARRAY else int(raw_lost)
+	var earn := int(src.get("earned_currency", 0))
+	var h := str(src.get("state_hash", ""))
 
 	match out:
 		"EXTRACTED_FULL":

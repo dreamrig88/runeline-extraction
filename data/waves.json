@@ -29,7 +29,7 @@
       "name": "瘴雾潜影",
       "domain": "cs",
       "is_elite": false,
-      "max_hp": 360,
+      "max_hp": 430,
       "defense": 25,
       "speed_milli_per_tick": 45,
       "wall_damage": 8
@@ -40,7 +40,7 @@
       "name": "鎏金刑官",
       "domain": "cs",
       "is_elite": true,
-      "max_hp": 1400,
+      "max_hp": 1850,
       "defense": 40,
       "speed_milli_per_tick": 30,
       "wall_damage": 25
@@ -51,7 +51,7 @@
       "name": "黑曜重甲傀",
       "domain": "cs",
       "is_elite": false,
-      "max_hp": 460,
+      "max_hp": 410,
       "defense": 50,
       "speed_milli_per_tick": 40,
       "wall_damage": 10
@@ -62,7 +62,7 @@
       "name": "深渊镇守者",
       "domain": "cs",
       "is_elite": true,
-      "max_hp": 3200,
+      "max_hp": 2550,
       "defense": 60,
       "speed_milli_per_tick": 24,
       "wall_damage": 40
