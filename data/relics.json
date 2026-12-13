@@ -1,17 +1,61 @@
 {
-  "data_version": "1.0.0",
+  "data_version": "2.0.0",
   "relics": [
     {
-      "id": 300001,
-      "code": "UNCARVED_JADE",
-      "name": "未铭刻古玉",
-      "domain": "cs",
-      "currency_id": 100001,
-      "base_value": 100,
-      "refine_bonus_per_stack_milli": 600,
-      "max_refine_stacks": 3,
-      "deprecated": false,
-      "desc": "占 1 格战术空间。置于棋盘方可撤离变现；贴靠通电炼金坩埚过波可逐层精炼升值（最高 2.8x）。"
+      "id": 300001, "code": "UNCARVED_JADE", "name": "未铭刻古玉", "domain": "cs", "currency_id": 100001,
+      "base_value": 100, "refine_bonus_per_stack_milli": 600, "max_refine_stacks": 3, "deprecated": false,
+      "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 0,
+      "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
+      "desc": "标准精炼古玉：基础 100，每层精炼 +60%（上限 3 层 2.8x）。"
+    },
+    {
+      "id": 300002, "code": "FRAGILE_CHALICE", "name": "易碎琉璃盏", "domain": "cs", "currency_id": 100001,
+      "base_value": 240, "refine_bonus_per_stack_milli": 500, "max_refine_stacks": 3, "deprecated": false,
+      "insurable": true, "fragile": true, "neighbor_turret_dmg_penalty_milli": 0,
+      "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
+      "desc": "【易碎高价】基础 240，每层 +50%；一旦城墙受损即刻碎裂，最终估值折半！"
+    },
+    {
+      "id": 300003, "code": "GREED_BLOOD_JADE", "name": "贪婪血玉", "domain": "cs", "currency_id": 100001,
+      "base_value": 180, "refine_bonus_per_stack_milli": 900, "max_refine_stacks": 3, "deprecated": false,
+      "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 200,
+      "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
+      "desc": "【诅咒天价】基础 180，每层暴涨 +90%；代价：吞噬四邻炮台 -20% 伤害！"
+    },
+    {
+      "id": 300004, "code": "CALAMITY_BELL", "name": "招灾铜铃", "domain": "cs", "currency_id": 100001,
+      "base_value": 200, "refine_bonus_per_stack_milli": 750, "max_refine_stacks": 3, "deprecated": false,
+      "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 0,
+      "enemy_hp_bonus_milli": 180, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
+      "desc": "【招灾豪赌】基础 200，每层 +75%；置盘期间令本波全体敌人血量 +18%。"
+    },
+    {
+      "id": 300005, "code": "WARDING_SEAL", "name": "青铜镇魂印", "domain": "cs", "currency_id": 100001,
+      "base_value": 90, "refine_bonus_per_stack_milli": 450, "max_refine_stacks": 3, "deprecated": false,
+      "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 0,
+      "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 6, "pair_bonus_milli": 0,
+      "desc": "【护主避险】基础 90，每层 +45%；每波开战前自动修复城墙 +6 HP。"
+    },
+    {
+      "id": 300006, "code": "VOID_STAR_CORE", "name": "虚空星核", "domain": "cs", "currency_id": 100001,
+      "base_value": 150, "refine_bonus_per_stack_milli": 1000, "max_refine_stacks": 4, "deprecated": false,
+      "insurable": false, "fragile": false, "neighbor_turret_dmg_penalty_milli": 0,
+      "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
+      "desc": "【禁保奇物】基础 150，每层 +100%（上限 4 层 5.0x！）；禁止上保险锁，翻车必丢！"
+    },
+    {
+      "id": 300007, "code": "TWIN_SPIRIT_DISC", "name": "双生灵璧", "domain": "cs", "currency_id": 100001,
+      "base_value": 130, "refine_bonus_per_stack_milli": 600, "max_refine_stacks": 3, "deprecated": false,
+      "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 0,
+      "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 0, "pair_bonus_milli": 400,
+      "desc": "【成双共鸣】基础 130，每层 +60%；若四邻存在另一件任意奇物，结算时额外 +40% 溢价！"
+    },
+    {
+      "id": 300008, "code": "DRAGON_ABYSS_SEAL", "name": "龙渊金印", "domain": "cs", "currency_id": 100001,
+      "base_value": 380, "refine_bonus_per_stack_milli": 800, "max_refine_stacks": 3, "deprecated": false,
+      "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 0,
+      "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
+      "desc": "【镇守重宝】第 5/10 波与无尽深渊稀有掉落，基础估值高达 380，每层精炼 +80%！"
     }
   ]
 }

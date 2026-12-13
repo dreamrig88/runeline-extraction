@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-SSOT 配置表与契约自动化检验脚本（遵循系统策划工程规范 6 铁律 + Phase 0 联审强化版）
+SSOT 配置表与契约自动化检验脚本（v2.0.0 — Phase 2A 全量强检）
 检查项：
 1. JSON 语法与 data_version / contract_version 一致性
 2. 6 位分段 ID 合规与全局主键唯一（永不冲突）
 3. 严禁在仿真数值字段中出现浮点数（强制整数/千分位定点数）
-4. 主外键存在性校验（模块/货币/奇物/敌人/波次/升级）
-5. 契约结构强约束校验（命令枚举与定义对齐、事件必选字段、SaveV1 字段与校验规则）
-6. 空间博弈与数值不变量校验（unlocked_cells 合法性、默认布局无越界、W3 无孤儿掉落等）
+4. 主外键存在性校验（模块/货币/奇物/奇物池/敌人/波次/双升级线）
+5. 契约结构强约束校验（命令枚举与定义对齐、allOf 写命令 seq>=1、事件必选错误码、SaveV2 兼容 v1）
+6. 空间扩容严格超集单调性（3x3 ⊂ 5x3 ⊂ 7x4 ⊂ 8x6）与波次/无尽规则不变量
 """
 
 from __future__ import annotations
@@ -103,18 +103,18 @@ def validate_contracts(contracts: dict[str, dict[str, Any]], errors: list[str]) 
                 fail(errors, f"命令 {cname} example.payload 缺少必选字段 {req_f}")
 
     rejected = evt_doc.get("events", {}).get("EVT_COMMAND_REJECTED", {})
-    for code in ("DUPLICATE_SEQ", "CELL_LOCKED", "INVALID_PHASE", "VAULT_FULL"):
+    for code in ("DUPLICATE_SEQ", "CELL_LOCKED", "INVALID_PHASE", "VAULT_FULL", "RELIC_NOT_INSURABLE", "BLUEPRINT_EMPTY"):
         if code not in rejected.get("codes", []):
             fail(errors, f"EVT_COMMAND_REJECTED 缺少必选错误码 {code}")
 
-    if save_doc.get("save_version") != 1:
-        fail(errors, "save_v1.schema.json save_version 必须为 1")
+    if save_doc.get("save_version") not in (1, 2):
+        fail(errors, "save_v1.schema.json save_version 必须为 1 或 2")
     if not save_doc.get("validation_rules"):
         fail(errors, "save_v1.schema.json 缺少 validation_rules")
     save_ex = save_doc.get("example", {})
     for req_k in save_doc.get("required", []):
         if req_k not in save_ex:
-            fail(errors, f"save_v1 example 缺少必选顶层字段 {req_k}")
+            fail(errors, f"save example 缺少必选顶层字段 {req_k}")
 
 
 def main() -> int:
@@ -171,7 +171,6 @@ def main() -> int:
     waves = loaded["waves.json"]["waves"]
     upgrades = loaded["meta_upgrades.json"]["upgrades"]
 
-    # 1. Register and validate IDs
     register_id(seen_ids, rules["id"], "rule", "rules.json", errors)
 
     currency_ids: set[int] = set()
@@ -189,6 +188,10 @@ def main() -> int:
             fail(errors, f"炮台 {m['id']} base_interval_ticks 小于全局下限")
         if m["role"] == "TIER_1_REFINER" and m["base_damage"] != 0:
             fail(errors, f"精炼模块 {m['id']} 必须为零战斗输出")
+        if m.get("target_mode", "FRONT") not in ("FRONT", "HIGHEST_HP"):
+            fail(errors, f"模块 {m['id']} target_mode 非法: {m.get('target_mode')}")
+        if m.get("power_reach", 1) not in (1, 2):
+            fail(errors, f"模块 {m['id']} power_reach 仅允许 1 或 2")
 
     relic_ids: set[int] = set()
     for r in relics:
@@ -198,6 +201,10 @@ def main() -> int:
             fail(errors, f"奇物 {r['id']} 引用不存在的 currency_id={r['currency_id']}")
         if r["max_refine_stacks"] < 1 or r["base_value"] <= 0:
             fail(errors, f"奇物 {r['id']} 精炼或估值参数非法")
+
+    for rid in rules.get("endless_drop_relic_pool", []):
+        if rid not in relic_ids:
+            fail(errors, f"rules.endless_drop_relic_pool 引用不存在奇物 {rid}")
 
     enemy_ids: set[int] = set()
     for e in enemies:
@@ -210,14 +217,25 @@ def main() -> int:
         register_id(seen_ids, w["id"], "enemy_or_wave", f"waves.json:wave:{w.get('wave_index')}", errors)
         if w["drop_relic_id"] not in relic_ids:
             fail(errors, f"波次 {w['id']} 引用不存在的 drop_relic_id={w['drop_relic_id']}")
-        if w["wave_index"] == rules["max_waves"] and w["drop_relic_count"] != 0:
-            fail(errors, f"最终波次 Wave {w['wave_index']} 必须设 drop_relic_count=0（避免孤儿掉落无法上盘）")
+        for rid in w.get("drop_relic_pool", []):
+            if rid not in relic_ids:
+                fail(errors, f"波次 {w['id']} drop_relic_pool 引用不存在奇物 {rid}")
         for sp in w["spawns"]:
             if sp["enemy_id"] not in enemy_ids:
                 fail(errors, f"波次 {w['id']} 引用不存在的 enemy_id={sp['enemy_id']}")
             last_spawn = sp["start_tick"] + (sp["count"] - 1) * sp["interval_ticks"]
             if last_spawn >= rules["max_wave_ticks"]:
                 fail(errors, f"波次 {w['id']} 刷怪时间 {last_spawn} 超出 max_wave_ticks")
+
+    max_cells = rules["grid_cols"] * rules["grid_rows"]
+    if max_cells != 48:
+        fail(errors, f"底层棋盘必须为 8x6=48 格，当前={max_cells}")
+    if rules["fixed_scale"] != 1000:
+        fail(errors, "fixed_scale 必须为 1000")
+
+    base_unlocked = set(rules.get("unlocked_cells", []))
+    if len(base_unlocked) != len(rules.get("unlocked_cells", [])) or not base_unlocked:
+        fail(errors, "rules.unlocked_cells 存在重复或为空")
 
     for u in upgrades:
         register_id(seen_ids, u["id"], "upgrade", f"meta_upgrades.json:{u.get('code')}", errors)
@@ -227,30 +245,26 @@ def main() -> int:
         if len(levels) != u["max_level"]:
             fail(errors, f"升级 {u['id']} levels 数量与 max_level 不一致")
         prev_cost = 0
+        prev_cells = set(base_unlocked)
         for idx, lv in enumerate(levels, start=1):
             if lv["level"] != idx:
                 fail(errors, f"升级 {u['id']} 等级序号断裂: 期望 {idx} 实际 {lv['level']}")
             if lv["cost"] <= prev_cost:
                 fail(errors, f"升级 {u['id']} Lv.{idx} 成本必须严格递增")
             prev_cost = lv["cost"]
-            bonus_mod = lv["bonus_starter_module_id"]
-            if bonus_mod != 0 and bonus_mod not in module_ids:
-                fail(errors, f"升级 {u['id']} Lv.{idx} 引用不存在的 bonus_starter_module_id={bonus_mod}")
-
-    # 2. Rules & Spatial Zero-Sum Invariants
-    max_cells = rules["grid_cols"] * rules["grid_rows"]
-    if max_cells != 48:
-        fail(errors, f"底层棋盘必须为 8x6=48 格，当前={max_cells}")
-    if rules["fixed_scale"] != 1000:
-        fail(errors, "fixed_scale 必须为 1000")
-
-    unlocked_list = rules.get("unlocked_cells", [])
-    unlocked_set = set(unlocked_list)
-    if len(unlocked_set) != len(unlocked_list) or not unlocked_set:
-        fail(errors, "unlocked_cells 存在重复或为空")
-    for c in unlocked_list:
-        if not (0 <= c < max_cells):
-            fail(errors, f"unlocked_cells 越界: {c}")
+            if "bonus_starter_module_id" in lv:
+                bmod = lv["bonus_starter_module_id"]
+                if bmod != 0 and bmod not in module_ids:
+                    fail(errors, f"升级 {u['id']} Lv.{idx} 引用不存在的 bonus_starter_module_id={bmod}")
+            if "unlocked_cells" in lv:
+                cset = set(lv["unlocked_cells"])
+                if len(cset) != len(lv["unlocked_cells"]):
+                    fail(errors, f"升级 {u['id']} Lv.{idx} unlocked_cells 存在重复")
+                if any(not (0 <= c < max_cells) for c in cset):
+                    fail(errors, f"升级 {u['id']} Lv.{idx} unlocked_cells 越界")
+                if not prev_cells.issubset(cset) or len(cset) <= len(prev_cells):
+                    fail(errors, f"升级 {u['id']} Lv.{idx} unlocked_cells 必须严格超集于前一级")
+                prev_cells = cset
 
     for mid in rules["starter_module_ids"]:
         if mid not in module_ids:
@@ -262,8 +276,8 @@ def main() -> int:
         si, cell = entry["slot_index"], entry["cell"]
         if not (0 <= si < len(rules["starter_module_ids"])) or si in used_slots:
             fail(errors, f"starter_default_layout slot_index 越界或重复: {si}")
-        if cell not in unlocked_set or cell in used_cells:
-            fail(errors, f"starter_default_layout cell 不在 unlocked_cells 或重复: {cell}")
+        if cell not in base_unlocked or cell in used_cells:
+            fail(errors, f"starter_default_layout cell 不在 base unlocked_cells 或重复: {cell}")
         used_slots.add(si)
         used_cells.add(cell)
 
@@ -282,8 +296,8 @@ def main() -> int:
 
     return report(errors, summary=(
         f"PASS: data_version={next(iter(versions))}, contract_version={contracts['commands.schema.json']['contract_version']}, "
-        f"IDs={len(seen_ids)}, unlocked_cells={len(unlocked_set)}/48, starter={len(rules['starter_module_ids'])}(preplaced={len(used_cells)}), "
-        f"modules={len(modules)}, relics={len(relics)}, enemies={len(enemies)}, waves={len(waves)}, upgrades={len(upgrades)}"
+        f"IDs={len(seen_ids)}, modules={len(modules)}, relics={len(relics)}, "
+        f"enemies={len(enemies)}, waves={len(waves)}(+endless), upgrades={len(upgrades)}"
     ))
 
 

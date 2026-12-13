@@ -1,105 +1,98 @@
 {
-  "data_version": "1.0.0",
+  "data_version": "2.0.0",
   "enemies": [
-    {
-      "id": 400001,
-      "code": "ASH_HOUND",
-      "name": "灰烬巡犬",
-      "domain": "cs",
-      "is_elite": false,
-      "max_hp": 240,
-      "defense": 0,
-      "speed_milli_per_tick": 42,
-      "wall_damage": 8
-    },
-    {
-      "id": 400002,
-      "code": "BRONZE_WARDEN",
-      "name": "青铜守俑",
-      "domain": "cs",
-      "is_elite": true,
-      "max_hp": 1100,
-      "defense": 20,
-      "speed_milli_per_tick": 28,
-      "wall_damage": 25
-    },
-    {
-      "id": 400003,
-      "code": "MIASMA_STALKER",
-      "name": "瘴雾潜影",
-      "domain": "cs",
-      "is_elite": false,
-      "max_hp": 430,
-      "defense": 25,
-      "speed_milli_per_tick": 45,
-      "wall_damage": 8
-    },
-    {
-      "id": 400004,
-      "code": "GILDED_EXECUTIONER",
-      "name": "鎏金刑官",
-      "domain": "cs",
-      "is_elite": true,
-      "max_hp": 1850,
-      "defense": 40,
-      "speed_milli_per_tick": 30,
-      "wall_damage": 25
-    },
-    {
-      "id": 400005,
-      "code": "OBSIDIAN_PHALANX",
-      "name": "黑曜重甲傀",
-      "domain": "cs",
-      "is_elite": false,
-      "max_hp": 410,
-      "defense": 50,
-      "speed_milli_per_tick": 40,
-      "wall_damage": 10
-    },
-    {
-      "id": 400006,
-      "code": "ABYSS_GATEKEEPER",
-      "name": "深渊镇守者",
-      "domain": "cs",
-      "is_elite": true,
-      "max_hp": 2550,
-      "defense": 60,
-      "speed_milli_per_tick": 24,
-      "wall_damage": 40
-    }
+    { "id": 400001, "code": "ASH_HOUND", "name": "灰烬巡犬", "domain": "cs", "is_elite": false, "max_hp": 240, "defense": 0, "speed_milli_per_tick": 42, "wall_damage": 8 },
+    { "id": 400002, "code": "BRONZE_WARDEN", "name": "青铜守俑", "domain": "cs", "is_elite": true, "max_hp": 1100, "defense": 20, "speed_milli_per_tick": 28, "wall_damage": 22 },
+    { "id": 400003, "code": "MIASMA_STALKER", "name": "瘴雾潜影", "domain": "cs", "is_elite": false, "max_hp": 430, "defense": 25, "speed_milli_per_tick": 46, "wall_damage": 8 },
+    { "id": 400004, "code": "GILDED_EXECUTIONER", "name": "鎏金刑官", "domain": "cs", "is_elite": true, "max_hp": 1850, "defense": 40, "speed_milli_per_tick": 30, "wall_damage": 24 },
+    { "id": 400005, "code": "OBSIDIAN_PHALANX", "name": "黑曜重甲傀", "domain": "cs", "is_elite": false, "max_hp": 520, "defense": 55, "speed_milli_per_tick": 38, "wall_damage": 10 },
+    { "id": 400006, "code": "ABYSS_GATEKEEPER", "name": "深渊镇守者", "domain": "cs", "is_elite": true, "max_hp": 2900, "defense": 65, "speed_milli_per_tick": 24, "wall_damage": 35 },
+    { "id": 400007, "code": "CRIMSON_SPRINTER", "name": "赤影疾行鬼", "domain": "cs", "is_elite": false, "max_hp": 460, "defense": 30, "speed_milli_per_tick": 64, "wall_damage": 10 },
+    { "id": 400008, "code": "FURNACE_JUGGERNAUT", "name": "炼炉巨像", "domain": "cs", "is_elite": true, "max_hp": 4800, "defense": 95, "speed_milli_per_tick": 22, "wall_damage": 40 },
+    { "id": 400009, "code": "RUNE_VANGUARD", "name": "蚀纹重骑", "domain": "cs", "is_elite": false, "max_hp": 920, "defense": 85, "speed_milli_per_tick": 46, "wall_damage": 12 },
+    { "id": 400010, "code": "DRAGON_SOVEREIGN", "name": "龙渊守库尊主", "domain": "cs", "is_elite": true, "max_hp": 11500, "defense": 135, "speed_milli_per_tick": 20, "wall_damage": 55 }
   ],
   "waves": [
     {
-      "id": 401001,
-      "wave_index": 1,
-      "name": "第一层 · 雾蚀外廊",
-      "drop_relic_id": 300001,
-      "drop_relic_count": 2,
+      "id": 401001, "wave_index": 1, "name": "第一层 · 雾蚀外廊", "bg_theme": "corridor",
+      "drop_relic_id": 300001, "drop_relic_pool": [300001, 300005, 300007], "drop_relic_count": 2,
       "spawns": [
         { "enemy_id": 400001, "start_tick": 10, "count": 12, "interval_ticks": 26 },
         { "enemy_id": 400002, "start_tick": 220, "count": 1, "interval_ticks": 1 }
       ]
     },
     {
-      "id": 401002,
-      "wave_index": 2,
-      "name": "第二层 · 诡炉长厅",
-      "drop_relic_id": 300001,
-      "drop_relic_count": 2,
+      "id": 401002, "wave_index": 2, "name": "第二层 · 铜俑回廊", "bg_theme": "corridor",
+      "drop_relic_id": 300001, "drop_relic_pool": [300001, 300002, 300005, 300007], "drop_relic_count": 2,
       "spawns": [
         { "enemy_id": 400003, "start_tick": 10, "count": 16, "interval_ticks": 22 },
         { "enemy_id": 400004, "start_tick": 160, "count": 2, "interval_ticks": 160 }
       ]
     },
     {
-      "id": 401003,
-      "wave_index": 3,
-      "name": "第三层 · 鎏金密库",
-      "drop_relic_id": 300001,
-      "drop_relic_count": 0,
+      "id": 401003, "wave_index": 3, "name": "第三层 · 瘴影门廊", "bg_theme": "corridor",
+      "drop_relic_id": 300003, "drop_relic_pool": [300001, 300002, 300003, 300007], "drop_relic_count": 2,
       "spawns": [
-        { "enemy_id": 400005, "start_tick": 10, "count": 18, "interval_ticks": 20 },
-        { "enemy_id": 400006, "start_tick": 240, "count": 1, "interval_ticks": 1 }
+        { "enemy_id": 400005, "start_tick": 10, "count": 16, "interval_ticks": 20 },
+        { "enemy_id": 400006, "start_tick": 230, "count": 1, "interval_ticks": 1 }
+      ]
+    },
+    {
+      "id": 401004, "wave_index": 4, "name": "第四层 · 诡炉前厅", "bg_theme": "furnace",
+      "drop_relic_id": 300004, "drop_relic_pool": [300002, 300003, 300004, 300006], "drop_relic_count": 2,
+      "spawns": [
+        { "enemy_id": 400007, "start_tick": 10, "count": 22, "interval_ticks": 16 },
+        { "enemy_id": 400004, "start_tick": 140, "count": 3, "interval_ticks": 110 }
+      ]
+    },
+    {
+      "id": 401005, "wave_index": 5, "name": "第五层 · 炼炉巨像坛（中枢Boss）", "bg_theme": "furnace",
+      "drop_relic_id": 300008, "drop_relic_pool": [300008, 300006, 300003], "drop_relic_count": 2,
+      "spawns": [
+        { "enemy_id": 400005, "start_tick": 10, "count": 20, "interval_ticks": 18 },
+        { "enemy_id": 400008, "start_tick": 220, "count": 1, "interval_ticks": 1 }
+      ]
+    },
+    {
+      "id": 401006, "wave_index": 6, "name": "第六层 · 赤影疾风道", "bg_theme": "furnace",
+      "drop_relic_id": 300003, "drop_relic_pool": [300002, 300003, 300004, 300006, 300007], "drop_relic_count": 2,
+      "spawns": [
+        { "enemy_id": 400007, "start_tick": 10, "count": 28, "interval_ticks": 13 },
+        { "enemy_id": 400006, "start_tick": 180, "count": 2, "interval_ticks": 150 }
+      ]
+    },
+    {
+      "id": 401007, "wave_index": 7, "name": "第七层 · 重骑铁壁廊", "bg_theme": "furnace",
+      "drop_relic_id": 300004, "drop_relic_pool": [300002, 300003, 300004, 300006, 300007], "drop_relic_count": 2,
+      "spawns": [
+        { "enemy_id": 400009, "start_tick": 10, "count": 22, "interval_ticks": 17 },
+        { "enemy_id": 400008, "start_tick": 210, "count": 2, "interval_ticks": 160 }
+      ]
+    },
+    {
+      "id": 401008, "wave_index": 8, "name": "第八层 · 鎏金密库外殿", "bg_theme": "vault",
+      "drop_relic_id": 300006, "drop_relic_pool": [300003, 300004, 300006, 300008], "drop_relic_count": 2,
+      "spawns": [
+        { "enemy_id": 400009, "start_tick": 10, "count": 28, "interval_ticks": 14 },
+        { "enemy_id": 400007, "start_tick": 60, "count": 20, "interval_ticks": 16 },
+        { "enemy_id": 400008, "start_tick": 240, "count": 2, "interval_ticks": 150 }
+      ]
+    },
+    {
+      "id": 401009, "wave_index": 9, "name": "第九层 · 镇库禁卫阵", "bg_theme": "vault",
+      "drop_relic_id": 300008, "drop_relic_pool": [300003, 300004, 300006, 300008], "drop_relic_count": 2,
+      "spawns": [
+        { "enemy_id": 400009, "start_tick": 10, "count": 32, "interval_ticks": 13 },
+        { "enemy_id": 400008, "start_tick": 150, "count": 3, "interval_ticks": 120 }
+      ]
+    },
+    {
+      "id": 401010, "wave_index": 10, "name": "第十层 · 龙渊尊主殿（终极Boss）", "bg_theme": "vault",
+      "drop_relic_id": 300008, "drop_relic_pool": [300008], "drop_relic_count": 1,
+      "spawns": [
+        { "enemy_id": 400009, "start_tick": 10, "count": 30, "interval_ticks": 14 },
+        { "enemy_id": 400008, "start_tick": 160, "count": 2, "interval_ticks": 140 },
+        { "enemy_id": 400010, "start_tick": 320, "count": 1, "interval_ticks": 1 }
       ]
     }
   ]

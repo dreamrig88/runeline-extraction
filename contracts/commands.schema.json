@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Sim Commands v1.0.0",
-  "contract_version": "1.0.0",
+  "title": "RuneLine Sim Commands v2.0.0",
+  "contract_version": "2.0.0",
   "type": "object",
   "required": ["type", "seq", "payload"],
   "properties": {
@@ -15,6 +15,8 @@
         "CMD_REMOVE_ITEM",
         "CMD_TOGGLE_INSURE",
         "CMD_PREVIEW_PLACEMENT",
+        "CMD_SAVE_BLUEPRINT",
+        "CMD_APPLY_BLUEPRINT",
         "CMD_START_WAVE",
         "CMD_STEP_TICKS",
         "CMD_PICK_REWARD",
@@ -41,19 +43,15 @@
       "allowed_phases": ["HUB"],
       "mutates_state": true,
       "required_fields": ["run_seed"],
-      "field_constraints": {
-        "run_seed": { "type": "integer", "minimum": 1 }
-      },
+      "field_constraints": { "run_seed": { "type": "integer", "minimum": 1 } },
       "example": { "type": "CMD_START_RUN", "seq": 1, "payload": { "run_seed": 2026121301 } }
     },
     "CMD_BUY_META_UPGRADE": {
       "allowed_phases": ["HUB"],
       "mutates_state": true,
       "required_fields": ["upgrade_id"],
-      "field_constraints": {
-        "upgrade_id": { "type": "integer", "minimum": 500001, "maximum": 509999 }
-      },
-      "example": { "type": "CMD_BUY_META_UPGRADE", "seq": 2, "payload": { "upgrade_id": 500001 } }
+      "field_constraints": { "upgrade_id": { "type": "integer", "minimum": 500001, "maximum": 509999 } },
+      "example": { "type": "CMD_BUY_META_UPGRADE", "seq": 2, "payload": { "upgrade_id": 500002 } }
     },
     "CMD_PLACE_ITEM": {
       "allowed_phases": ["PREP"],
@@ -79,18 +77,14 @@
       "allowed_phases": ["PREP"],
       "mutates_state": true,
       "required_fields": ["from_cell"],
-      "field_constraints": {
-        "from_cell": { "type": "integer", "minimum": 0, "maximum": 47 }
-      },
+      "field_constraints": { "from_cell": { "type": "integer", "minimum": 0, "maximum": 47 } },
       "example": { "type": "CMD_REMOVE_ITEM", "seq": 5, "payload": { "from_cell": 18 } }
     },
     "CMD_TOGGLE_INSURE": {
       "allowed_phases": ["PREP"],
       "mutates_state": true,
       "required_fields": ["cell"],
-      "field_constraints": {
-        "cell": { "type": "integer", "minimum": 0, "maximum": 47 }
-      },
+      "field_constraints": { "cell": { "type": "integer", "minimum": 0, "maximum": 47 } },
       "example": { "type": "CMD_TOGGLE_INSURE", "seq": 6, "payload": { "cell": 26 } }
     },
     "CMD_PREVIEW_PLACEMENT": {
@@ -110,30 +104,40 @@
         "payload": { "source_kind": "BENCH", "instance_id": 9, "from_cell": -1, "to_cell": 18 }
       }
     },
+    "CMD_SAVE_BLUEPRINT": {
+      "allowed_phases": ["PREP"],
+      "mutates_state": true,
+      "required_fields": ["slot"],
+      "field_constraints": { "slot": { "type": "integer", "minimum": 0, "maximum": 2 } },
+      "example": { "type": "CMD_SAVE_BLUEPRINT", "seq": 7, "payload": { "slot": 0 } }
+    },
+    "CMD_APPLY_BLUEPRINT": {
+      "allowed_phases": ["PREP"],
+      "mutates_state": true,
+      "required_fields": ["slot"],
+      "field_constraints": { "slot": { "type": "integer", "minimum": 0, "maximum": 2 } },
+      "example": { "type": "CMD_APPLY_BLUEPRINT", "seq": 8, "payload": { "slot": 0 } }
+    },
     "CMD_START_WAVE": {
       "allowed_phases": ["PREP"],
       "mutates_state": true,
       "required_fields": [],
       "field_constraints": {},
-      "example": { "type": "CMD_START_WAVE", "seq": 7, "payload": {} }
+      "example": { "type": "CMD_START_WAVE", "seq": 9, "payload": {} }
     },
     "CMD_STEP_TICKS": {
       "allowed_phases": ["COMBAT"],
       "mutates_state": true,
       "required_fields": ["ticks"],
-      "field_constraints": {
-        "ticks": { "type": "integer", "minimum": 1, "maximum": 900 }
-      },
-      "example": { "type": "CMD_STEP_TICKS", "seq": 8, "payload": { "ticks": 1 } }
+      "field_constraints": { "ticks": { "type": "integer", "minimum": 1, "maximum": 1200 } },
+      "example": { "type": "CMD_STEP_TICKS", "seq": 10, "payload": { "ticks": 1 } }
     },
     "CMD_PICK_REWARD": {
       "allowed_phases": ["REWARD_PICK"],
       "mutates_state": true,
       "required_fields": ["offer_index"],
-      "field_constraints": {
-        "offer_index": { "type": "integer", "minimum": 0, "maximum": 2 }
-      },
-      "example": { "type": "CMD_PICK_REWARD", "seq": 9, "payload": { "offer_index": 1 } }
+      "field_constraints": { "offer_index": { "type": "integer", "minimum": 0, "maximum": 2 } },
+      "example": { "type": "CMD_PICK_REWARD", "seq": 11, "payload": { "offer_index": 1 } }
     },
     "CMD_EXTRACT": {
       "allowed_phases": ["PREP"],
@@ -141,14 +145,14 @@
       "precondition": "completed_waves >= 1",
       "required_fields": [],
       "field_constraints": {},
-      "example": { "type": "CMD_EXTRACT", "seq": 10, "payload": {} }
+      "example": { "type": "CMD_EXTRACT", "seq": 12, "payload": {} }
     },
     "CMD_CONFIRM_SUMMARY": {
       "allowed_phases": ["RUN_SUMMARY"],
       "mutates_state": true,
       "required_fields": [],
       "field_constraints": {},
-      "example": { "type": "CMD_CONFIRM_SUMMARY", "seq": 11, "payload": {} }
+      "example": { "type": "CMD_CONFIRM_SUMMARY", "seq": 13, "payload": {} }
     }
   }
 }

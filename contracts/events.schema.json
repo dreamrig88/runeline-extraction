@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Sim Events & Snapshot v1.0.0",
-  "contract_version": "1.0.0",
+  "title": "RuneLine Sim Events & Snapshot v2.0.0",
+  "contract_version": "2.0.0",
   "type": "object",
   "required": ["type", "tick", "payload"],
   "properties": {
@@ -21,22 +21,18 @@
         "CELL_EMPTY",
         "ITEM_NOT_FOUND",
         "NOT_A_RELIC",
+        "RELIC_NOT_INSURABLE",
         "VAULT_FULL",
         "EXTRACT_NOT_AVAILABLE",
         "INSUFFICIENT_CURRENCY",
         "MAX_UPGRADE_REACHED",
-        "INVALID_OFFER_INDEX"
-      ],
-      "example": {
-        "type": "EVT_COMMAND_REJECTED",
-        "tick": 0,
-        "payload": { "seq": 6, "cmd_type": "CMD_TOGGLE_INSURE", "code": "VAULT_FULL", "detail": "最多同时保险 2 件奇物" }
-      }
+        "UNKNOWN_UPGRADE_ID",
+        "INVALID_OFFER_INDEX",
+        "INVALID_BLUEPRINT_SLOT",
+        "BLUEPRINT_EMPTY"
+      ]
     },
-    "EVT_PHASE_CHANGED": {
-      "required_fields": ["from_phase", "to_phase", "wave"],
-      "example": { "type": "EVT_PHASE_CHANGED", "tick": 0, "payload": { "from_phase": "PREP", "to_phase": "COMBAT", "wave": 1 } }
-    },
+    "EVT_PHASE_CHANGED": { "required_fields": ["from_phase", "to_phase", "wave"] },
     "EVT_GRID_RECOMPUTED": {
       "required_fields": [
         "total_dps_milli",
@@ -45,22 +41,7 @@
         "total_board_relic_value",
         "active_cells",
         "links"
-      ],
-      "example": {
-        "type": "EVT_GRID_RECOMPUTED",
-        "tick": 0,
-        "payload": {
-          "total_dps_milli": 324100,
-          "total_splash_dps_milli": 489200,
-          "expected_refine_gain_value": 60,
-          "total_board_relic_value": 160,
-          "active_cells": [10, 11, 12, 18, 19, 20, 27, 28],
-          "links": [
-            { "from_cell": 19, "to_cell": 20, "kind": "POWER_CATALYST" },
-            { "from_cell": 20, "to_cell": 12, "kind": "BUFF_TURRET" }
-          ]
-        }
-      }
+      ]
     },
     "EVT_PREVIEW_RESULT": {
       "required_fields": [
@@ -75,88 +56,21 @@
         "preview_refine_gain",
         "delta_refine_gain",
         "preview_links"
-      ],
-      "example": {
-        "type": "EVT_PREVIEW_RESULT",
-        "tick": 0,
-        "payload": {
-          "valid": true,
-          "current_dps_milli": 324100,
-          "preview_dps_milli": 238500,
-          "delta_dps_milli": -85600,
-          "current_splash_dps_milli": 489200,
-          "preview_splash_dps_milli": 351000,
-          "delta_splash_dps_milli": -138200,
-          "current_refine_gain": 0,
-          "preview_refine_gain": 60,
-          "delta_refine_gain": 60,
-          "preview_links": []
-        }
-      }
+      ]
     },
-    "EVT_ENEMY_SPAWNED": {
-      "required_fields": ["enemy_uid", "enemy_id", "hp", "max_hp", "lane_pos_milli"]
-    },
-    "EVT_TURRET_FIRED": {
-      "required_fields": ["cell", "module_id", "target_uids", "damages", "is_crit"]
-    },
-    "EVT_ENEMY_KILLED": {
-      "required_fields": ["enemy_uid", "enemy_id"]
-    },
-    "EVT_WALL_DAMAGED": {
-      "required_fields": ["enemy_uid", "damage", "wall_hp", "wall_max_hp"]
-    },
-    "EVT_RELIC_REFINED": {
-      "required_fields": ["cell", "instance_id", "old_stacks", "new_stacks", "new_base_value"]
-    },
-    "EVT_REWARD_OFFERED": {
-      "required_fields": ["wave", "dropped_relic_templates", "module_offers"]
-    },
+    "EVT_BLUEPRINT_SAVED": { "required_fields": ["slot", "module_count"] },
+    "EVT_BLUEPRINT_APPLIED": { "required_fields": ["slot", "placed_count", "skipped_count"] },
+    "EVT_ENEMY_SPAWNED": { "required_fields": ["enemy_uid", "enemy_id", "hp", "max_hp", "lane_pos_milli"] },
+    "EVT_TURRET_FIRED": { "required_fields": ["cell", "module_id", "target_uids", "damages", "is_crit"] },
+    "EVT_ENEMY_KILLED": { "required_fields": ["enemy_uid", "enemy_id"] },
+    "EVT_WALL_DAMAGED": { "required_fields": ["enemy_uid", "damage", "wall_hp", "wall_max_hp"] },
+    "EVT_WALL_HEALED": { "required_fields": ["amount", "wall_hp", "wall_max_hp"] },
+    "EVT_RELIC_CRACKED": { "required_fields": ["cell", "instance_id"] },
+    "EVT_RELIC_REFINED": { "required_fields": ["cell", "instance_id", "old_stacks", "new_stacks", "new_base_value"] },
+    "EVT_REWARD_OFFERED": { "required_fields": ["wave", "dropped_relic_templates", "module_offers"] },
     "EVT_RUN_ENDED": {
       "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "state_hash"]
     },
-    "EVT_META_UPGRADED": {
-      "required_fields": ["upgrade_id", "new_level", "cost_paid", "remaining_currency"]
-    }
-  },
-  "snapshot_example": {
-    "contract_version": "1.0.0",
-    "data_version": "1.0.0",
-    "phase": "PREP",
-    "wave": 2,
-    "completed_waves": 1,
-    "wave_tick": 0,
-    "wall_hp": 92,
-    "wall_max_hp": 100,
-    "currency_essence": 120,
-    "meta_level": 1,
-    "safe_vault_slots": 2,
-    "unlocked_cells": [10, 11, 12, 18, 19, 20, 26, 27, 28],
-    "insured_instance_ids": [10],
-    "total_dps_milli": 238500,
-    "total_splash_dps_milli": 351000,
-    "expected_refine_gain_value": 60,
-    "extract_multiplier_milli": 1000,
-    "next_wave_multiplier_milli": 1600,
-    "grid": [
-      {
-        "cell": 19,
-        "instance_id": 1,
-        "kind": "MODULE",
-        "template_id": 200001,
-        "active": true,
-        "refine_stacks": 0,
-        "insured": false
-      }
-    ],
-    "bench": [
-      {
-        "instance_id": 9,
-        "kind": "MODULE",
-        "template_id": 200103,
-        "refine_stacks": 0
-      }
-    ],
-    "state_hash": "fnv1a64:9f3c4a21d08b7e12"
+    "EVT_META_UPGRADED": { "required_fields": ["upgrade_id", "new_level", "cost_paid", "remaining_currency"] }
   }
 }

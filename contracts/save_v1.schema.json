@@ -1,19 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Save Schema v1",
-  "save_version": 1,
+  "title": "RuneLine Save Schema v2 (Backward-compatible with v1)",
+  "save_version": 2,
   "type": "object",
   "required": ["save_version", "data_version", "updated_unix", "meta", "active_run", "checksum"],
   "properties": {
-    "save_version": { "type": "integer", "const": 1 },
+    "save_version": { "type": "integer", "enum": [1, 2] },
     "data_version": { "type": "string", "minLength": 1 },
     "updated_unix": { "type": "integer", "minimum": 0 },
     "meta": {
       "type": "object",
-      "required": ["currencies", "upgrades", "stats"],
+      "required": ["currencies", "upgrades", "stats", "blueprints"],
       "properties": {
         "currencies": { "type": "object" },
         "upgrades": { "type": "object" },
+        "blueprints": { "type": "array", "minItems": 3, "maxItems": 3 },
         "stats": {
           "type": "object",
           "required": [
@@ -31,27 +32,31 @@
     "checksum": { "type": "string", "pattern": "^fnv1a64:[0-9a-f]{16}$" }
   },
   "validation_rules": [
-    "读取时必须验证 save_version == 1 且 checksum 与去除 checksum 字段后的规范化 JSON 字符串的 FNV-1a 64-bit 摘要一致。",
-    "货币值必须位于 [0, currencies.max_cap]；升级等级必须位于 [0, upgrades.max_level]。",
-    "校验失败禁止覆盖内存状态，必须返回 SAVE_CORRUPTED 并由 PlatformAdapter 备份损坏文件为 user://save_v1.corrupt.json。"
+    "读取时允许 save_version 为 1 或 2，并强制校验 checksum 与去除 checksum 字段后的规范化 JSON 字符串的 FNV-1a 64-bit 摘要一致。",
+    "save_version == 1 自动迁移：补齐 upgrades['500002'] = 0、blueprints = [[],[],[]] 并丢弃旧版不兼容 active_run。",
+    "货币与各升级等级必须在各自表配置的合法闭区间内；校验失败返回 SAVE_CORRUPTED 且不污染内存。"
   ],
   "example": {
-    "save_version": 1,
-    "data_version": "1.0.0",
+    "save_version": 2,
+    "data_version": "2.0.0",
     "updated_unix": 1797147600,
     "meta": {
-      "currencies": {
-        "100001": 240
-      },
-      "upgrades": {
-        "500001": 2
-      },
+      "currencies": { "100001": 420 },
+      "upgrades": { "500001": 3, "500002": 1 },
+      "blueprints": [
+        [
+          { "cell": 19, "template_id": 200001 },
+          { "cell": 11, "template_id": 200101 }
+        ],
+        [],
+        []
+      ],
       "stats": {
-        "runs_started": 3,
-        "runs_extracted": 2,
+        "runs_started": 5,
+        "runs_extracted": 4,
         "runs_failed": 1,
-        "relics_extracted_total": 5,
-        "highest_wave_cleared": 2,
+        "relics_extracted_total": 11,
+        "highest_wave_cleared": 5,
         "misplace_count": 0
       }
     },
