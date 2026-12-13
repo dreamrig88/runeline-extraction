@@ -1,38 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f4f7fb"/>
-      <stop offset="50%" stop-color="#9ca6b8"/>
-      <stop offset="100%" stop-color="#303846"/>
-    </linearGradient>
-    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3340"/>
-      <stop offset="100%" stop-color="#0d1016"/>
-    </linearGradient>
-    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5ecd8"/>
-      <stop offset="55%" stop-color="#cbb88e"/>
-      <stop offset="100%" stop-color="#6e5e3d"/>
-    </linearGradient>
-    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eef8ff"/>
-      <stop offset="60%" stop-color="#8ec0e6"/>
-      <stop offset="100%" stop-color="#2d4966"/>
-    </linearGradient>
-    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff8c96"/>
-      <stop offset="55%" stop-color="#e03e4d"/>
-      <stop offset="100%" stop-color="#5c131d"/>
-    </linearGradient>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#0d0f14" stroke-width="1.6" opacity="0.24"/>
+    </pattern>
+    <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.4" fill="#1430ff" opacity="0.55"/>
+    </pattern>
+    <pattern id="dots_ink" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.3" fill="#0d0f14" opacity="0.30"/>
+    </pattern>
   </defs>
-<g stroke="#9dc4e0" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
-    <g stroke="#d8eefc" fill="none">
-      <polygon points="128,32 208,78 208,178 128,224 48,178 48,78" fill="url(#dark)" stroke-width="3"/>
-      <polygon points="128,62 182,94 182,162 128,194 74,162 74,94" fill="url(#ice)" stroke="#ffffff" stroke-width="2"/>
-      <line x1="128" y1="32" x2="128" y2="224" stroke-width="2.2"/>
-      <line x1="48" y1="78" x2="208" y2="178" stroke-width="2.2"/>
-      <line x1="208" y1="78" x2="48" y2="178" stroke-width="2.2"/>
-      <circle cx="128" cy="128" r="14" fill="#ffffff"/>
+
+    <g stroke="#0d0f14" stroke-linejoin="miter">
+      <!-- 克莱因蓝冷气网点底 -->
+      <rect x="46" y="76" width="164" height="122" fill="url(#dots)" stroke="none"/>
+      <!-- 高压圆筒低温钢瓶 -->
+      <path d="M74,98 C74,72 154,72 154,98 L154,218 L74,218 Z" fill="#f5f4ef" stroke-width="5"/>
+      <rect x="74" y="128" width="80" height="44" fill="#1430ff" stroke-width="4"/>
+      <line x1="88" y1="146" x2="140" y2="146" stroke="#f5f4ef" stroke-width="3"/>
+      <line x1="88" y1="158" x2="124" y2="158" stroke="#f5f4ef" stroke-width="3"/>
+      <!-- 顶部压力阀门与手轮 -->
+      <rect x="104" y="48" width="20" height="28" fill="#d8d7d0" stroke-width="4"/>
+      <rect x="82" y="38" width="64" height="12" fill="#161922" stroke-width="4"/>
+      <!-- 右侧冷凝管与压力表 -->
+      <path d="M154,104 L196,104 L196,192 L154,192" fill="none" stroke="#0d0f14" stroke-width="5"/>
+      <circle cx="196" cy="144" r="22" fill="#f5f4ef" stroke-width="4.5"/>
+      <line x1="196" y1="144" x2="184" y2="132" stroke="#1430ff" stroke-width="4"/>
     </g>
     
 </svg>

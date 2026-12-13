@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
     <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#e8edf5"/>
-      <stop offset="48%" stop-color="#7c8799"/>
-      <stop offset="100%" stop-color="#1b2029"/>
+      <stop offset="0%" stop-color="#f5f4ef"/>
+      <stop offset="55%" stop-color="#9ca3b0"/>
+      <stop offset="100%" stop-color="#2b303b"/>
     </linearGradient>
     <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3240"/>
-      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="0%" stop-color="#262a35"/>
+      <stop offset="55%" stop-color="#101218"/>
       <stop offset="100%" stop-color="#06070a"/>
     </linearGradient>
     <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#4e5869"/>
-      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="0%" stop-color="#1430ff"/>
+      <stop offset="55%" stop-color="#d8dfee"/>
       <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
     <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
@@ -21,7 +21,7 @@
     </filter>
   </defs>
 
-    <g stroke="#edf2f8" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 双重倾斜轨道巨环 -->
       <ellipse cx="128" cy="124" rx="92" ry="30" transform="rotate(-24 128 124)" fill="none" stroke="#dce4f0" stroke-width="2.6"/>
       <ellipse cx="128" cy="124" rx="74" ry="22" transform="rotate(28 128 124)" fill="none" stroke="#8d99ad" stroke-width="1.6"/>

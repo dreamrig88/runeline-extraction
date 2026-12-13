@@ -1,39 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f4f7fb"/>
-      <stop offset="50%" stop-color="#9ca6b8"/>
-      <stop offset="100%" stop-color="#303846"/>
-    </linearGradient>
-    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3340"/>
-      <stop offset="100%" stop-color="#0d1016"/>
-    </linearGradient>
-    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5ecd8"/>
-      <stop offset="55%" stop-color="#cbb88e"/>
-      <stop offset="100%" stop-color="#6e5e3d"/>
-    </linearGradient>
-    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eef8ff"/>
-      <stop offset="60%" stop-color="#8ec0e6"/>
-      <stop offset="100%" stop-color="#2d4966"/>
-    </linearGradient>
-    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff8c96"/>
-      <stop offset="55%" stop-color="#e03e4d"/>
-      <stop offset="100%" stop-color="#5c131d"/>
-    </linearGradient>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#0d0f14" stroke-width="1.6" opacity="0.24"/>
+    </pattern>
+    <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.4" fill="#1430ff" opacity="0.55"/>
+    </pattern>
+    <pattern id="dots_ink" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.3" fill="#0d0f14" opacity="0.30"/>
+    </pattern>
   </defs>
-<g stroke="#e03e4d" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
-    <g stroke="#eef3f9" fill="none">
-      <!-- 倾斜双轨狙击炮管 -->
-      <polygon points="36,196 196,36 214,54 54,214" fill="url(#metal)" stroke-width="3"/>
-      <polygon points="52,212 212,52 224,64 64,224" fill="url(#dark)" stroke-width="2.5"/>
-      <line x1="32" y1="224" x2="228" y2="28" stroke="#ffffff" stroke-width="3.5"/>
-      <!-- 支架与狙击瞄具 -->
-      <polygon points="62,134 128,134 156,216 96,216" fill="url(#dark)" stroke-width="3"/>
-      <circle cx="116" cy="116" r="24" stroke="#e03e4d" stroke-width="3"/>
+
+    <g stroke="#0d0f14" stroke-linejoin="miter">
+      <!-- 炮塔后座机匣 -->
+      <polygon points="24,186 92,118 128,154 60,222" fill="#161922" stroke-width="5"/>
+      <!-- 上下双平行电磁加速导轨（斜伸向右上！） -->
+      <polygon points="82,126 218,24 230,38 94,140" fill="#f5f4ef" stroke-width="4.5"/>
+      <polygon points="104,154 240,52 248,64 112,166" fill="#d8d7d0" stroke-width="4.5"/>
+      <!-- 导轨间克莱因蓝磁轨线圈 -->
+      <line x1="94" y1="142" x2="232" y2="40" stroke="#1430ff" stroke-width="8"/>
+      <!-- 顶部光学狙击瞄具 -->
+      <polygon points="62,102 128,54 138,68 72,116" fill="#d12638" stroke-width="4"/>
+      <!-- 折叠重型双脚架 -->
+      <line x1="138" y1="152" x2="172" y2="226" stroke-width="6"/>
+      <line x1="120" y1="166" x2="122" y2="226" stroke-width="6"/>
+      <line x1="106" y1="226" x2="188" y2="226" stroke-width="5"/>
     </g>
-    <polygon points="216,8 221.12,34.88 248,40 221.12,45.12 216,72 210.88,45.12 184,40 210.88,34.88" fill="#e03e4d"/>
+    
 </svg>

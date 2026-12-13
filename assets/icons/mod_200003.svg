@@ -1,36 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f4f7fb"/>
-      <stop offset="50%" stop-color="#9ca6b8"/>
-      <stop offset="100%" stop-color="#303846"/>
-    </linearGradient>
-    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3340"/>
-      <stop offset="100%" stop-color="#0d1016"/>
-    </linearGradient>
-    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5ecd8"/>
-      <stop offset="55%" stop-color="#cbb88e"/>
-      <stop offset="100%" stop-color="#6e5e3d"/>
-    </linearGradient>
-    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eef8ff"/>
-      <stop offset="60%" stop-color="#8ec0e6"/>
-      <stop offset="100%" stop-color="#2d4966"/>
-    </linearGradient>
-    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff8c96"/>
-      <stop offset="55%" stop-color="#e03e4d"/>
-      <stop offset="100%" stop-color="#5c131d"/>
-    </linearGradient>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#0d0f14" stroke-width="1.6" opacity="0.24"/>
+    </pattern>
+    <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.4" fill="#1430ff" opacity="0.55"/>
+    </pattern>
+    <pattern id="dots_ink" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.3" fill="#0d0f14" opacity="0.30"/>
+    </pattern>
   </defs>
-<g stroke="#e03e4d" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
-    <g stroke="#f0f4fa" fill="none">
-      <polygon points="128,28 198,80 178,218 78,218 58,80" fill="url(#dark)" stroke-width="3.5"/>
-      <polygon points="128,54 166,102 128,194 90,102" fill="url(#crimson)" stroke="#ffffff" stroke-width="2.5"/>
-      <line x1="40" y1="128" x2="216" y2="128" stroke="#e03e4d" stroke-width="2.5" opacity="0.8"/>
-      <line x1="128" y1="22" x2="128" y2="234" stroke="#ffffff" stroke-width="1.8" opacity="0.65"/>
+
+    <g stroke="#0d0f14" stroke-linejoin="miter">
+      <!-- 顶部提环与三条悬链 -->
+      <circle cx="128" cy="30" r="12" fill="#f5f4ef" stroke-width="4.5"/>
+      <line x1="120" y1="40" x2="62" y2="118" stroke-width="4" stroke-dasharray="10 6"/>
+      <line x1="136" y1="40" x2="194" y2="118" stroke-width="4" stroke-dasharray="10 6"/>
+      <!-- 跃动朱红祭火剪影 -->
+      <path d="M90,118 C88,82 116,78 124,48 C138,76 168,78 166,118 Z" fill="#d12638" stroke-width="4.5"/>
+      <path d="M108,118 C110,98 124,94 128,76 C136,94 146,100 146,118 Z" fill="#f5f4ef" stroke-width="3"/>
+      <!-- 厚重锻铁炉钵 -->
+      <path d="M46,118 L210,118 L188,184 L68,184 Z" fill="#161922" stroke-width="5"/>
+      <rect x="40" y="114" width="176" height="16" fill="#d8d7d0" stroke-width="4.5"/>
+      <line x1="78" y1="154" x2="178" y2="154" stroke="#f5f4ef" stroke-width="3"/>
+      <!-- 铸铁三足 -->
+      <polygon points="78,184 58,230 78,230 94,184" fill="#d8d7d0" stroke-width="4"/>
+      <polygon points="178,184 198,230 178,230 162,184" fill="#d8d7d0" stroke-width="4"/>
+      <rect x="118" y="184" width="20" height="36" fill="#161922" stroke-width="4"/>
     </g>
-    <polygon points="128,80 133.44,108.56 162,114 133.44,119.44 128,148 122.56,119.44 94,114 122.56,108.56" fill="#ffffff"/>
+    
 </svg>

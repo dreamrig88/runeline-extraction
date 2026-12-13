@@ -1,36 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f4f7fb"/>
-      <stop offset="50%" stop-color="#9ca6b8"/>
-      <stop offset="100%" stop-color="#303846"/>
-    </linearGradient>
-    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3340"/>
-      <stop offset="100%" stop-color="#0d1016"/>
-    </linearGradient>
-    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5ecd8"/>
-      <stop offset="55%" stop-color="#cbb88e"/>
-      <stop offset="100%" stop-color="#6e5e3d"/>
-    </linearGradient>
-    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eef8ff"/>
-      <stop offset="60%" stop-color="#8ec0e6"/>
-      <stop offset="100%" stop-color="#2d4966"/>
-    </linearGradient>
-    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff8c96"/>
-      <stop offset="55%" stop-color="#e03e4d"/>
-      <stop offset="100%" stop-color="#5c131d"/>
-    </linearGradient>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#0d0f14" stroke-width="1.6" opacity="0.24"/>
+    </pattern>
+    <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.4" fill="#1430ff" opacity="0.55"/>
+    </pattern>
+    <pattern id="dots_ink" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.3" fill="#0d0f14" opacity="0.30"/>
+    </pattern>
   </defs>
-<g stroke="#cbb88e" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
-    <g stroke="#ece0c2" fill="none">
-      <polygon points="62,52 194,52 214,126 176,214 80,214 42,126" fill="url(#dark)" stroke-width="3.2"/>
-      <polygon points="128,68 180,128 128,192 76,128" fill="url(#champagne)" stroke="#ffffff" stroke-width="2.4"/>
-      <line x1="46" y1="128" x2="210" y2="128" stroke="#ece0c2" stroke-width="2" opacity="0.75"/>
-      <circle cx="128" cy="128" r="20" fill="#0d1016" stroke="#ffffff" stroke-width="2.5"/>
+
+    <g stroke="#0d0f14" stroke-linejoin="miter">
+      <!-- 实验铁架台 -->
+      <line x1="46" y1="42" x2="46" y2="218" stroke-width="6"/>
+      <rect x="28" y="212" width="198" height="16" fill="#161922" stroke-width="4.5"/>
+      <line x1="46" y1="150" x2="162" y2="150" stroke-width="5"/>
+      <!-- 酒精灯底座与火苗 -->
+      <path d="M84,212 L94,182 L134,182 L144,212 Z" fill="#d8d7d0" stroke-width="4"/>
+      <path d="M114,178 C104,166 112,158 114,152 C120,160 124,168 114,178 Z" fill="#b59f47" stroke-width="3"/>
+      <!-- 曲颈玻璃蒸馏瓶 (Alembic Retort) -->
+      <path d="M114,58 C144,58 168,78 192,118 L224,168 L210,176 L176,126 C164,108 156,102 152,116 C158,136 144,158 114,158 C84,158 68,136 68,108 C68,78 88,58 114,58 Z" fill="#f5f4ef" stroke-width="5"/>
+      <!-- 瓶内炼金溶液液面（档案冷金！） -->
+      <path d="M74,118 L150,118 C146,142 132,154 114,154 C92,154 78,140 74,118 Z" fill="#b59f47" stroke-width="3.5"/>
+      <!-- 滴落液珠 -->
+      <circle cx="222" cy="192" r="7" fill="#1430ff" stroke-width="3"/>
     </g>
-    <polygon points="128,104 131.84,124.16 152,128 131.84,131.84 128,152 124.16,131.84 104,128 124.16,124.16" fill="#ffffff"/>
+    
 </svg>

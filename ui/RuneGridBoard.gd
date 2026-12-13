@@ -1,7 +1,8 @@
 class_name RuneGridBoard
 extends Control
-## Point · Line · Plane (点·线·面) Behind-Gate Tactical Blueprint Matrix (3x3 -> 5x3 -> 7x4 -> 8x6).
-## Spatially anchored behind the Fortress Gate: power conduits feed leftward directly into the bulkhead turrets.
+## Bluepoch (深蓝互动) Archival Editorial × Klein-Blue Behind-Gate Blueprint Sheet (3x3 -> 5x3 -> 7x4 -> 8x6).
+## Rendered as a crisp technical print folio right behind the Fortress Gate;
+## Klein-Blue circuit conduits feed leftward directly into the gate's heavy sci-fi laser turrets.
 
 signal preview_requested(source_kind: String, instance_id: int, from_cell: int, to_cell: int)
 signal preview_cleared()
@@ -149,9 +150,9 @@ func _process(delta: float) -> void:
 func _board_metrics() -> Dictionary:
 	var cols := maxi(1, _max_col - _min_col + 1)
 	var rows := maxi(1, _max_row - _min_row + 1)
-	var gap := 8.0 if cols <= 3 else (6.0 if cols <= 5 else 4.0)
+	var gap := 7.0 if cols <= 3 else (5.0 if cols <= 5 else 4.0)
 	var pad_x := 22.0
-	var pad_y := 16.0
+	var pad_y := 18.0
 	var avail_w := maxf(120.0, size.x - pad_x * 2.0)
 	var avail_h := maxf(120.0, size.y - pad_y * 2.0)
 	var cell_w := (avail_w - gap * float(cols - 1)) / float(cols)
@@ -282,15 +283,22 @@ func _draw() -> void:
 	var total_h: float = m["total_h"]
 	var font := get_theme_default_font()
 
-	# 1. Architectural Matte Sanctum Surface (behind-gate interior)
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0a0c10"), true)
-	# Subtle coordinate hairlines framing the active blueprint matrix
-	var frame := Rect2(org - Vector2(8, 8), Vector2(total_w + 16, total_h + 16))
-	draw_rect(frame, Color("0f1218"), true)
-	draw_rect(frame, Color("2a313e"), false, 1.0)
-	_draw_corner_brackets(frame, 10.0, Color("c8d3e3", 0.72), 1.5)
+	# 1. Archival Drafting Sheet Surface (Warm Paper + Subtle Swiss Halftone Dots)
+	draw_rect(Rect2(Vector2.ZERO, size), ThemeFactory.COL_PAPER, true)
+	# Subtle print-grid cross dots across margins
+	for gx in range(16, int(size.x), 24):
+		for gy in range(16, int(size.y), 24):
+			draw_rect(Rect2(gx, gy, 1.5, 1.5), Color("0d0f14", 0.08), true)
 
-	# 2. Power Bus Conduits feeding LEFTWARD directly into the Fortress Gate rear bulkhead!
+	# Blueprint Plate Frame with Solid Carbon-Ink Offset Print Shadow!
+	var frame := Rect2(org - Vector2(9, 9), Vector2(total_w + 18, total_h + 18))
+	draw_rect(Rect2(frame.position + Vector2(4, 4), frame.size), ThemeFactory.COL_INK, true)
+	draw_rect(frame, Color("f6f5f0"), true)
+	draw_rect(frame, ThemeFactory.COL_INK, false, 1.5)
+	# Subtle Klein Blue architectural index strip along top edge of matrix plate
+	draw_rect(Rect2(frame.position.x, frame.position.y, 44, 3), ThemeFactory.COL_KLEIN, true)
+
+	# 2. Klein-Blue Power Conduits feeding LEFTWARD directly into the Fortress Gate's Heavy Laser Turrets!
 	var powered_turrets := 0
 	for c in _unlocked_cells:
 		if _grid_map.has(c):
@@ -302,84 +310,87 @@ func _draw() -> void:
 	var rows: int = m["rows"]
 	for r_idx in range(rows):
 		var cy := org.y + (float(r_idx) + 0.5) * (cs + float(m["gap"]))
-		var line_col := Color("dce6f5", 0.55) if powered_turrets > 0 else Color("343c4a", 0.55)
-		draw_line(Vector2(0.0, cy), Vector2(frame.position.x, cy), line_col, 1.5)
-		draw_circle(Vector2(3.0, cy), 2.5, line_col)
+		var line_col := ThemeFactory.COL_KLEIN if powered_turrets > 0 else Color("9ea2ab")
+		draw_line(Vector2(0.0, cy), Vector2(frame.position.x, cy), line_col, 2.0)
+		draw_rect(Rect2(0.0, cy - 3.0, 5.0, 6.0), line_col, true)
 		if powered_turrets > 0:
-			# Energy pulse gliding LEFT toward the gate turrets!
-			var t := fposmod(_link_time * 0.9 + float(r_idx) * 0.27, 1.0)
-			var px := lerpf(frame.position.x, 2.0, t)
-			draw_circle(Vector2(px, cy), 2.8, Color.WHITE)
+			var t := fposmod(_link_time * 0.95 + float(r_idx) * 0.27, 1.0)
+			var px := lerpf(frame.position.x, 4.0, t)
+			draw_rect(Rect2(px - 3.0, cy - 3.0, 6.0, 6.0), ThemeFactory.COL_KLEIN, true)
+			draw_rect(Rect2(px - 1.5, cy - 1.5, 3.0, 3.0), Color.WHITE, true)
 
-	# 3. Draw every unlocked cell in crisp Point-Line-Plane blueprint style
+	# 3. Draw every unlocked cell as an Archival Editorial Folio Slot
 	for c in _unlocked_cells:
 		var rect := _cell_rect(c)
 		var is_sel := (c == _selected_cell)
 		var is_hover := (c == _last_hover_cell and (_dragging or _selected_bench_id > 0 or _selected_cell >= 0))
 		var item: Variant = _grid_map.get(c, null)
 
-		var bg := Color("11151d")
-		var bd := Color("28303e")
+		var bg := Color("ecebe5")
+		var bd := Color("8d919b")
 		var bw := 1.0
 		if item != null:
 			var kind := str(item.get("kind", ""))
 			var active := bool(item.get("active", false))
 			if kind == "RELIC":
 				var cracked := bool(item.get("cracked", false))
-				bg = Color("1f1115") if cracked else Color("171614")
-				bd = ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_GOLD
+				bg = ThemeFactory.COL_CRIMSON_BG if cracked else ThemeFactory.COL_OCHRE_BG
+				bd = ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_OCHRE
 				bw = 1.5
 			elif active:
-				bg = Color("161c26")
-				bd = Color("8694aa")
+				bg = Color("fbfaf6")
+				bd = ThemeFactory.COL_INK
+				bw = 1.5
 			else:
-				bg = Color("101319")
-				bd = Color("2b313d")
+				bg = Color("e3e2dc")
+				bd = Color("868a94")
 		if is_hover:
-			bg = Color("1d2636")
-			bd = ThemeFactory.COL_CYAN
-			bw = 1.5
-		if is_sel:
-			bd = ThemeFactory.COL_WHITE
+			bg = ThemeFactory.COL_KLEIN_TINT
+			bd = ThemeFactory.COL_KLEIN
 			bw = 2.0
+		if is_sel:
+			bd = ThemeFactory.COL_KLEIN
+			bw = 2.5
 
 		draw_rect(rect, bg, true)
+		# Empty cell: subtle editorial diagonal print hatching (Risograph aesthetic!)
+		if item == null:
+			var step := maxf(10.0, cs * 0.22)
+			var x_off := step
+			while x_off < cs * 1.6:
+				var p0 := Vector2(rect.position.x + maxf(0.0, x_off - cs), rect.position.y + minf(cs, x_off))
+				var p1 := Vector2(rect.position.x + minf(cs, x_off), rect.position.y + maxf(0.0, x_off - cs))
+				draw_line(p0, p1, Color("0d0f14", 0.065), 1.0)
+				x_off += step
+			if font and cs >= 60.0:
+				var coord := "%s%d" % [char(65 + (c % 8)), int(c / 8) + 1]
+				draw_string(font, rect.position + Vector2(5, 14), coord, HORIZONTAL_ALIGNMENT_LEFT, 28, 10, Color("8a8e98"))
 		draw_rect(rect, bd, false, bw)
 
-		# Pinpoint architectural center cross when empty
-		if item == null:
-			var ctr := rect.get_center()
-			draw_line(ctr + Vector2(-4, 0), ctr + Vector2(4, 0), Color("333b4a"), 1.0)
-			draw_line(ctr + Vector2(0, -4), ctr + Vector2(0, 4), Color("333b4a"), 1.0)
-			if font and cs >= 66.0:
-				var coord := "%s%d" % [char(65 + (c % 8)), int(c / 8) + 1]
-				draw_string(font, rect.position + Vector2(5, 13), coord, HORIZONTAL_ALIGNMENT_LEFT, 28, 10, Color("3c4556"))
-		else:
-			if not (_dragging and c == _drag_from_cell):
-				_draw_cell_item(rect, item, cs, font)
+		if item != null and not (_dragging and c == _drag_from_cell):
+			_draw_cell_item(rect, item, cs, font)
 
-		if is_sel:
-			_draw_corner_brackets(rect.grow(1.0), 8.0, Color.WHITE, 2.0)
-		elif is_hover:
-			_draw_corner_brackets(rect, 7.0, ThemeFactory.COL_CYAN, 1.5)
+		if is_sel or is_hover:
+			_draw_corner_brackets(rect.grow(1.0), 8.0, ThemeFactory.COL_KLEIN, 2.0)
 
-	# 4. Crisp Point-Line-Plane Energy Links & Preview Links
+	# 4. Crisp Klein-Blue & Archival Ink Circuit Links
 	_draw_link_list(_links, false)
 	if not _preview_links.is_empty():
 		_draw_link_list(_preview_links, true)
 
-	# 5. Drag Ghost
+	# 5. Drag Ghost with Hard Ink Shadow
 	if _dragging and _drag_from_cell >= 0 and _grid_map.has(_drag_from_cell):
 		var ghost := Rect2(_drag_cur_pos - Vector2(cs * 0.5, cs * 0.5), Vector2(cs, cs))
-		draw_rect(ghost, Color("141a24", 0.90), true)
-		draw_rect(ghost, ThemeFactory.COL_WHITE, false, 1.5)
+		draw_rect(Rect2(ghost.position + Vector2(4, 4), ghost.size), ThemeFactory.COL_INK, true)
+		draw_rect(ghost, Color("ffffff", 0.96), true)
+		draw_rect(ghost, ThemeFactory.COL_KLEIN, false, 2.0)
 		_draw_cell_item(ghost, _grid_map[_drag_from_cell], cs, font)
 
-	# 6. Dim subtle indicator when locked in COMBAT
-	if not _editable:
-		draw_rect(frame, Color("07080b", 0.16), true)
-		if font:
-			draw_string(font, Vector2(frame.position.x + 6, frame.end.y - 6), "COMBAT LOCK // 阵型实时供能中", HORIZONTAL_ALIGNMENT_LEFT, int(frame.size.x), 11, Color("9ba6b8", 0.72))
+	# 6. Combat Lock Archival Stamp
+	if not _editable and font:
+		var stamp := Rect2(frame.position.x + 8, frame.end.y - 22, 168, 18)
+		draw_rect(stamp, ThemeFactory.COL_INK, true)
+		draw_string(font, Vector2(stamp.position.x + 6, stamp.end.y - 4), "LOCKED // 阵型实时供能", HORIZONTAL_ALIGNMENT_LEFT, 160, 10, ThemeFactory.COL_PAPER_CARD)
 
 func _draw_corner_brackets(r: Rect2, arm: float, col: Color, w: float) -> void:
 	var x0 := r.position.x
@@ -403,40 +414,39 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 	var cracked := bool(item.get("cracked", false))
 	var stacks := int(item.get("refine_stacks", 0))
 
-	# Powered corner indicator bar (minimal point-line-plane)
+	# Editorial Left Status Stripe (Klein Blue when active, Ochre for relic, Crimson if cracked!)
 	if kind == "MODULE" and active:
-		draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, 3, cs - 4), Color("dce6f5", 0.85), true)
+		draw_rect(Rect2(rect.position.x + 1.5, rect.position.y + 1.5, 3.5, cs - 3.0), ThemeFactory.COL_KLEIN, true)
 	elif kind == "RELIC":
-		draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, 3, cs - 4), ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_GOLD, true)
+		draw_rect(Rect2(rect.position.x + 1.5, rect.position.y + 1.5, 3.5, cs - 3.0), ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_OCHRE, true)
 
 	var tex: Texture2D = _icons.get(tid, null)
 	if tex != null:
-		var pad := maxf(4.0, cs * 0.11)
-		var bottom_reserve := 15.0 if cs >= 60.0 else 4.0
+		var pad := maxf(4.0, cs * 0.09)
+		var bottom_reserve := 15.0 if cs >= 58.0 else 4.0
 		var icon_sz := minf(cs - pad * 2.0, cs - pad - bottom_reserve)
-		var icon_pos := Vector2(rect.position.x + (cs - icon_sz) * 0.5, rect.position.y + maxf(3.0, (cs - bottom_reserve - icon_sz) * 0.5))
-		var tint := Color.WHITE if (active or kind == "RELIC") else Color(0.55, 0.58, 0.65, 0.72)
+		var icon_pos := Vector2(rect.position.x + (cs - icon_sz) * 0.5, rect.position.y + maxf(2.0, (cs - bottom_reserve - icon_sz) * 0.5))
+		var tint := Color.WHITE if (active or kind == "RELIC") else Color(0.75, 0.75, 0.78, 0.62)
 		if cracked:
-			tint = Color(1.0, 0.52, 0.56, 0.90)
+			tint = Color(1.0, 0.72, 0.74, 0.92)
 		draw_texture_rect(tex, Rect2(icon_pos, Vector2(icon_sz, icon_sz)), false, tint)
 
-	if font and cs >= 60.0:
+	if font and cs >= 58.0:
 		var label_txt := ""
-		var label_col := ThemeFactory.COL_TEXT if active else ThemeFactory.COL_MUTED
+		var label_col := ThemeFactory.COL_INK if active else ThemeFactory.COL_MUTED
 		if kind == "RELIC":
 			var rdef: Dictionary = _relic_defs.get(tid, {})
 			var nm := str(rdef.get("name", "奇物")).left(4)
 			label_txt = ("%s★%d" % [nm, stacks]) if stacks > 0 else nm
-			label_col = ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_GOLD_BRIGHT
+			label_col = ThemeFactory.COL_CRIMSON if cracked else Color("5c4b14")
 		else:
 			var mdef: Dictionary = _module_defs.get(tid, {})
 			label_txt = str(mdef.get("name", "模块")).left(4)
 		var fsz := 11 if cs >= 76.0 else 10
 		draw_string(font, Vector2(rect.position.x + 2, rect.end.y - 4), label_txt, HORIZONTAL_ALIGNMENT_CENTER, int(cs - 4), fsz, label_col)
 	elif font and kind == "RELIC" and stacks > 0:
-		draw_string(font, Vector2(rect.position.x + 4, rect.end.y - 3), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, ThemeFactory.COL_GOLD_BRIGHT)
+		draw_string(font, Vector2(rect.position.x + 5, rect.end.y - 3), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, Color("5c4b14"))
 
-	# Status micro-badges
 	if kind == "RELIC" and cracked and font:
 		draw_string(font, Vector2(rect.position.x + 6, rect.position.y + 13), "裂", HORIZONTAL_ALIGNMENT_LEFT, 18, 10, ThemeFactory.COL_CRIMSON)
 	if insured and _vault_lock_tex != null:
@@ -447,7 +457,7 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 		if not bool(rdef.get("insurable", true)) and font:
 			draw_string(font, Vector2(rect.end.x - 24.0, rect.position.y + 13.0), "禁保", HORIZONTAL_ALIGNMENT_RIGHT, 22, 9, ThemeFactory.COL_CRIMSON)
 	elif kind == "MODULE" and not active and font and cs >= 64.0:
-		draw_string(font, Vector2(rect.end.x - 24.0, rect.position.y + 13.0), "断电", HORIZONTAL_ALIGNMENT_RIGHT, 22, 9, Color("a66c74"))
+		draw_string(font, Vector2(rect.end.x - 24.0, rect.position.y + 13.0), "断电", HORIZONTAL_ALIGNMENT_RIGHT, 22, 9, ThemeFactory.COL_CRIMSON)
 
 func _draw_link_list(links: Array, is_preview: bool) -> void:
 	for lk in links:
@@ -463,30 +473,29 @@ func _draw_link_list(links: Array, is_preview: bool) -> void:
 		var start := p1 + dir * inset
 		var stop := p2 - dir * inset
 		var kind := str(lk.get("kind", ""))
-		var col := Color("eef3f9")
-		if kind == "BUFF_TURRET":
-			col = ThemeFactory.COL_CYAN
-		elif kind == "REFINE_RELIC":
-			col = ThemeFactory.COL_GOLD_BRIGHT
+		var col := ThemeFactory.COL_KLEIN
+		if kind == "REFINE_RELIC":
+			col = ThemeFactory.COL_OCHRE
 		elif kind == "CURSE_TURRET":
 			col = ThemeFactory.COL_CRIMSON
+		elif kind == "POWER_SOURCE":
+			col = ThemeFactory.COL_INK
 
 		if dist_cells >= 2:
 			var perp := Vector2(-dir.y, dir.x) * 12.0
 			var mid := (start + stop) * 0.5 + perp
-			col = ThemeFactory.COL_CYAN if not is_preview else Color.WHITE
-			draw_polyline(PackedVector2Array([start, mid, stop]), col * Color(1, 1, 1, 0.78), 1.8)
+			draw_polyline(PackedVector2Array([start, mid, stop]), ThemeFactory.COL_KLEIN, 2.2)
 			if not is_preview:
 				var t := fposmod(_link_time * 1.1 + float(fc + tc) * 0.13, 1.0)
 				var q := start.lerp(mid, t).lerp(mid.lerp(stop, t), t)
-				draw_circle(q, 3.0, Color.WHITE)
+				draw_rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), ThemeFactory.COL_KLEIN, true)
+				draw_rect(Rect2(q - Vector2(1.5, 1.5), Vector2(3, 3)), Color.WHITE, true)
 		elif is_preview:
-			draw_dashed_line(start, stop, Color.WHITE, 1.8, 5.0)
-			draw_circle(stop, 3.2, Color.WHITE)
+			draw_dashed_line(start, stop, ThemeFactory.COL_KLEIN, 2.2, 5.0)
+			draw_rect(Rect2(stop - Vector2(3, 3), Vector2(6, 6)), ThemeFactory.COL_KLEIN, true)
 		else:
-			draw_line(start, stop, col * Color(1, 1, 1, 0.55), 1.6)
-			# Pinpoint sliding star-node along link
+			draw_line(start, stop, col * Color(1, 1, 1, 0.82), 1.8)
 			var t := fposmod(_link_time * 1.2 + float(fc + tc) * 0.17, 1.0)
 			var pt := start.lerp(stop, t)
-			draw_circle(pt, 2.6, Color.WHITE)
-			draw_circle(stop, 2.2, col)
+			draw_rect(Rect2(pt - Vector2(2.5, 2.5), Vector2(5, 5)), col, true)
+			draw_circle(stop, 2.5, col)

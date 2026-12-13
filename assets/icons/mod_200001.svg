@@ -1,37 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f4f7fb"/>
-      <stop offset="50%" stop-color="#9ca6b8"/>
-      <stop offset="100%" stop-color="#303846"/>
-    </linearGradient>
-    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3340"/>
-      <stop offset="100%" stop-color="#0d1016"/>
-    </linearGradient>
-    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5ecd8"/>
-      <stop offset="55%" stop-color="#cbb88e"/>
-      <stop offset="100%" stop-color="#6e5e3d"/>
-    </linearGradient>
-    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eef8ff"/>
-      <stop offset="60%" stop-color="#8ec0e6"/>
-      <stop offset="100%" stop-color="#2d4966"/>
-    </linearGradient>
-    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff8c96"/>
-      <stop offset="55%" stop-color="#e03e4d"/>
-      <stop offset="100%" stop-color="#5c131d"/>
-    </linearGradient>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#0d0f14" stroke-width="1.6" opacity="0.24"/>
+    </pattern>
+    <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.4" fill="#1430ff" opacity="0.55"/>
+    </pattern>
+    <pattern id="dots_ink" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.3" fill="#0d0f14" opacity="0.30"/>
+    </pattern>
   </defs>
-<g stroke="#8a95a8" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
-    <g stroke="#eef3f9" stroke-width="3" fill="none">
-      <circle cx="128" cy="128" r="78" stroke-dasharray="34 10 8 10" opacity="0.85"/>
-      <polygon points="128,42 204,128 128,214 52,128" fill="url(#dark)" stroke-width="3.5"/>
-      <polygon points="128,68 180,128 128,188 76,128" fill="url(#metal)" stroke-width="2"/>
-      <line x1="128" y1="20" x2="128" y2="54"/><line x1="128" y1="202" x2="128" y2="236"/>
-      <line x1="20" y1="128" x2="54" y2="128"/><line x1="202" y1="128" x2="236" y2="128"/>
+
+    <g stroke="#0d0f14" stroke-linecap="square" stroke-linejoin="miter">
+      <!-- 偏移克莱因蓝版画色块底衬 -->
+      <rect x="44" y="96" width="142" height="92" fill="#1430ff" opacity="0.18" stroke="none"/>
+      <!-- 铁质底座与铆接支脚 -->
+      <rect x="34" y="186" width="188" height="22" fill="#161922" stroke-width="4.5"/>
+      <rect x="52" y="172" width="26" height="14" fill="#d8d7d0" stroke-width="4"/>
+      <rect x="166" y="172" width="26" height="14" fill="#d8d7d0" stroke-width="4"/>
+      <!-- 右侧排烟铜管 -->
+      <path d="M188,108 L188,52 L212,52 L212,118" fill="#d8d7d0" stroke-width="4.5"/>
+      <rect x="182" y="42" width="36" height="12" fill="#1430ff" stroke-width="4"/>
+      <!-- 横置圆柱发电机主体 -->
+      <rect x="38" y="90" width="154" height="84" rx="14" fill="#f5f4ef" stroke-width="5"/>
+      <rect x="38" y="132" width="154" height="42" rx="8" fill="url(#hatch)" stroke="none"/>
+      <!-- 绕线电磁线圈带 -->
+      <rect x="66" y="86" width="22" height="92" fill="#1430ff" stroke-width="4"/>
+      <rect x="102" y="86" width="22" height="92" fill="#1430ff" stroke-width="4"/>
+      <line x1="77" y1="88" x2="77" y2="176" stroke="#f5f4ef" stroke-width="2"/>
+      <line x1="113" y1="88" x2="113" y2="176" stroke="#f5f4ef" stroke-width="2"/>
+      <!-- 顶部圆盘气压仪表 -->
+      <line x1="154" y1="90" x2="154" y2="72" stroke-width="5"/>
+      <circle cx="154" cy="54" r="22" fill="#f5f4ef" stroke-width="4.5"/>
+      <line x1="154" y1="54" x2="167" y2="43" stroke="#d12638" stroke-width="3.5"/>
+      <circle cx="154" cy="54" r="4" fill="#0d0f14"/>
+      <!-- 左侧飞轮 -->
+      <ellipse cx="38" cy="132" rx="14" ry="34" fill="#d8d7d0" stroke-width="4.5"/>
     </g>
-    <polygon points="128,86 134.72,121.28 170,128 134.72,134.72 128,170 121.28,134.72 86,128 121.28,121.28" fill="#ffffff"/>
+    
 </svg>

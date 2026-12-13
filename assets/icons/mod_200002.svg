@@ -1,36 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f4f7fb"/>
-      <stop offset="50%" stop-color="#9ca6b8"/>
-      <stop offset="100%" stop-color="#303846"/>
-    </linearGradient>
-    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3340"/>
-      <stop offset="100%" stop-color="#0d1016"/>
-    </linearGradient>
-    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5ecd8"/>
-      <stop offset="55%" stop-color="#cbb88e"/>
-      <stop offset="100%" stop-color="#6e5e3d"/>
-    </linearGradient>
-    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eef8ff"/>
-      <stop offset="60%" stop-color="#8ec0e6"/>
-      <stop offset="100%" stop-color="#2d4966"/>
-    </linearGradient>
-    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff8c96"/>
-      <stop offset="55%" stop-color="#e03e4d"/>
-      <stop offset="100%" stop-color="#5c131d"/>
-    </linearGradient>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#0d0f14" stroke-width="1.6" opacity="0.24"/>
+    </pattern>
+    <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.4" fill="#1430ff" opacity="0.55"/>
+    </pattern>
+    <pattern id="dots_ink" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.3" fill="#0d0f14" opacity="0.30"/>
+    </pattern>
   </defs>
-<g stroke="#9dc4e0" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
-    <g stroke="#eef3f9" fill="none">
-      <circle cx="128" cy="128" r="88" stroke="#9dc4e0" stroke-width="2.5" stroke-dasharray="16 12"/>
-      <circle cx="128" cy="128" r="56" stroke="#ffffff" stroke-width="3"/>
-      <polygon points="128,26 146,110 230,128 146,146 128,230 110,146 26,128 110,110" fill="url(#ice)" stroke="#ffffff" stroke-width="2.5"/>
-      <circle cx="128" cy="128" r="18" fill="#080a0f" stroke="#ffffff" stroke-width="3"/>
+
+    <g stroke="#0d0f14" stroke-linejoin="miter">
+      <!-- 电波扩散弧线 -->
+      <path d="M52,64 A86,86 0 0,1 204,64" fill="none" stroke="#1430ff" stroke-width="4" stroke-dasharray="14 8"/>
+      <path d="M74,84 A60,60 0 0,1 182,84" fill="none" stroke="#1430ff" stroke-width="3.5"/>
+      <!-- 底部金属基座与插针 -->
+      <rect x="74" y="182" width="108" height="28" fill="#161922" stroke-width="4.5"/>
+      <line x1="94" y1="210" x2="94" y2="230" stroke-width="6"/>
+      <line x1="128" y1="210" x2="128" y2="230" stroke-width="6"/>
+      <line x1="162" y1="210" x2="162" y2="230" stroke-width="6"/>
+      <!-- 玻璃真空三极管外罩 -->
+      <path d="M84,182 L84,96 C84,58 172,58 172,96 L172,182 Z" fill="#f5f4ef" stroke-width="5"/>
+      <path d="M132,68 C158,72 170,86 170,104 L170,180 L132,180 Z" fill="url(#dots)" stroke="none"/>
+      <!-- 内部电极栅格与灯丝 -->
+      <rect x="106" y="102" width="44" height="58" fill="#d8d7d0" stroke-width="3.5"/>
+      <line x1="106" y1="120" x2="150" y2="120" stroke-width="2.5"/>
+      <line x1="106" y1="138" x2="150" y2="138" stroke-width="2.5"/>
+      <polyline points="116,180 116,112 128,94 140,112 140,180" fill="none" stroke="#1430ff" stroke-width="4.5"/>
+      <!-- 顶部尖端天线针 -->
+      <line x1="128" y1="64" x2="128" y2="26" stroke-width="4.5"/>
+      <circle cx="128" cy="26" r="8" fill="#1430ff" stroke-width="3.5"/>
     </g>
-    <polygon points="128,98 132.8,123.2 158,128 132.8,132.8 128,158 123.2,132.8 98,128 123.2,123.2" fill="#ffffff"/>
+    
 </svg>

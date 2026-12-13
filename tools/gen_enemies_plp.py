@@ -11,18 +11,18 @@ OUT_DIR = Path(__file__).resolve().parent.parent / "assets" / "enemies"
 HEADER = """<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
     <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#e8edf5"/>
-      <stop offset="48%" stop-color="#7c8799"/>
-      <stop offset="100%" stop-color="#1b2029"/>
+      <stop offset="0%" stop-color="#f5f4ef"/>
+      <stop offset="55%" stop-color="#9ca3b0"/>
+      <stop offset="100%" stop-color="#2b303b"/>
     </linearGradient>
     <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3240"/>
-      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="0%" stop-color="#262a35"/>
+      <stop offset="55%" stop-color="#101218"/>
       <stop offset="100%" stop-color="#06070a"/>
     </linearGradient>
     <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#4e5869"/>
-      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="0%" stop-color="#1430ff"/>
+      <stop offset="55%" stop-color="#d8dfee"/>
       <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
     <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
@@ -44,7 +44,7 @@ def star_flare(cx: float, cy: float, rx: float, ry: float, col: str = "#ffffff")
 ENEMIES: dict[int, str] = {
     # 400001 裂隙爬行者 — 刀锋机械螳螂/蛛形掠食者
     400001: """
-    <g stroke="#dce4f0" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 后足与刀锋步足 -->
       <path d="M98,144 L54,122 L28,186 L42,188 L64,138 L94,154 Z" fill="url(#ink)" stroke-width="1.8"/>
       <path d="M126,148 L96,174 L84,218 L96,216 L110,180 L134,158 Z" fill="url(#ink)" stroke-width="1.8"/>
@@ -65,7 +65,7 @@ ENEMIES: dict[int, str] = {
 
     # 400002 蚀骨奔袭者 — 极速流线刃翼猎犬
     400002: """
-    <g stroke="#e4ebf5" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 速度残影线 -->
       <line x1="14" y1="112" x2="96" y2="112" stroke="#dce4f0" stroke-width="1.5" opacity="0.55"/>
       <line x1="22" y1="138" x2="84" y2="138" stroke="#dce4f0" stroke-width="1.2" opacity="0.35"/>
@@ -83,7 +83,7 @@ ENEMIES: dict[int, str] = {
 
     # 400003 玄铁盾卫 — 粗野主义重型塔盾步兵
     400003: """
-    <g stroke="#e2e8f2" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 机体与重足 -->
       <polygon points="78,162 66,224 94,224 106,168" fill="url(#ink)" stroke-width="2"/>
       <polygon points="122,162 134,224 162,224 148,162" fill="url(#ink)" stroke-width="2"/>
@@ -102,7 +102,7 @@ ENEMIES: dict[int, str] = {
 
     # 400004 炼狱铁骑 — 重装冲锋长枪骑兵
     400004: """
-    <g stroke="#e4ebf5" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 战马机甲四足 -->
       <polygon points="62,152 38,220 56,220 82,160" fill="url(#ink)" stroke-width="1.8"/>
       <polygon points="148,154 176,220 196,220 166,154" fill="url(#ink)" stroke-width="1.8"/>
@@ -121,7 +121,7 @@ ENEMIES: dict[int, str] = {
 
     # 400005 蚀刻重甲傀儡 — 巨石建筑级重装攻城傀儡
     400005: """
-    <g stroke="#e4ebf5" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 粗壮液压双腿 -->
       <polygon points="64,162 52,232 96,232 104,166" fill="url(#ink)" stroke-width="2.2"/>
       <polygon points="138,162 152,232 198,232 182,162" fill="url(#ink)" stroke-width="2.2"/>
@@ -140,7 +140,7 @@ ENEMIES: dict[int, str] = {
 
     # 400006 暗渊裂空魔 — 浮空几何光环炽天使
     400006: """
-    <g stroke="#edf2f8" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 双重倾斜轨道巨环 -->
       <ellipse cx="128" cy="124" rx="92" ry="30" transform="rotate(-24 128 124)" fill="none" stroke="#dce4f0" stroke-width="2.6"/>
       <ellipse cx="128" cy="124" rx="74" ry="22" transform="rotate(28 128 124)" fill="none" stroke="#8d99ad" stroke-width="1.6"/>
@@ -157,7 +157,7 @@ ENEMIES: dict[int, str] = {
 
     # 400007 熔炉重盾统领 — 精英双盾重装统领
     400007: """
-    <g stroke="#eef3f8" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 王冠尖角 -->
       <polygon points="88,18 110,54 128,22 146,54 168,18 154,68 102,68" fill="url(#blade)" stroke-width="2"/>
       <!-- 巨型双层合盾主体 -->
@@ -173,7 +173,7 @@ ENEMIES: dict[int, str] = {
 
     # 400008 噬灵疾影 — 墨刃双刀幽影刺客
     400008: """
-    <g stroke="#e8eef7" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 破散墨迹披风 -->
       <polygon points="24,96 108,74 148,124 88,186 22,196 64,148 34,132" fill="url(#ink)" stroke-width="1.8"/>
       <!-- 疾影躯体 -->
@@ -190,7 +190,7 @@ ENEMIES: dict[int, str] = {
 
     # 400009 深渊守门巨像 — 宏伟教堂双角巨像
     400009: """
-    <g stroke="#eef3f8" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 悬浮背环 -->
       <circle cx="128" cy="88" r="76" fill="none" stroke="#dce4f0" stroke-width="2.4" stroke-dasharray="28 8 6 8"/>
       <!-- 巨像肩柱与双足 -->
@@ -206,7 +206,7 @@ ENEMIES: dict[int, str] = {
 
     # 400010 龙渊镇世古龙 — 终极机械墨影深渊古龙 BOSS
     400010: """
-    <g stroke="#f2f6fc" stroke-linejoin="miter">
+    <g stroke="#0d0f14" stroke-linejoin="miter">
       <!-- 巨大骨翼剪影 -->
       <polygon points="94,104 16,24 62,84 12,68 78,124" fill="url(#blade)" stroke-width="2"/>
       <polygon points="114,96 54,18 116,66 138,108" fill="url(#steel)" stroke-width="1.8"/>
