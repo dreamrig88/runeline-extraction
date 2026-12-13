@@ -4,6 +4,8 @@ extends RefCounted
 ## Archival warm paper (#eeede8) + Raw concrete stone (#dfdfd9) + Carbon ink (#0d0f14)
 ## + International Klein Blue (#1430ff) hero punch + hard-edge offset print shadows (zero blur, 0px radius).
 
+const TYPEFACE := preload("res://assets/fonts/DeskSansSC.ttf")
+
 const COL_PAPER := Color("eeede8")       # Warm archival uncoated paper
 const COL_PAPER_CARD := Color("f5f4ef")  # Bright editorial folio card
 const COL_STONE := Color("deded7")       # Concrete stone surface
@@ -36,19 +38,44 @@ const COL_JADE := COL_TEAL
 const COL_CYAN := COL_KLEIN
 const COL_TEXT := COL_INK
 
+# StyleBoxFlat skips its shadow pass when shadow_size is zero. Print a second
+# solid rectangle so small offsets stay sharp at every canvas scale.
+class PrintBox extends StyleBox:
+	var face: StyleBoxFlat
+	var offset: Vector2
+
+	func _draw(canvas: RID, rect: Rect2) -> void:
+		RenderingServer.canvas_item_add_rect(canvas, Rect2(rect.position + offset, rect.size), COL_INK)
+		face.draw(canvas, rect)
+
+	func _get_draw_rect(rect: Rect2) -> Rect2:
+		return Rect2(rect.position, rect.size + offset)
+
+static func heading(label: Label, pixels: int, tracking: int = 0) -> void:
+	var face := FontVariation.new()
+	face.base_font = TYPEFACE
+	face.variation_embolden = 0.55
+	face.spacing_glyph = tracking
+	label.add_theme_font_override("font", face)
+	label.add_theme_font_size_override("font_size", pixels)
+
+static func registration(canvas: Control, center: Vector2, col: Color, arm: float = 4.0) -> void:
+	canvas.draw_line(center - Vector2.RIGHT * arm, center + Vector2.RIGHT * arm, col)
+	canvas.draw_line(center - Vector2.DOWN * arm, center + Vector2.DOWN * arm, col)
+
 static func build_theme() -> Theme:
 	var theme := Theme.new()
-	var font_path := "res://assets/fonts/DeskSansSC.ttf"
-	if ResourceLoader.exists(font_path):
-		var font: Font = load(font_path)
-		theme.default_font = font
+	theme.default_font = TYPEFACE
 	theme.default_font_size = 15
 
 	theme.set_color("font_color", "Label", COL_INK)
 	theme.set_color("font_color", "Button", COL_INK)
 	theme.set_color("font_hover_color", "Button", COL_WHITE)
 	theme.set_color("font_pressed_color", "Button", COL_WHITE)
-	theme.set_color("font_disabled_color", "Button", Color("90939b"))
+	theme.set_color("font_disabled_color", "Button", COL_MUTED)
+	theme.set_color("default_color", "RichTextLabel", COL_INK)
+	theme.set_color("font_focus_color", "Button", COL_INK)
+	theme.set_stylebox("focus", "Button", make_box(Color.TRANSPARENT, COL_KLEIN, 0, 2, 0))
 
 	theme.set_stylebox("panel", "PanelContainer", make_box(COL_PAPER_CARD, COL_INK, 0, 1, 8))
 	theme.set_stylebox("normal", "Button", make_print_box(COL_PAPER_CARD, COL_INK, 1, 8, 2))
@@ -69,14 +96,15 @@ static func make_box(bg: Color, border: Color, _radius: int = 0, border_w: int =
 	sb.content_margin_bottom = pad
 	return sb
 
-static func make_print_box(bg: Color, border: Color, border_w: int = 1, pad: int = 8, shadow_px: int = 3) -> StyleBoxFlat:
-	## Risograph / Bluepoch tactile card with crisp hard-edge solid ink offset shadow (zero blur!)
-	var sb := make_box(bg, border, 0, border_w, pad)
-	if shadow_px > 0:
-		sb.shadow_color = COL_INK
-		sb.shadow_size = 0
-		sb.shadow_offset = Vector2(shadow_px, shadow_px)
-	return sb
+static func make_print_box(bg: Color, border: Color, border_w: int = 1, pad: int = 8, shadow_px: int = 3) -> StyleBox:
+	var face := make_box(bg, border, 0, border_w, pad)
+	if shadow_px <= 0:
+		return face
+	var box := PrintBox.new()
+	box.face = face
+	box.offset = Vector2.ONE * shadow_px
+	box.set_content_margin_all(pad)
+	return box
 
 static func style_primary_button(btn: Button, bg: Color, border: Color, text_col: Color = COL_INK) -> void:
 	btn.add_theme_stylebox_override("normal", make_print_box(bg, border, 1, 8, 2))
@@ -84,9 +112,10 @@ static func style_primary_button(btn: Button, bg: Color, border: Color, text_col
 	btn.add_theme_stylebox_override("pressed", make_print_box(COL_KLEIN_DEEP, COL_INK, 1, 8, 0))
 	btn.add_theme_stylebox_override("disabled", make_box(COL_STONE, COL_LINE_SUBTLE, 0, 1, 8))
 	btn.add_theme_color_override("font_color", text_col)
+	btn.add_theme_color_override("font_focus_color", text_col)
 	btn.add_theme_color_override("font_hover_color", COL_WHITE)
 	btn.add_theme_color_override("font_pressed_color", COL_WHITE)
-	btn.add_theme_color_override("font_disabled_color", Color("8f929a"))
+	btn.add_theme_color_override("font_disabled_color", COL_MUTED)
 
 static func style_klein_cta(btn: Button) -> void:
 	## Iconic International Klein Blue editorial CTA with solid carbon-ink offset print shadow!
@@ -95,9 +124,10 @@ static func style_klein_cta(btn: Button) -> void:
 	btn.add_theme_stylebox_override("pressed", make_print_box(COL_KLEIN_DEEP, COL_INK, 2, 10, 0))
 	btn.add_theme_stylebox_override("disabled", make_box(COL_STONE, COL_LINE_SUBTLE, 0, 1, 10))
 	btn.add_theme_color_override("font_color", COL_WHITE)
+	btn.add_theme_color_override("font_focus_color", COL_WHITE)
 	btn.add_theme_color_override("font_hover_color", COL_WHITE)
 	btn.add_theme_color_override("font_pressed_color", COL_WHITE)
-	btn.add_theme_color_override("font_disabled_color", Color("8f929a"))
+	btn.add_theme_color_override("font_disabled_color", COL_MUTED)
 
 static func style_stark_cta(btn: Button) -> void:
 	style_klein_cta(btn)
@@ -107,5 +137,6 @@ static func style_ink_pill(btn: Button) -> void:
 	btn.add_theme_stylebox_override("hover", make_box(COL_KLEIN, COL_INK, 0, 1, 6))
 	btn.add_theme_stylebox_override("pressed", make_box(COL_KLEIN_DEEP, COL_INK, 0, 1, 6))
 	btn.add_theme_color_override("font_color", COL_PAPER_CARD)
+	btn.add_theme_color_override("font_focus_color", COL_PAPER_CARD)
 	btn.add_theme_color_override("font_hover_color", COL_WHITE)
 	btn.add_theme_color_override("font_pressed_color", COL_WHITE)

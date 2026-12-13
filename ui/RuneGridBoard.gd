@@ -34,6 +34,7 @@ var _selected_bench_id: int = -1
 var _selected_bench_template: int = 0
 var _selected_bench_kind: String = ""
 
+var _bench_drag := false
 var _dragging: bool = false
 var _drag_from_cell: int = -1
 var _drag_press_pos: Vector2 = Vector2.ZERO
@@ -178,6 +179,31 @@ func _hit_cell(pos: Vector2) -> int:
 			return c
 	return -1
 
+func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
+	if not _editable or not data is Dictionary or not data.has("bench_id"):
+		return false
+	_bench_drag = true
+	var hover := _hit_cell(at_position)
+	if hover != _last_hover_cell:
+		_last_hover_cell = hover
+		if hover >= 0:
+			preview_requested.emit("BENCH", int(data.bench_id), -1, hover)
+		else:
+			_preview_links.clear()
+			preview_cleared.emit()
+		queue_redraw()
+	return hover >= 0
+
+func _drop_data(at_position: Vector2, data: Variant) -> void:
+	if _can_drop_data(at_position, data):
+		clear_selection()
+		place_requested.emit(int(data.bench_id), _hit_cell(at_position))
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_END and _bench_drag:
+		_bench_drag = false
+		_on_mouse_exited()
+
 func _gui_input(event: InputEvent) -> void:
 	if not _editable:
 		return
@@ -240,6 +266,8 @@ func _gui_input(event: InputEvent) -> void:
 				clear_selection()
 
 	elif event is InputEventMouseMotion:
+		if get_viewport().gui_is_dragging():
+			return
 		var mm := event as InputEventMouseMotion
 		_drag_cur_pos = mm.position
 		if _drag_from_cell >= 0 and not _dragging and mm.position.distance_to(_drag_press_pos) >= DRAG_THRESHOLD:
@@ -292,6 +320,9 @@ func _draw() -> void:
 
 	# Blueprint Plate Frame with Solid Carbon-Ink Offset Print Shadow!
 	var frame := Rect2(org - Vector2(9, 9), Vector2(total_w + 18, total_h + 18))
+	for edge in [frame.position.y, frame.end.y]:
+		for x in [frame.position.x - 8, frame.end.x + 8]:
+			ThemeFactory.registration(self, Vector2(x, edge), ThemeFactory.COL_MUTED, 3.0)
 	draw_rect(Rect2(frame.position + Vector2(4, 4), frame.size), ThemeFactory.COL_INK, true)
 	draw_rect(frame, Color("f6f5f0"), true)
 	draw_rect(frame, ThemeFactory.COL_INK, false, 1.5)
@@ -309,7 +340,7 @@ func _draw() -> void:
 					powered_turrets += 1
 	var rows: int = m["rows"]
 	for r_idx in range(rows):
-		var cy := org.y + (float(r_idx) + 0.5) * (cs + float(m["gap"]))
+		var cy := org.y + (float(r_idx) + 0.5) * (cs + float(m["gap"])) - float(m["gap"]) * 0.5
 		var line_col := ThemeFactory.COL_KLEIN if powered_turrets > 0 else Color("9ea2ab")
 		draw_line(Vector2(0.0, cy), Vector2(frame.position.x, cy), line_col, 2.0)
 		draw_rect(Rect2(0.0, cy - 3.0, 5.0, 6.0), line_col, true)
@@ -323,7 +354,7 @@ func _draw() -> void:
 	for c in _unlocked_cells:
 		var rect := _cell_rect(c)
 		var is_sel := (c == _selected_cell)
-		var is_hover := (c == _last_hover_cell and (_dragging or _selected_bench_id > 0 or _selected_cell >= 0))
+		var is_hover := (c == _last_hover_cell and (_dragging or _bench_drag or _selected_bench_id > 0 or _selected_cell >= 0))
 		var item: Variant = _grid_map.get(c, null)
 
 		var bg := Color("ecebe5")
@@ -362,6 +393,7 @@ func _draw() -> void:
 				var p1 := Vector2(rect.position.x + minf(cs, x_off), rect.position.y + maxf(0.0, x_off - cs))
 				draw_line(p0, p1, Color("0d0f14", 0.065), 1.0)
 				x_off += step
+			ThemeFactory.registration(self, rect.get_center(), bd if is_hover else ThemeFactory.COL_LINE_SUBTLE, cs * 0.065)
 			if font and cs >= 60.0:
 				var coord := "%s%d" % [char(65 + (c % 8)), int(c / 8) + 1]
 				draw_string(font, rect.position + Vector2(5, 14), coord, HORIZONTAL_ALIGNMENT_LEFT, 28, 10, Color("8a8e98"))
@@ -388,9 +420,9 @@ func _draw() -> void:
 
 	# 6. Combat Lock Archival Stamp
 	if not _editable and font:
-		var stamp := Rect2(frame.position.x + 8, frame.end.y - 22, 168, 18)
+		var stamp := Rect2(frame.end.x - 154, frame.position.y - 13, 154, 16)
 		draw_rect(stamp, ThemeFactory.COL_INK, true)
-		draw_string(font, Vector2(stamp.position.x + 6, stamp.end.y - 4), "LOCKED // 阵型实时供能", HORIZONTAL_ALIGNMENT_LEFT, 160, 10, ThemeFactory.COL_PAPER_CARD)
+		draw_string(font, Vector2(stamp.position.x + 6, stamp.end.y - 4), "L O C K   /   阵型实时供能", HORIZONTAL_ALIGNMENT_LEFT, 144, 10, ThemeFactory.COL_PAPER_CARD)
 
 func _draw_corner_brackets(r: Rect2, arm: float, col: Color, w: float) -> void:
 	var x0 := r.position.x
@@ -441,8 +473,8 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 			label_col = ThemeFactory.COL_CRIMSON if cracked else Color("5c4b14")
 		else:
 			var mdef: Dictionary = _module_defs.get(tid, {})
-			label_txt = str(mdef.get("name", "模块")).left(4)
-		var fsz := 11 if cs >= 76.0 else 10
+			label_txt = str(mdef.get("name", "模块"))
+		var fsz := 13 if cs >= 90.0 else (11 if cs >= 76.0 else 10)
 		draw_string(font, Vector2(rect.position.x + 2, rect.end.y - 4), label_txt, HORIZONTAL_ALIGNMENT_CENTER, int(cs - 4), fsz, label_col)
 	elif font and kind == "RELIC" and stacks > 0:
 		draw_string(font, Vector2(rect.position.x + 5, rect.end.y - 3), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, Color("5c4b14"))
@@ -456,8 +488,10 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 		var rdef: Dictionary = _relic_defs.get(tid, {})
 		if not bool(rdef.get("insurable", true)) and font:
 			draw_string(font, Vector2(rect.end.x - 24.0, rect.position.y + 13.0), "禁保", HORIZONTAL_ALIGNMENT_RIGHT, 22, 9, ThemeFactory.COL_CRIMSON)
-	elif kind == "MODULE" and not active and font and cs >= 64.0:
-		draw_string(font, Vector2(rect.end.x - 24.0, rect.position.y + 13.0), "断电", HORIZONTAL_ALIGNMENT_RIGHT, 22, 9, ThemeFactory.COL_CRIMSON)
+	elif kind == "MODULE" and not active and font:
+		var tag := Rect2(rect.end.x - 29, rect.position.y + 1, 28, 15)
+		draw_rect(tag, ThemeFactory.COL_CRIMSON)
+		draw_string(font, tag.position + Vector2(0, 11), "断电", HORIZONTAL_ALIGNMENT_CENTER, 28, 10, Color.WHITE)
 
 func _draw_link_list(links: Array, is_preview: bool) -> void:
 	for lk in links:
@@ -469,7 +503,7 @@ func _draw_link_list(links: Array, is_preview: bool) -> void:
 		var p2 := _cell_rect(tc).get_center()
 		var dist_cells: int = absi((fc % 8) - (tc % 8)) + absi(int(fc / 8) - int(tc / 8))
 		var dir := (p2 - p1).normalized()
-		var inset := minf(18.0, p1.distance_to(p2) * 0.24)
+		var inset := _cell_rect(fc).size.x * 0.44
 		var start := p1 + dir * inset
 		var stop := p2 - dir * inset
 		var kind := str(lk.get("kind", ""))

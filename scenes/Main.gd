@@ -28,6 +28,16 @@ var _selected_bench_id: int = -1
 var _selected_grid_cell: int = -1
 var _bench_render_key: String = ""
 var _toast_timer: float = 0.0
+var _tutorial: TutorialOverlay
+var _tutorial_paused := false
+var _tutorial_step := 0
+var _tutorial_replay := false
+var _tutorial_pending := false
+var _first_combat_elapsed := 0.0
+var _prep_explained := false
+var _combat_explained := false
+var _bench_scroll: ScrollContainer
+var _first_relic_card: Button
 
 # UI Views
 var _hub_view: Control
@@ -264,15 +274,19 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0 and _toast_lbl:
 			_toast_lbl.visible = false
 
-	if _sim == null:
+	if _sim == null or _tutorial_paused:
 		return
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
+		if _tutorial_pending and not _combat_explained:
+			_first_combat_elapsed += delta
 		_tick_accum += delta * float(_combat_speed)
 		var steps := 0
 		while _tick_accum >= TICK_DURATION and steps < 4:
 			_tick_accum -= TICK_DURATION
 			steps += 1
 			_dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
+			if _tutorial_paused:
+				break
 			if str(_last_snapshot.get("phase", "")) != "COMBAT":
 				_tick_accum = 0.0
 				break
@@ -299,6 +313,88 @@ func _build_ui_tree() -> void:
 	_toast_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
 	_toast_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(ThemeFactory.COL_INK, ThemeFactory.COL_KLEIN, 1, 8, 3))
 	add_child(_toast_lbl)
+
+	_tutorial = TutorialOverlay.new()
+	add_child(_tutorial)
+	_tutorial.advance.connect(_advance_tutorial)
+	_tutorial.skip.connect(_finish_tutorial)
+	_tutorial_pending = DisplayServer.get_name() != "headless" and not TutorialOverlay.seen()
+
+func _tutorial_button() -> Button:
+	var btn := Button.new()
+	btn.text = "玩法教学"
+	btn.custom_minimum_size = Vector2(78, 30)
+	btn.add_theme_font_size_override("font_size", 13)
+	ThemeFactory.style_primary_button(btn, ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, ThemeFactory.COL_KLEIN_DEEP)
+	btn.pressed.connect(func() -> void:
+		_tutorial_replay = true
+		_show_tutorial(1)
+	)
+	return btn
+
+func _check_tutorial(phase: String) -> void:
+	if not _tutorial_pending or _tutorial.visible or _help_overlay.visible:
+		return
+	var wave := int(_last_snapshot.get("wave", 0))
+	if phase == "PREP" and wave == 1 and not _prep_explained:
+		_prep_explained = true
+		_show_tutorial(1)
+	elif phase == "COMBAT" and wave == 1 and not _combat_explained:
+		if _first_combat_elapsed >= 1.0 and not _last_snapshot.get("enemies", []).is_empty():
+			_combat_explained = true
+			_show_tutorial(4)
+	elif phase == "PREP" and wave == 2:
+		_show_tutorial(5)
+
+func _show_tutorial(step: int) -> void:
+	_tutorial_step = step
+	var fighting := str(_last_snapshot.get("phase", "")) == "COMBAT"
+	_tutorial_paused = fighting and DisplayServer.get_name() != "headless"
+	_combat_stage.set_process(not _tutorial_paused)
+	var targets: Array[Control] = []
+	var anchor: Control = null
+	if _battle_view.visible:
+		anchor = _grid_board if step == 4 else _combat_stage
+		match step:
+			1, 3: targets = [_grid_board]
+			2: targets = [_bench_scroll, _grid_board, _telemetry_lbl]
+			4: targets = [_combat_stage, _top_hp_lbl, _speed_btn]
+			5:
+				targets = [_grid_board, _extract_btn]
+				if is_instance_valid(_first_relic_card):
+					_bench_scroll.scroll_horizontal = 0
+					targets.append(_first_relic_card)
+				else:
+					targets.append(_bench_scroll)
+	var action := "下一步"
+	if not _tutorial_replay and step == 3:
+		action = "开始整备"
+	elif not _tutorial_replay and step == 4:
+		action = "继续交火"
+	elif step == 5:
+		action = "继续交火" if fighting else "完成教学"
+	_tutorial.present(step, targets, anchor, _grid_board, _data.rules, action)
+
+func _advance_tutorial() -> void:
+	if _tutorial_step == 5:
+		_finish_tutorial()
+	elif _tutorial_replay or _tutorial_step < 3:
+		_show_tutorial(_tutorial_step + 1)
+	else:
+		_close_tutorial()
+
+func _close_tutorial() -> void:
+	_tutorial.hide()
+	_tutorial_paused = false
+	_combat_stage.set_process(true)
+	_tutorial_replay = false
+	_tutorial_step = 0
+
+func _finish_tutorial() -> void:
+	_close_tutorial()
+	if _tutorial_pending:
+		_tutorial_pending = false
+		TutorialOverlay.mark_seen()
 
 func _build_hub_view() -> void:
 	_hub_view = Control.new()
@@ -346,7 +442,7 @@ func _build_hub_view() -> void:
 
 	var stamp_blue := Label.new()
 	stamp_blue.text = "  ISSUE 02 // ARCHIVE  "
-	stamp_blue.add_theme_font_size_override("font_size", 12)
+	ThemeFactory.heading(stamp_blue, 12, 1)
 	stamp_blue.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
 	stamp_blue.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_KLEIN, ThemeFactory.COL_INK, 0, 1, 5))
 	top_tag_row.add_child(stamp_blue)
@@ -379,7 +475,7 @@ func _build_hub_view() -> void:
 
 	var title := Label.new()
 	title.text = "灵纹产线：深渊撤离"
-	title.add_theme_font_size_override("font_size", 34)
+	ThemeFactory.heading(title, 34, 1)
 	title.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 	tvb.add_child(title)
 
@@ -431,6 +527,7 @@ func _build_hub_view() -> void:
 	help_btn.add_theme_font_size_override("font_size", 13)
 	ThemeFactory.style_primary_button(help_btn, ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, ThemeFactory.COL_INK)
 	help_btn.pressed.connect(func() -> void: _help_overlay.visible = true)
+	rib_row.add_child(_tutorial_button())
 	rib_row.add_child(help_btn)
 
 	# Upgrade Card 01: Core Etching (500001)
@@ -522,7 +619,7 @@ func _build_battle_view() -> void:
 	_battle_view.add_child(top_bar)
 
 	var hud := HBoxContainer.new()
-	hud.add_theme_constant_override("separation", 12)
+	hud.add_theme_constant_override("separation", 9)
 	top_bar.add_child(hud)
 
 	# Solid Klein-Blue Editorial Stage Stamp
@@ -533,9 +630,21 @@ func _build_battle_view() -> void:
 	hud.add_child(_top_wave_lbl)
 
 	_top_hp_lbl = Label.new()
+	_top_hp_lbl.custom_minimum_size = Vector2(128, 34)
+	_top_hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_top_hp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_top_hp_lbl.add_theme_font_size_override("font_size", 14)
-	_top_hp_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
+	_top_hp_lbl.add_theme_color_override("font_color", ThemeFactory.COL_PAPER_CARD)
+	_top_hp_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 1, 2))
 	hud.add_child(_top_hp_lbl)
+	var gauge := Control.new()
+	_top_hp_lbl.add_child(gauge)
+	gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gauge.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	gauge.offset_left = 6
+	gauge.offset_right = -6
+	gauge.offset_top = -10
+	gauge.offset_bottom = -4
 
 	_top_mult_lbl = Label.new()
 	_top_mult_lbl.add_theme_font_size_override("font_size", 14)
@@ -570,6 +679,7 @@ func _build_battle_view() -> void:
 	_mute_btn.add_theme_font_size_override("font_size", 12)
 	_mute_btn.pressed.connect(_on_toggle_mute)
 	hud.add_child(_mute_btn)
+	hud.add_child(_tutorial_button())
 
 	var hbtn := Button.new()
 	hbtn.text = "?"
@@ -588,13 +698,14 @@ func _build_battle_view() -> void:
 	combat_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	combat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	combat_frame.size_flags_stretch_ratio = 1.48
-	combat_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_INK, 0, 2, 0))
+	combat_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_INK, 0, 2, 2))
 	stage_split.add_child(combat_frame)
 
 	_combat_stage = CombatStage.new()
 	_combat_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_combat_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_combat_stage.configure(_data["waves"], _data["rules"])
+	_combat_stage.bind_hud_gauge(gauge)
 	combat_frame.add_child(_combat_stage)
 
 	# RIGHT 41%: Behind-Gate Archival Blueprint Folio
@@ -615,7 +726,7 @@ func _build_battle_view() -> void:
 	grid_vb.add_child(bp_row)
 
 	var bp_tag := Label.new()
-	bp_tag.text = " 城后蓝图 "
+	bp_tag.text = "  +  城后蓝图  "
 	bp_tag.add_theme_font_size_override("font_size", 12)
 	bp_tag.add_theme_color_override("font_color", ThemeFactory.COL_PAPER_CARD)
 	bp_tag.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 1, 4))
@@ -685,7 +796,8 @@ func _build_battle_view() -> void:
 	_inspector_lbl = Label.new()
 	_inspector_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_inspector_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_inspector_lbl.custom_minimum_size = Vector2(0, 32)
+	_inspector_lbl.custom_minimum_size = Vector2(0, 48)
+	_inspector_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_inspector_lbl.add_theme_font_size_override("font_size", 12)
 	_inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK_SOFT)
 	insp_row.add_child(_inspector_lbl)
@@ -734,16 +846,20 @@ func _build_battle_view() -> void:
 
 	_bench_hint_lbl = Label.new()
 	_bench_hint_lbl.add_theme_font_size_override("font_size", 12)
+	_bench_hint_lbl.custom_minimum_size.y = 20
+	_bench_hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bench_vb.add_child(_bench_hint_lbl)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 70)
+	scroll.custom_minimum_size = Vector2(0, 78)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	bench_vb.add_child(scroll)
+	_bench_scroll = scroll
 
 	_bench_box = HBoxContainer.new()
 	_bench_box.add_theme_constant_override("separation", 7)
+	_bench_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_bench_box)
 
 	var act_row := HBoxContainer.new()
@@ -782,7 +898,7 @@ func _build_reward_overlay() -> void:
 	_reward_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(680, 0)
+	panel.custom_minimum_size = Vector2(720, 0)
 	panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 20, 7))
 	center.add_child(panel)
 
@@ -791,7 +907,7 @@ func _build_reward_overlay() -> void:
 	panel.add_child(vb)
 
 	var ttl := Label.new()
-	ttl.text = "WAVE CLEARED  //  波次肃清 · 实体组件配给"
+	ttl.text = "波次肃清    /    W A V E    C L E A R"
 	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ttl.add_theme_font_size_override("font_size", 20)
 	ttl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
@@ -806,7 +922,7 @@ func _build_reward_overlay() -> void:
 	vb.add_child(_reward_sub_lbl)
 
 	_reward_cards_box = VBoxContainer.new()
-	_reward_cards_box.add_theme_constant_override("separation", 8)
+	_reward_cards_box.add_theme_constant_override("separation", 12)
 	vb.add_child(_reward_cards_box)
 
 func _build_summary_overlay() -> void:
@@ -924,6 +1040,7 @@ func _refresh_all_views() -> void:
 		_refresh_reward_overlay()
 	elif phase == "RUN_SUMMARY":
 		_refresh_summary_overlay()
+	_check_tutorial(phase)
 
 func _refresh_hub_view() -> void:
 	var essence := int(_last_snapshot.get("currency_essence", 0))
@@ -992,7 +1109,7 @@ func _refresh_battle_view(phase: String) -> void:
 	var bg_theme := "vault" if endless else str(wdef.get("bg_theme", "corridor"))
 
 	_top_wave_lbl.text = (" ∞ W%d // 无尽 " % wave) if endless else (" STAGE %02d/10 · %s " % [wave, wave_name])
-	_top_hp_lbl.text = "城门 %d/%d" % [hp, max_hp]
+	_top_hp_lbl.text = "城门  %d / %d" % [maxi(0, hp), max_hp]
 	_top_mult_lbl.text = "撤离×%.1f → 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
 
 	var is_prep := (phase == "PREP")
@@ -1041,6 +1158,7 @@ func _render_normal_telemetry() -> void:
 
 func _render_preview_telemetry(p: Dictionary) -> void:
 	if not bool(p.get("valid", false)):
+		_grid_board.set_preview_links([])
 		_render_normal_telemetry()
 		return
 	var cur_d := float(int(p.get("current_dps_milli", 0))) / 1000.0
@@ -1122,7 +1240,140 @@ func _refresh_inspector_bar() -> void:
 					_remove_btn.visible = is_prep
 				return
 
-	_inspector_lbl.text = "拖拽或点选阵眼/暂存栏实体组件；悬停 0 延迟预览 DPS 与精炼价差（右键卸回）"
+	_inspector_lbl.text = "点选或拖动组件  /  悬停预览收益  /  右键卸回暂存栏" if is_prep else "阵型锁定    /    通电炮台自动交火"
+
+func _drag_bench_card(_pos: Vector2, item: Dictionary, button: Button) -> Variant:
+	if button.disabled:
+		return null
+	var ghost := TextureRect.new()
+	ghost.texture = _grid_board.get_icon_for_template(int(item.template_id))
+	ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ghost.size = Vector2(52, 52)
+	ghost.position = Vector2(-26, -26)
+	button.set_drag_preview(ghost)
+	return {"bench_id": int(item.instance_id)}
+
+func _specimen_stat(m: Dictionary) -> String:
+	match m.role:
+		"TIER_0_SOURCE":
+			if int(m.start_wave_wall_cost) > 0:
+				return "献祭%dHP" % int(m.start_wave_wall_cost)
+			return "通电%d格" % int(m.power_reach)
+		"TIER_1_REFINER":
+			return "+%d层" % int(m.refine_stacks_per_wave)
+		"TIER_1_CATALYST":
+			for key in ["haste", "armor_pen", "crit_dmg", "slow", "dmg_bonus"]:
+				var value := int(m.get("aura_%s_milli" % key, 0))
+				if value > 0:
+					var unit: String = {"haste":"急速", "armor_pen":"穿甲", "crit_dmg":"暴伤", "slow":"减速", "dmg_bonus":"伤"}[key]
+					return "%s%d%%" % [unit, value / 10]
+		"TIER_2_TURRET":
+			if int(m.slow_milli) > 0:
+				return "减速%d%%" % (int(m.slow_milli) / 10)
+			if int(m.kill_ramp_dmg_milli) > 0:
+				return "击杀成长"
+			if m.code == "ARC_COIL_SPIRE":
+				return "%d链电" % int(m.splash_targets)
+			if int(m.splash_targets) > 1:
+				return "%d目标" % int(m.splash_targets)
+			return "单发%d" % int(m.base_damage)
+	return ""
+
+func _card_label(parent: Control, caption: String, pixels: int, ink: Color, paper := Color.TRANSPARENT) -> Label:
+	var label := Label.new()
+	parent.add_child(label)
+	label.text = caption
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label.add_theme_font_size_override("font_size", pixels)
+	label.add_theme_color_override("font_color", ink)
+	if paper.a > 0.0:
+		label.add_theme_stylebox_override("normal", ThemeFactory.make_box(paper, paper, 0, 0, 2))
+	return label
+
+func _specimen_card(item: Dictionary, offer: int, selected := false) -> Button:
+	var reward := offer >= 0
+	var tid := int(item.template_id)
+	var relic: bool = item.kind == "RELIC"
+	var cracked := bool(item.get("cracked", false))
+	var spec: Dictionary = _relic_map[tid] if relic else _module_map[tid]
+	var role := "奇物"
+	var stripe := ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_OCHRE
+	var stat: String
+	if relic:
+		var bonus := int(item.get("refine_stacks", 0)) * int(spec.refine_bonus_per_stack_milli)
+		stat = "碎裂折半" if cracked else "估%d" % (int(spec.base_value) * (1000 + bonus) / 1000)
+	else:
+		match spec.role:
+			"TIER_0_SOURCE":
+				role = "产源"
+				stripe = ThemeFactory.COL_KLEIN
+			"TIER_1_CATALYST":
+				role = "催化"
+				stripe = ThemeFactory.COL_TEAL
+			"TIER_1_REFINER":
+				role = "精炼"
+				stripe = ThemeFactory.COL_OCHRE
+			"TIER_2_TURRET":
+				role = "炮台"
+				stripe = ThemeFactory.COL_INK
+		stat = _specimen_stat(spec)
+
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(650, 94) if reward else Vector2(140, 68)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.tooltip_text = str(spec.desc)
+	var paper := ThemeFactory.COL_PAPER_CARD
+	if relic:
+		paper = ThemeFactory.COL_CRIMSON_BG if cracked else ThemeFactory.COL_OCHRE_BG
+	var blue := ThemeFactory.COL_KLEIN
+	var ink := ThemeFactory.COL_INK
+	var tint := ThemeFactory.COL_KLEIN_TINT
+	btn.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(tint if selected else paper, blue if selected else ink, 2 if selected else 1, 0, 2))
+	btn.add_theme_stylebox_override("hover", ThemeFactory.make_print_box(tint, blue, 2, 0, 3))
+	btn.add_theme_stylebox_override("pressed", ThemeFactory.make_box(Color("cbd3ff"), blue, 0, 2, 0))
+	btn.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 0))
+
+	var row := HBoxContainer.new()
+	btn.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 2)
+	row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	row.add_theme_constant_override("separation", 12 if reward else 5)
+	var rule := ColorRect.new()
+	rule.color = stripe
+	rule.custom_minimum_size.x = 4
+	row.add_child(rule)
+	var icon := TextureRect.new()
+	icon.texture = _grid_board.get_icon_for_template(tid)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2.ONE * (58 if reward else 40)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(icon)
+
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.add_theme_constant_override("separation", 5)
+	row.add_child(column)
+	var badge_ink := ThemeFactory.COL_GOLD_BRIGHT if stripe == ThemeFactory.COL_OCHRE else stripe
+	if reward:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		column.add_child(line)
+		ThemeFactory.heading(_card_label(line, spec.name, 17, ink), 17)
+		_card_label(line, "  %s  " % role, 12, Color.WHITE, badge_ink)
+		_card_label(line, "  %s  " % stat, 12, ink, ThemeFactory.COL_STONE)
+		var desc := _card_label(column, str(spec.desc).rsplit("】", true, 1)[-1], 13, ThemeFactory.COL_INK_SOFT)
+		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_card_label(row, "0%d   →   " % (offer + 1), 16, blue)
+	else:
+		ThemeFactory.heading(_card_label(column, spec.name, 14, ink), 14)
+		_card_label(column, "%s·%s" % [role, stat], 11, Color.WHITE, badge_ink)
+	return btn
 
 func _refresh_bench_tray(is_prep: bool) -> void:
 	var bench: Array = _last_snapshot.get("bench", [])
@@ -1134,7 +1385,9 @@ func _refresh_bench_tray(is_prep: bool) -> void:
 		return
 	_bench_render_key = new_key
 
+	_first_relic_card = null
 	for child in _bench_box.get_children():
+		_bench_box.remove_child(child)
 		child.queue_free()
 
 	var unplaced_relics := 0
@@ -1143,35 +1396,38 @@ func _refresh_bench_tray(is_prep: bool) -> void:
 			unplaced_relics += 1
 
 	if unplaced_relics > 0:
-		_bench_hint_lbl.text = "暂存栏 (%d) — ⚠ 有 %d 件奇物未放入城后阵眼（未上阵无法精炼也无法带出）" % [bench.size(), unplaced_relics]
+		_bench_hint_lbl.text = "  !   暂存栏  /  %02d      %d 件奇物未上阵    ·    放入阵眼后方可精炼与带出" % [bench.size(), unplaced_relics]
 		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
+		_bench_hint_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_CRIMSON_BG, ThemeFactory.COL_CRIMSON, 0, 0, 2))
 	else:
-		_bench_hint_lbl.text = "暂存栏 (%d) — 点选后点击城门后方阵眼部署或互换" % bench.size()
-		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
+		_bench_hint_lbl.text = "  暂存栏  /  %02d     +     B E N C H" % bench.size()
+		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK_SOFT)
+		_bench_hint_lbl.remove_theme_stylebox_override("normal")
 
-	for b in bench:
+	if bench.is_empty():
+		var empty := Label.new()
+		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		empty.custom_minimum_size.y = 66
+		empty.text = "暂存栏空置 — 过波次奖励或右键阵眼模块将收纳于此"
+		empty.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
+		empty.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 4))
+		_bench_box.add_child(empty)
+
+	# Keep unplaced loot in view without reordering the simulation bench.
+	var ordered := bench.filter(func(item: Dictionary) -> bool: return item.kind == "RELIC")
+	ordered.append_array(bench.filter(func(item: Dictionary) -> bool: return item.kind != "RELIC"))
+	for b in ordered:
 		var iid := int(b["instance_id"])
 		var tid := int(b["template_id"])
 		var kind := str(b["kind"])
-		var st := int(b.get("refine_stacks", 0))
-		var cracked := bool(b.get("cracked", false))
-
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(98, 66)
+		var btn := _specimen_card(b, -1, iid == _selected_bench_id)
+		if kind == "RELIC" and _first_relic_card == null:
+			_first_relic_card = btn
 		btn.disabled = not is_prep
-		btn.icon = _grid_board.get_icon_for_template(tid)
-		btn.expand_icon = false
-		btn.add_theme_constant_override("icon_max_width", 36)
-		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		btn.add_theme_font_size_override("font_size", 11)
-		btn.text = ("%s★%d%s" % [_item_name(kind, tid).left(4), st, "裂" if cracked else ""]) if kind == "RELIC" else _item_name(kind, tid).left(5)
-
-		var is_sel := (iid == _selected_bench_id)
-		var bg := ThemeFactory.COL_KLEIN_TINT if is_sel else (ThemeFactory.COL_CRIMSON_BG if (kind == "RELIC" and cracked) else (ThemeFactory.COL_OCHRE_BG if kind == "RELIC" else ThemeFactory.COL_PAPER_CARD))
-		var bd := ThemeFactory.COL_KLEIN if is_sel else (ThemeFactory.COL_CRIMSON if (kind == "RELIC" and cracked) else ThemeFactory.COL_INK)
-		btn.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(bg, bd, 2 if is_sel else 1, 4, 2))
-		btn.add_theme_color_override("font_color", ThemeFactory.COL_KLEIN if is_sel else ThemeFactory.COL_INK)
+		if is_prep:
+			btn.set_drag_forwarding(_drag_bench_card.bind(b, btn), Callable(), Callable())
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("sfx_pick")
 			if _selected_bench_id == iid:
@@ -1200,18 +1456,7 @@ func _refresh_reward_overlay() -> void:
 
 	for i in range(offers.size()):
 		var mid := int(offers[i])
-		var mdef: Dictionary = _module_map.get(mid, {})
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(620, 74)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.icon = _grid_board.get_icon_for_template(mid)
-		btn.expand_icon = false
-		btn.add_theme_constant_override("icon_max_width", 48)
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.text = " 【%s】\n %s" % [str(mdef.get("name", "模块")), str(mdef.get("desc", ""))]
-		btn.add_theme_font_size_override("font_size", 14)
-		ThemeFactory.style_primary_button(btn, ThemeFactory.COL_PAPER, ThemeFactory.COL_INK, ThemeFactory.COL_INK)
+		var btn := _specimen_card({"kind": "MODULE", "template_id": mid}, i)
 		var offer_idx := i
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("sfx_place", 1.1)
@@ -1261,6 +1506,7 @@ func _on_start_run_pressed() -> void:
 	if seed_val <= 0:
 		seed_val = 2026121301
 	_combat_stage.reset_stage()
+	_first_combat_elapsed = 0.0
 	_selected_bench_id = -1
 	_selected_grid_cell = -1
 	_bench_render_key = ""
@@ -1272,13 +1518,16 @@ func _on_toggle_mute() -> void:
 	_mute_btn.text = "已静音" if AudioManager.muted else "音效开"
 
 func _on_android_back() -> void:
-	if _help_overlay.visible:
+	if _tutorial.visible:
+		_finish_tutorial()
+	elif _help_overlay.visible:
 		_help_overlay.visible = false
 	elif str(_last_snapshot.get("phase", "")) == "PREP":
 		_selected_bench_id = -1
 		_selected_grid_cell = -1
 		_bench_render_key = ""
 		_grid_board.clear_selection()
+		_refresh_bench_tray(true)
 		_render_normal_telemetry()
 		_refresh_inspector_bar()
 		_show_toast("已取消选中", 1.5)

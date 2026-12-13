@@ -30,6 +30,9 @@ var _muzzle_angle: PackedFloat32Array = [0.0, 0.0, 0.0]
 var _muzzle_charge: PackedFloat32Array = [0.85, 1.0, 0.85]
 var _wall_hp: int = 100
 var _wall_max_hp: int = 100
+var _wall_trail := 1.0
+var _wall_hold := 0.0
+var _hud_gauge: Control
 var _wall_flash: float = 0.0
 var _wall_heal_flash: float = 0.0
 var _shake_timer: float = 0.0
@@ -46,6 +49,7 @@ const TURRET_LENGTHS: PackedFloat32Array = [86.0, 124.0, 86.0] # Large central h
 const MAX_PARTICLES := 380
 
 func _ready() -> void:
+	clip_contents = true
 	_init_ambient_motes()
 
 func _init_ambient_motes() -> void:
@@ -83,8 +87,7 @@ func _load_backdrops() -> void:
 			_bg_textures[key] = load(p)
 
 func sync_header(wave_index: int, wall_hp: int, wall_max_hp: int, in_combat: bool, wave_name: String, bg_theme: String = "corridor") -> void:
-	_wall_hp = wall_hp
-	_wall_max_hp = maxi(1, wall_max_hp)
+	_set_wall(wall_hp, wall_max_hp)
 	_in_combat = in_combat
 	_wave_banner = wave_name
 	_current_bg_theme = bg_theme if _bg_textures.has(bg_theme) else ("vault" if wave_index >= 8 else ("furnace" if wave_index >= 4 else "corridor"))
@@ -105,6 +108,8 @@ func reset_stage() -> void:
 	_muzzle_recoil = PackedFloat32Array([0.0, 0.0, 0.0])
 	_muzzle_angle = PackedFloat32Array([0.0, 0.0, 0.0])
 	_muzzle_charge = PackedFloat32Array([0.85, 1.0, 0.85])
+	_wall_trail = _wall_ratio()
+	_wall_hold = 0.0
 	_wall_flash = 0.0
 	_wall_heal_flash = 0.0
 	_shake_timer = 0.0
@@ -112,38 +117,50 @@ func reset_stage() -> void:
 
 func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
 	if eid == 400010:
-		return 0.42
+		return 0.44
 	if eid == 400006:
-		return 0.39 + float(uid % 3) * 0.07
+		return 0.42 + float(uid % 3) * 0.07
 	if is_elite:
-		return 0.74
-	return 0.65 + float(uid % 4) * 0.072
+		return 0.80
+	return 0.77 + float(uid % 4) * 0.036
+
+func _track_enemy(state: Dictionary) -> void:
+	var uid := int(state.enemy_uid)
+	var eid := int(state.enemy_id)
+	var spec: Dictionary = _enemy_defs.get(eid, {})
+	var elite := bool(spec.get("is_elite", false))
+	var hp := int(state.hp)
+	_enemies[uid] = {
+		"enemy_id": eid, "hp": hp, "prev_hp_visual": float(hp), "trail_hold": 0.0,
+		"max_hp": maxi(1, int(state.get("max_hp", spec.get("max_hp", 1)))),
+		"lane_pos_milli": int(state.get("lane_pos_milli", 0)),
+		"speed": int(spec.get("speed_milli_per_tick", 40)), "is_elite": elite,
+		"defense": int(state.get("defense", spec.get("defense", 0))),
+		"slow_milli": int(state.get("slow_milli", 0)), "hit_flash": 0.0,
+		"y_lane": _pick_lane_y(eid, uid, elite), "phase": randf_range(0.0, TAU),
+	}
+
+func _set_enemy_hp(enemy: Dictionary, hp: int) -> void:
+	if hp < int(enemy.hp):
+		if float(enemy.prev_hp_visual) <= float(enemy.hp):
+			enemy.trail_hold = 0.13
+	elif hp > int(enemy.hp):
+		enemy.prev_hp_visual = float(hp)
+	enemy.hp = hp
 
 func sync_enemies_from_snapshot(snap_enemies: Array) -> void:
 	var alive_uids := {}
 	for se in snap_enemies:
-		var uid := int(se.get("enemy_uid", 0))
+		var uid := int(se.enemy_uid)
 		alive_uids[uid] = true
-		if _enemies.has(uid):
-			_enemies[uid]["hp"] = int(se.get("hp", _enemies[uid]["hp"]))
-			_enemies[uid]["lane_pos_milli"] = int(se.get("lane_pos_milli", _enemies[uid]["lane_pos_milli"]))
-			_enemies[uid]["slow_milli"] = int(se.get("slow_milli", 0))
-		else:
-			var eid := int(se.get("enemy_id", 0))
-			var def: Dictionary = _enemy_defs.get(eid, {})
-			var is_el := bool(def.get("is_elite", false))
-			_enemies[uid] = {
-				"enemy_id": eid,
-				"hp": int(se.get("hp", 1)),
-				"max_hp": maxi(1, int(se.get("max_hp", int(def.get("max_hp", 1))))),
-				"lane_pos_milli": int(se.get("lane_pos_milli", 0)),
-				"speed": int(def.get("speed_milli_per_tick", 40)),
-				"is_elite": is_el,
-				"slow_milli": int(se.get("slow_milli", 0)),
-				"hit_flash": 0.0,
-				"y_lane": _pick_lane_y(eid, uid, is_el),
-				"phase": randf_range(0.0, TAU),
-			}
+		if not _enemies.has(uid):
+			_track_enemy(se)
+			continue
+		var enemy: Dictionary = _enemies[uid]
+		_set_enemy_hp(enemy, int(se.hp))
+		enemy.lane_pos_milli = int(se.get("lane_pos_milli", enemy.lane_pos_milli))
+		enemy.slow_milli = int(se.get("slow_milli", 0))
+		enemy.defense = int(se.get("defense", enemy.defense))
 	for uid in _enemies.keys():
 		if not alive_uids.has(uid):
 			_enemies.erase(uid)
@@ -222,22 +239,7 @@ func apply_events(events: Array) -> void:
 		var p: Dictionary = evt.get("payload", {})
 		match etype:
 			"EVT_ENEMY_SPAWNED":
-				var uid: int = int(p.get("enemy_uid", 0))
-				var eid: int = int(p.get("enemy_id", 0))
-				var def: Dictionary = _enemy_defs.get(eid, {})
-				var is_el := bool(def.get("is_elite", false))
-				_enemies[uid] = {
-					"enemy_id": eid,
-					"hp": int(p.get("hp", 1)),
-					"max_hp": maxi(1, int(p.get("max_hp", 1))),
-					"lane_pos_milli": int(p.get("lane_pos_milli", 0)),
-					"speed": int(def.get("speed_milli_per_tick", 40)),
-					"is_elite": is_el,
-					"slow_milli": 0,
-					"hit_flash": 0.0,
-					"y_lane": _pick_lane_y(eid, uid, is_el),
-					"phase": randf_range(0.0, TAU),
-				}
+				_track_enemy(p)
 			"EVT_TURRET_FIRED":
 				var cell: int = int(p.get("cell", 19))
 				var mid: int = int(p.get("module_id", 200201))
@@ -298,7 +300,7 @@ func apply_events(events: Array) -> void:
 					if not _enemies.has(tuid):
 						continue
 					var e: Dictionary = _enemies[tuid]
-					e["hp"] = maxi(0, int(e["hp"]) - dmg)
+					_set_enemy_hp(e, maxi(0, int(e["hp"]) - dmg))
 					e["hit_flash"] = 0.14
 					var tpos := _enemy_screen_pos(e)
 					chain_pts.append(tpos)
@@ -345,8 +347,7 @@ func apply_events(events: Array) -> void:
 			"EVT_WALL_DAMAGED":
 				var wuid: int = int(p.get("enemy_uid", 0))
 				var wdmg: int = int(p.get("damage", 0))
-				_wall_hp = int(p.get("wall_hp", _wall_hp))
-				_wall_max_hp = maxi(1, int(p.get("wall_max_hp", _wall_max_hp)))
+				_set_wall(int(p.get("wall_hp", _wall_hp)), int(p.get("wall_max_hp", _wall_max_hp)))
 				_enemies.erase(wuid)
 				_wall_flash = 0.32
 				_shake_timer = 0.26
@@ -364,7 +365,7 @@ func apply_events(events: Array) -> void:
 				})
 			"EVT_WALL_HEALED":
 				var amt: int = int(p.get("amount", 0))
-				_wall_hp = int(p.get("wall_hp", _wall_hp))
+				_set_wall(int(p.get("wall_hp", _wall_hp)), _wall_max_hp)
 				_wall_heal_flash = 0.55
 				var gpos := Vector2(size.x * GATE_FACE_RATIO, size.y * 0.56)
 				_spawn_burst_dissipation(gpos, ThemeFactory.COL_TEAL, 14, 95.0, "diamond")
@@ -401,7 +402,15 @@ func apply_events(events: Array) -> void:
 # =========================== FRAME UPDATE ===========================
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_anim_time += delta
+	if _wall_hold > 0:
+		_wall_hold -= delta
+	else:
+		_wall_trail = _drain(_wall_trail, _wall_ratio(), 1.0, delta)
+	if _hud_gauge:
+		_hud_gauge.queue_redraw()
 	for m in _ambient_motes:
 		m["u"] = fposmod(float(m["u"]) + float(m["vx"]) * delta, 1.0)
 		m["v"] = fposmod(float(m["v"]) + float(m["vy"]) * delta, 1.0)
@@ -417,6 +426,10 @@ func _process(delta: float) -> void:
 
 	for uid in _enemies:
 		var e: Dictionary = _enemies[uid]
+		if float(e.trail_hold) > 0.0:
+			e.trail_hold -= delta
+		else:
+			e.prev_hp_visual = _drain(float(e.prev_hp_visual), float(e.hp), float(e.max_hp), delta)
 		if float(e["hit_flash"]) > 0.0:
 			e["hit_flash"] = maxf(0.0, float(e["hit_flash"]) - delta)
 
@@ -492,6 +505,44 @@ func _process(delta: float) -> void:
 
 	queue_redraw()
 
+func _drain(previous: float, current: float, capacity: float, delta: float) -> float:
+	return maxf(current, current + (previous - current) * exp(-6.0 * delta) - capacity * delta * 0.045)
+
+func _wall_ratio() -> float:
+	return float(_wall_hp) / _wall_max_hp
+
+func _set_wall(hp: int, capacity: int) -> void:
+	if hp < _wall_hp and _wall_hold <= 0.0 and _wall_trail <= _wall_ratio():
+		_wall_hold = 0.19
+	var healing := hp > _wall_hp or capacity != _wall_max_hp
+	_wall_max_hp = maxi(1, capacity)
+	_wall_hp = clampi(hp, 0, _wall_max_hp)
+	if healing:
+		_wall_trail = _wall_ratio()
+		_wall_hold = 0.0
+
+func _gate_color() -> Color:
+	if _wall_ratio() < 0.35:
+		return ThemeFactory.COL_CRIMSON.lerp(Color("ff6351"), 0.32 + 0.32 * sin(_anim_time * 7.0))
+	return ThemeFactory.COL_OCHRE if _wall_ratio() < 0.70 else ThemeFactory.COL_KLEIN
+
+func bind_hud_gauge(gauge: Control) -> void:
+	_hud_gauge = gauge
+	gauge.draw.connect(func() -> void:
+		_draw_meter(gauge, Rect2(Vector2.ZERO, gauge.size), _wall_ratio(), _wall_trail, _gate_color())
+	)
+
+func _draw_meter(canvas: Control, track: Rect2, ratio: float, trail: float, color: Color) -> void:
+	canvas.draw_rect(track.grow(1), ThemeFactory.COL_INK)
+	canvas.draw_rect(track, Color("434956"))
+	if trail > ratio:
+		canvas.draw_rect(Rect2(track.position, Vector2(track.size.x * trail, track.size.y)), Color.WHITE)
+	canvas.draw_rect(Rect2(track.position, Vector2(track.size.x * ratio, track.size.y)), color)
+	for i in range(1, 4):
+		var x := roundf(track.position.x + track.size.x * i * 0.25)
+		canvas.draw_rect(Rect2(x, track.position.y, 1, track.size.y), Color(ThemeFactory.COL_INK, 0.7))
+		canvas.draw_rect(Rect2(x + 1, track.position.y, 1, 2), Color.WHITE)
+
 func _enemy_screen_pos(e: Dictionary) -> Vector2:
 	var progress := clampf(float(int(e["lane_pos_milli"])) / float(maxi(1, _lane_length_milli)), 0.0, 1.0)
 	var x := lerpf(size.x * SPAWN_X_RATIO, size.x * (GATE_FACE_RATIO - 0.14), progress)
@@ -506,36 +557,93 @@ func _draw() -> void:
 		_current_shake = Vector2(randf_range(-4.5, 4.5), randf_range(-3.0, 3.0)) * (_shake_timer / 0.26)
 	draw_set_transform(_current_shake, 0.0, Vector2.ONE)
 
-	var rect := Rect2(Vector2.ZERO, size)
-	draw_rect(rect, ThemeFactory.COL_PAPER, true)
-
-	# 1. Risograph Klein-Blue / Concrete Arch Collage Backdrop
-	var bg_tex: Texture2D = _bg_textures.get(_current_bg_theme, null)
-	if bg_tex != null:
-		draw_texture_rect(bg_tex, rect, false, Color.WHITE)
-
-	# 2. Ambient Drifting Klein-Blue & Ink Halftone Motes
-	for m in _ambient_motes:
-		var pos := Vector2(float(m["u"]) * size.x * (GATE_FACE_RATIO - 0.04), float(m["v"]) * size.y)
-		var col := ThemeFactory.COL_KLEIN if bool(m["blue"]) else ThemeFactory.COL_INK
-		draw_rect(Rect2(pos, Vector2(float(m["r"]), float(m["r"]))), col * Color(1, 1, 1, float(m["alpha"])), true)
-
-	# 3. Left Abyss Rift Portal Marker (Klein-Blue Orbital Wireframe)
+	var plate: Texture2D = _bg_textures.get(_current_bg_theme)
+	var sky_frac: float = float(SKY_FRACTIONS.get(_current_bg_theme, 0.785))
+	var horizon := roundf(size.y * sky_frac)
+	_draw_sky(plate, horizon, sky_frac)
+	_draw_engraving(horizon)
+	_draw_causeway(plate, horizon, sky_frac)
+	_draw_ground_shadows()
 	_draw_rift_portal()
-
-	# 4. Brutalist Concrete Fortress Gate + 3 LARGE SCI-FI RAIL-LASER TURRETS!
 	_draw_fortress_gate()
-
-	# 5. Depth-Sorted Carbon-Ink Enemy Models
 	_draw_enemies()
-
-	# 6. Triple-Layer Klein-Blue Sci-Fi Laser Beams, Aperture Rings & Lingering Particle Dissipation!
 	_draw_fx_layers()
-
-	# 7. Crisp Editorial Popups & Status Tag
+	_draw_dust()
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_draw_overlay_hud()
 
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+# Exact pixel-measured concrete causeway horizon per art plate so parallax never cuts across arches!
+const SKY_FRACTIONS := {
+	"corridor": 572.0 / 720.0,
+	"furnace": 559.0 / 720.0,
+	"vault": 559.0 / 720.0,
+}
+
+func _draw_sky(plate: Texture2D, horizon: float, sky_frac: float) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size).grow(6), ThemeFactory.COL_PAPER)
+	if plate:
+		var x := -14.0 + 7.0 * sin(_anim_time * 0.23)
+		var y := -10.0 + 3.0 * cos(_anim_time * 0.31)
+		var src := Rect2(0, 0, plate.get_width(), plate.get_height() * sky_frac)
+		draw_texture_rect_region(plate, Rect2(x, y, size.x + 28, horizon - y), src)
+
+func _draw_engraving(horizon: float) -> void:
+	var center := Vector2(size.x * 0.44 + cos(_anim_time * 0.16) * 18, horizon * 0.54 + sin(_anim_time * 0.23) * 6)
+	var radius := minf(horizon * 0.39, size.x * 0.20)
+	var angle := _anim_time * 0.085
+	var copper := Color("ceaf75", 0.40)
+	var blue := Color(ThemeFactory.COL_KLEIN, 0.66)
+	for scale_factor: float in [0.68, 0.95, 1.0]:
+		draw_arc(center, radius * scale_factor, 0, TAU, 96, copper, 1, true)
+	for orbit in 3:
+		var start := angle + orbit * TAU / 3
+		draw_arc(center, radius * 1.04, start, start + 0.79, 28, blue, 2, true)
+		ThemeFactory.registration(self, center + Vector2.from_angle(start) * radius * 1.04, blue, 4)
+	for i in 48:
+		var radial := Vector2.from_angle(i * TAU / 48 - angle * 0.5)
+		var tip := center + radial * radius
+		draw_line(tip, tip - radial * (9 if i % 4 == 0 else 3), copper, 1)
+	# Staggered halftone screens, drifting counter to the plate.
+	for band in 2:
+		var drift := sin(_anim_time * 0.28 + band * PI) * 24
+		var origin := Vector2(size.x * (0.10 + 0.45 * band) + drift, horizon * (0.74 - 0.48 * band))
+		for row in 5:
+			for column in 24:
+				var coverage := sin(PI * (column + 1) / 25.0) * sin(PI * (row + 1) / 6.0)
+				var dot := origin + Vector2(column * 7 + row % 2 * 3, row * 7 - column * 0.7)
+				draw_circle(dot, 0.55 + coverage, Color(ThemeFactory.COL_INK if band == 0 else Color.WHITE, 0.32 * coverage))
+
+func _draw_causeway(plate: Texture2D, horizon: float, sky_frac: float) -> void:
+	var floor_rect := Rect2(-6, horizon, size.x + 12, size.y - horizon + 6)
+	if plate:
+		var seam := plate.get_height() * sky_frac
+		draw_texture_rect_region(plate, floor_rect, Rect2(0, seam, plate.get_width(), plate.get_height() - seam))
+	else:
+		draw_rect(floor_rect, ThemeFactory.COL_STONE)
+	var mist := Color(ThemeFactory.COL_PAPER_CARD, 0.48)
+	var clear := Color(mist, 0)
+	draw_polygon(PackedVector2Array([Vector2(-6, horizon - 44), Vector2(size.x, horizon - 44),
+		Vector2(size.x, horizon), Vector2(-6, horizon)]), PackedColorArray([clear, clear, mist, mist]))
+	var limit := size.x * GATE_FACE_RATIO
+	for i in range(1, 6):
+		var depth := pow(i / 5.0, 1.65)
+		var y := lerpf(horizon + 4, size.y - 12, depth)
+		var tick := 4.0 + depth * 12.0
+		draw_line(Vector2(10, y), Vector2(10 + tick, y), ThemeFactory.COL_INK)
+		draw_line(Vector2(limit - tick - 32, y), Vector2(limit - 32, y), ThemeFactory.COL_INK)
+	var baseline := size.y - 12
+	for i in range(25):
+		var x := lerpf(42, limit - 72, i / 24.0)
+		draw_line(Vector2(x, baseline), Vector2(x, baseline - (7 if i % 6 == 0 else 3)), Color(ThemeFactory.COL_INK, 0.5))
+
+func _draw_dust() -> void:
+	for m in _ambient_motes:
+		var pos := Vector2(float(m.u) * size.x * (GATE_FACE_RATIO - 0.04), float(m.v) * size.y)
+		var col := ThemeFactory.COL_KLEIN if bool(m.blue) else ThemeFactory.COL_INK
+		var opacity := float(m.alpha) * sin(float(m.v) * PI)
+		draw_circle(pos, float(m.r) * 0.75, Color(col, opacity))
+		if float(m.r) > 2.0:
+			draw_circle(pos + Vector2(4, -4), 0.9, Color(col, opacity * 0.6))
 
 func _draw_rift_portal() -> void:
 	var px := size.x * SPAWN_X_RATIO
@@ -595,7 +703,7 @@ func _draw_fortress_gate() -> void:
 
 	# Central Vertical Klein-Blue Plasma Lock Slit (shifts to Ochre <70%, pulsing Crimson <35%)
 	var mid_x := door_rect.position.x + door_rect.size.x * 0.54
-	var slit_col := ThemeFactory.COL_CRIMSON if hp_ratio < 0.35 else (ThemeFactory.COL_OCHRE if hp_ratio < 0.70 else ThemeFactory.COL_KLEIN)
+	var slit_col := _gate_color()
 	var slit_pulse := 0.72 + 0.28 * sin(_anim_time * (8.0 if hp_ratio < 0.35 else 2.5))
 	draw_rect(Rect2(mid_x - 4.0, door_rect.position.y + 6.0, 8.0, door_rect.size.y - 12.0), ThemeFactory.COL_INK, true)
 	draw_line(Vector2(mid_x, door_rect.position.y + 10.0), Vector2(mid_x, door_rect.end.y - 10.0), slit_col * Color(1, 1, 1, slit_pulse), 3.0)
@@ -637,19 +745,16 @@ func _draw_fortress_gate() -> void:
 		var sweep_y := lerpf(h, 0.0, 1.0 - _wall_heal_flash / 0.55)
 		draw_rect(Rect2(gx - 8.0, sweep_y - 24.0, gw + 8.0, 48.0), ThemeFactory.COL_TEAL * Color(1, 1, 1, _wall_heal_flash * 0.65), true)
 
-	# Discrete Segmented Editorial Integrity Blocks at Top of Bastion (Bluepoch / Swiss Style!)
-	var bar_x := gx + 8.0
-	var bar_y := 16.0
-	var segs := 10
-	var seg_w := maxf(4.0, floorf((gw - 26.0) / float(segs)))
-	var lit_segs := int(ceil(hp_ratio * float(segs)))
-	for i in range(segs):
-		var sx := bar_x + float(i) * (seg_w + 1.5)
-		var scol := slit_col if i < lit_segs else Color("343946")
-		draw_rect(Rect2(sx, bar_y, seg_w, 9.0), scol, true)
+	# Bastion faceplate, aligned with the HUD's shared damage trail.
+	var plate := Rect2(gx - 9, 9, gw + 1, 60)
+	draw_rect(plate, ThemeFactory.COL_PAPER_CARD)
+	draw_rect(plate, ThemeFactory.COL_INK, false, 2)
+	draw_rect(Rect2(plate.position, Vector2(4, 60)), slit_col)
 	var font := get_theme_default_font()
-	if font:
-		draw_string(font, Vector2(bar_x, bar_y + 24.0), "GATE %d%%" % int(round(hp_ratio * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, int(gw), 11, ThemeFactory.COL_PAPER_CARD)
+	var origin := plate.position + Vector2(10, 14)
+	draw_string(font, origin, "G A T E   /   01", HORIZONTAL_ALIGNMENT_LEFT, int(gw - 14), 10, ThemeFactory.COL_INK_SOFT)
+	draw_string(font, origin + Vector2(0, 20), "%d / %d" % [_wall_hp, _wall_max_hp], HORIZONTAL_ALIGNMENT_LEFT, int(gw - 14), 16, ThemeFactory.COL_INK)
+	_draw_meter(self, Rect2(origin + Vector2(0, 27), Vector2(gw - 18, 10)), hp_ratio, _wall_trail, slit_col)
 
 func _draw_scifi_laser_turret(slot: int, is_heavy: bool) -> void:
 	## Monumental Side-Profile Electromagnetic Rail-Laser Cannon mounted on the Fortress Gate!
@@ -657,7 +762,8 @@ func _draw_scifi_laser_turret(slot: int, is_heavy: bool) -> void:
 	var piv := _turret_pivot(slot)
 	var ang: float = _muzzle_angle[slot]
 	var recoil: float = _muzzle_recoil[slot] * (16.0 if is_heavy else 10.0)
-	var charge: float = _muzzle_charge[slot]
+	var pulse := 0.92 + 0.08 * sin(_anim_time * 2.1 + slot * 1.7)
+	var charge: float = _muzzle_charge[slot] * pulse
 	var len_tot: float = TURRET_LENGTHS[slot]
 	var sc := 1.0 if is_heavy else 0.72
 
@@ -712,6 +818,15 @@ func _draw_scifi_laser_turret(slot: int, is_heavy: bool) -> void:
 	draw_rect(Rect2(cap_x, cap_y, cap_w, 6.5 * sc), Color("161922"), true)
 	draw_rect(Rect2(cap_x + 1.5, cap_y + 1.5, (cap_w - 3.0) * charge, 3.5 * sc), ThemeFactory.COL_KLEIN, true)
 
+	for division in range(1, 5):
+		var index_x := cap_x + cap_w * division / 5.0
+		draw_line(Vector2(index_x, cap_y), Vector2(index_x, cap_y + 6.5 * sc), ThemeFactory.COL_INK)
+	for bolt in [-1, 1]:
+		draw_circle(Vector2(15 * sc + rx * 0.4, bolt * 16 * sc), 2 * sc, ThemeFactory.COL_MUTED)
+	for rib in 4:
+		var start := Vector2((-16 + rib * 6) * sc + rx * 0.4, 9 * sc)
+		draw_line(start, start + Vector2(-3, 7) * sc, Color("87909e"), 1.5)
+
 	# Extended Twin Parallel Electromagnetic Accelerator Rails projecting leftward!
 	var rail_x0 := -34.0 * sc + rx
 	var rail_x1 := -len_tot + rx
@@ -759,6 +874,24 @@ func _draw_scifi_laser_turret(slot: int, is_heavy: bool) -> void:
 
 	draw_set_transform(_current_shake, 0.0, Vector2.ONE)
 
+func _model_size(e: Dictionary) -> float:
+	if int(e.enemy_id) == 400010:
+		return 148.0
+	return 94.0 if e.is_elite else 68.0
+
+func _draw_ground_shadows() -> void:
+	for uid in _enemies:
+		var enemy: Dictionary = _enemies[uid]
+		var airborne := int(enemy.enemy_id) in [400006, 400010]
+		var ground := _enemy_screen_pos(enemy)
+		var extent := _model_size(enemy)
+		ground.y = size.y * 0.72 if airborne else ground.y + extent * 0.40
+		draw_set_transform(_current_shake + ground, 0.0, Vector2(1.0, 0.24))
+		draw_circle(Vector2.ZERO, extent * (0.36 if airborne else 0.42), Color(ThemeFactory.COL_INK, 0.21))
+		if not airborne:
+			draw_circle(Vector2.ZERO, extent * 0.28, Color(ThemeFactory.COL_INK, 0.30))
+	draw_set_transform(_current_shake, 0.0, Vector2.ONE)
+
 func _draw_enemies() -> void:
 	var font := get_theme_default_font()
 	var sorted_uids := _enemies.keys()
@@ -775,18 +908,10 @@ func _draw_enemies() -> void:
 		var slow := int(e.get("slow_milli", 0))
 		var flash := float(e.get("hit_flash", 0.0))
 
-		var model_sz := 148.0 if is_boss else (94.0 if is_elite else 68.0)
+		var model_sz := _model_size(e)
 		var speed_fac := clampf(float(int(e.get("speed", 40))) / 36.0, 0.7, 2.2)
 		var bob := sin(_anim_time * 5.2 * speed_fac + float(e.get("phase", 0.0))) * (6.5 if is_flying else 2.8)
 		var pos := base_pos + Vector2(0.0, bob)
-
-		# Grounded shadow cast cleanly onto the light concrete causeway deck
-		var shadow_y := (size.y * 0.72) if is_flying else (base_pos.y + model_sz * 0.40)
-		var shadow_rx := model_sz * (0.36 if is_flying else 0.42)
-		var shadow_ry := model_sz * 0.11
-		draw_set_transform(_current_shake + Vector2(base_pos.x, shadow_y), 0.0, Vector2(1.0, shadow_ry / maxf(1.0, shadow_rx)))
-		draw_circle(Vector2.ZERO, shadow_rx, Color(0.05, 0.06, 0.08, 0.24 if is_flying else 0.36))
-		draw_set_transform(_current_shake, 0.0, Vector2.ONE)
 
 		var tex: Texture2D = _enemy_textures.get(eid, null)
 		var dst := Rect2(pos - Vector2(model_sz * 0.5, model_sz * 0.54), Vector2(model_sz, model_sz))
@@ -809,22 +934,65 @@ func _draw_enemies() -> void:
 				hex.append(pos + Vector2(cos(ang), sin(ang)) * r_ice)
 			draw_polyline(hex, ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.85), 1.8)
 
-		# Crisp Editorial Carbon-Ink & Klein-Blue / Vermilion HP Bar
-		var hp_ratio := clampf(float(int(e["hp"])) / float(maxi(1, int(e["max_hp"]))), 0.0, 1.0)
-		var bw := 82.0 if is_boss else (52.0 if is_elite else 36.0)
-		var bh := 6.0 if is_boss else 4.0
-		var bx := pos.x - bw * 0.5
-		var by := dst.position.y - 9.0
-		draw_rect(Rect2(bx - 1.5, by - 1.5, bw + 3.0, bh + 3.0), ThemeFactory.COL_PAPER_CARD, true)
-		draw_rect(Rect2(bx - 1.5, by - 1.5, bw + 3.0, bh + 3.0), ThemeFactory.COL_INK, false, 1.2)
-		var hp_col := ThemeFactory.COL_CRIMSON if (is_boss or is_elite) else ThemeFactory.COL_INK
-		draw_rect(Rect2(bx, by, bw * hp_ratio, bh), hp_col, true)
-		if font and (is_boss or is_elite):
-			var def: Dictionary = _enemy_defs.get(eid, {})
-			var nm := str(def.get("name", "精英"))
-			var tag_r := Rect2(bx - 14.0, by - 19.0, bw + 28.0, 16.0)
-			draw_rect(tag_r, ThemeFactory.COL_CRIMSON if is_boss else ThemeFactory.COL_INK, true)
-			draw_string(font, Vector2(tag_r.position.x, tag_r.end.y - 3.0), nm, HORIZONTAL_ALIGNMENT_CENTER, int(tag_r.size.x), 11, ThemeFactory.COL_WHITE)
+		_draw_enemy_meter(e, dst, is_boss, is_elite, font)
+
+func _draw_enemy_meter(e: Dictionary, model: Rect2, boss: bool, elite: bool, font: Font) -> void:
+	var width := 82.0 if boss else (58.0 if elite else 40.0)
+	var height := 6.0 if elite else 4.0
+	var x := maxf(17.0, roundf(model.get_center().x - width * 0.5))
+	var y := roundf(model.position.y) - 11.0
+	var ratio := float(e.hp) / float(e.max_hp)
+	var trail := float(e.prev_hp_visual) / float(e.max_hp)
+	var origin := Vector2(x, y)
+	var ink := ThemeFactory.COL_INK
+	var paper := ThemeFactory.COL_PAPER_CARD
+	var fill := ThemeFactory.COL_CRIMSON if elite else ThemeFactory.COL_KLEIN
+	# Sloped endcaps carry the outline outside the actual hit-point scale.
+	var frame := PackedVector2Array([
+		origin + Vector2(-1, -2), origin + Vector2(width + 5, -2),
+		origin + Vector2(width + 1, height + 2), origin + Vector2(-5, height + 2),
+		origin + Vector2(-1, -2)])
+	draw_colored_polygon(frame, ink)
+	draw_polyline(frame, paper, 1)
+	draw_rect(Rect2(x, y, width, height), Color("555967"))
+	if trail > ratio:
+		draw_rect(Rect2(x, y, width * trail, height), Color.WHITE)
+	draw_rect(Rect2(x, y, width * ratio, height), fill)
+	if int(e.defense) >= 15:
+		var shield := origin + Vector2(-10, height * 0.5)
+		var pip := PackedVector2Array()
+		for p in [Vector2(-5, -6), Vector2(5, -6), Vector2(4, 2), Vector2(0, 6), Vector2(-4, 2), Vector2(-5, -6)]:
+			pip.append(shield + p)
+		draw_colored_polygon(pip, Color("e7c766"))
+		draw_polyline(pip, ink, 1.5)
+		draw_line(shield + Vector2(0, -4), shield + Vector2(0, 2), ink, 1.5)
+	if int(e.slow_milli) > 0:
+		var frost := origin + Vector2(width + 11, height * 0.5)
+		draw_circle(frost, 7, ThemeFactory.COL_KLEIN)
+		for i in 3:
+			var ray := Vector2.from_angle(i * PI / 3) * 5.0
+			draw_line(frost - ray, frost + ray, Color.WHITE, 1.5)
+	if elite and not boss:
+		var tag := Rect2(x - 9, y - 20, width + 18, 16)
+		draw_rect(tag, ink)
+		draw_string(font, tag.position + Vector2(0, 12), _enemy_defs[int(e.enemy_id)].name, HORIZONTAL_ALIGNMENT_CENTER, int(tag.size.x), 11, paper)
+
+func _draw_boss_banner(boss: Dictionary, font: Font) -> void:
+	var w := minf(448, size.x * 0.64)
+	var banner := Rect2(roundf((size.x * GATE_FACE_RATIO - w) * 0.5), 13, w, 58)
+	var origin := banner.position
+	var ink := ThemeFactory.COL_INK
+	var red := ThemeFactory.COL_CRIMSON
+	draw_rect(Rect2(origin + Vector2(4, 4), banner.size), ink)
+	draw_rect(banner, ThemeFactory.COL_PAPER_CARD)
+	draw_rect(banner, ink, false, 2)
+	draw_rect(Rect2(origin, Vector2(76, 58)), red)
+	draw_string(font, origin + Vector2(10, 24), "B O S S", HORIZONTAL_ALIGNMENT_LEFT, 62, 14, Color.WHITE)
+	draw_string(font, origin + Vector2(10, 43), "400010", HORIZONTAL_ALIGNMENT_LEFT, 60, 12, Color.WHITE)
+	draw_string(font, origin + Vector2(88, 25), _enemy_defs[400010].name, HORIZONTAL_ALIGNMENT_LEFT, 144, 17, ink)
+	draw_string(font, origin + Vector2(88, 25), "%d / %d" % [boss.hp, boss.max_hp], HORIZONTAL_ALIGNMENT_RIGHT, int(w - 102), 14, red)
+	_draw_meter(self, Rect2(origin + Vector2(89, 35), Vector2(w - 103, 11)),
+		float(boss.hp) / float(boss.max_hp), float(boss.prev_hp_visual) / float(boss.max_hp), red)
 
 func _draw_fx_layers() -> void:
 	# 1. Lingering Post-Attack & Kill Particle Dissipation ("攻击结束后留下一段粒子消散")
@@ -939,12 +1107,19 @@ func _draw_overlay_hud() -> void:
 			draw_string(font, Vector2(pop["pos"]) + off, str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, Color(0.96, 0.96, 0.94, a * 0.92))
 		draw_string(font, pop["pos"], str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, col * Color(1, 1, 1, a))
 
-	# Bluepoch Archival Status Stamp in upper-left corner of battlefield
-	var state_tag := "ENGAGING // 轨道激光阵列交火中" if _in_combat else "STANDBY // 整备待命（右侧城后排阵）"
+	for uid in _enemies:
+		var enemy: Dictionary = _enemies[uid]
+		if int(enemy.enemy_id) == 400010 and int(enemy.hp) > 0:
+			_draw_boss_banner(enemy, font)
+			return
+
+	# Reserve the upper margin for the boss banner during a boss encounter.
+	var state_tag := "L I V E    /    轨道激光阵列交火中" if _in_combat else "S T A N D B Y    /    城门整备中"
 	var tag_bg := ThemeFactory.COL_CRIMSON if _in_combat else ThemeFactory.COL_PAPER_CARD
 	var tag_fg := ThemeFactory.COL_WHITE if _in_combat else ThemeFactory.COL_INK
 	draw_rect(Rect2(14, 14, 244, 24), ThemeFactory.COL_INK, true) # hard offset print shadow
 	draw_rect(Rect2(11, 11, 244, 24), tag_bg, true)
 	draw_rect(Rect2(11, 11, 244, 24), ThemeFactory.COL_INK, false, 1.5)
 	draw_rect(Rect2(11, 11, 5, 24), ThemeFactory.COL_INK if _in_combat else ThemeFactory.COL_KLEIN, true)
-	draw_string(font, Vector2(22, 27), state_tag, HORIZONTAL_ALIGNMENT_LEFT, 230, 11, tag_fg)
+	draw_string(font, Vector2(22, 27), state_tag, HORIZONTAL_ALIGNMENT_LEFT, 216, 12, tag_fg)
+	ThemeFactory.registration(self, Vector2(241, 23), tag_fg)
