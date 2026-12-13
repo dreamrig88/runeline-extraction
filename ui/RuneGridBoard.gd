@@ -41,6 +41,16 @@ var _drag_cur_pos: Vector2 = Vector2.ZERO
 var _last_hover_cell: int = -1
 var _link_time: float = 0.0
 
+func _ready() -> void:
+	mouse_exited.connect(_on_mouse_exited)
+
+func _on_mouse_exited() -> void:
+	if _last_hover_cell >= 0 or not _preview_links.is_empty():
+		_last_hover_cell = -1
+		_preview_links.clear()
+		preview_cleared.emit()
+		queue_redraw()
+
 func configure(modules_data: Dictionary, relics_data: Dictionary) -> void:
 	_module_defs.clear()
 	for m in modules_data.get("modules", []):
@@ -94,6 +104,7 @@ func set_bench_selection(instance_id: int, template_id: int, kind: String) -> vo
 		_selected_cell = -1
 	_last_hover_cell = -1
 	_preview_links.clear()
+	preview_cleared.emit()
 	queue_redraw()
 
 func clear_selection() -> void:
@@ -101,6 +112,7 @@ func clear_selection() -> void:
 	_selected_bench_id = -1
 	_preview_links.clear()
 	_last_hover_cell = -1
+	preview_cleared.emit()
 	queue_redraw()
 
 func update_from_snapshot(snapshot: Dictionary, links: Array) -> void:

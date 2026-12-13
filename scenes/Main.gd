@@ -175,7 +175,13 @@ func _dispatch_preview(source_kind: String, instance_id: int, from_cell: int, to
 			_render_preview_telemetry(evt.get("payload", {}))
 
 func _handle_events(events: Array) -> void:
+	# Reset combat stage BEFORE applying batch so wave-start heal/sacrifice FX are preserved!
+	for pre_evt in events:
+		if str(pre_evt.get("type", "")) == "EVT_PHASE_CHANGED" and str(pre_evt.get("payload", {}).get("to_phase", "")) == "COMBAT":
+			_combat_stage.reset_stage()
+			break
 	_combat_stage.apply_events(events)
+	var need_persist := false
 	for evt in events:
 		var etype: String = str(evt.get("type", ""))
 		var p: Dictionary = evt.get("payload", {})
@@ -187,10 +193,15 @@ func _handle_events(events: Array) -> void:
 				_last_links = p.get("links", [])
 			"EVT_BLUEPRINT_SAVED":
 				AudioManager.play_sfx("sfx_insure", 1.1)
-				_persist_save()
-				_show_toast("蓝图 %d 已保存（%d 件模块）" % [int(p.get("slot", 0)) + 1, int(p.get("module_count", 0))], 1.8)
+				if _persist_save():
+					_show_toast("蓝图 %d 已保存（%d 件模块）" % [int(p.get("slot", 0)) + 1, int(p.get("module_count", 0))], 1.8)
 			"EVT_BLUEPRINT_APPLIED":
 				AudioManager.play_sfx("sfx_place", 1.15)
+				_selected_bench_id = -1
+				_selected_grid_cell = -1
+				_bench_render_key = ""
+				_grid_board.clear_selection()
+				need_persist = true
 				_show_toast("已套用蓝图 %d（已摆 %d，跳过 %d）" % [int(p.get("slot", 0)) + 1, int(p.get("placed_count", 0)), int(p.get("skipped_count", 0))], 1.8)
 			"EVT_TURRET_FIRED":
 				var mid := int(p.get("module_id", 200201))
@@ -220,24 +231,32 @@ func _handle_events(events: Array) -> void:
 					AudioManager.play_sfx("sfx_extract", 1.0, 1.0)
 			"EVT_META_UPGRADED":
 				AudioManager.play_sfx("sfx_upgrade", 1.0, 1.0)
-				_persist_save()
+				need_persist = true
 			"EVT_PHASE_CHANGED":
 				var to_p := str(p.get("to_phase", ""))
-				if to_p == "HUB":
-					_persist_save()
-				elif to_p == "COMBAT":
-					_combat_stage.reset_stage()
+				if to_p in ["HUB", "PREP", "REWARD_PICK", "RUN_SUMMARY"]:
+					need_persist = true
+				if to_p == "COMBAT":
 					_grid_board.clear_selection()
 					_selected_bench_id = -1
 					_selected_grid_cell = -1
+	if need_persist:
+		_persist_save()
 
-func _persist_save() -> void:
+func _persist_save() -> bool:
 	if _sim != null and _sim.has_method("export_save_v1"):
 		var save_dict: Dictionary = _sim.export_save_v1(int(Time.get_unix_time_from_system()))
 		var ok := PlatformAdapter.save_state_dict(save_dict)
 		if not ok:
 			push_error("Failed to persist SaveV2 to storage.")
 			_show_toast("⚠ 存档写入失败，请检查存储空间或权限", 4.0)
+		return ok
+	return false
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		if _sim != null and str(_last_snapshot.get("phase", "")) != "COMBAT":
+			_persist_save()
 
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
@@ -555,6 +574,9 @@ func _build_battle_view() -> void:
 	_grid_board.remove_requested.connect(func(fc: int) -> void:
 		AudioManager.play_sfx("sfx_pick", 0.9)
 		_selected_grid_cell = -1
+		_selected_bench_id = -1
+		_bench_render_key = ""
+		_grid_board.clear_selection()
 		_dispatch_write("CMD_REMOVE_ITEM", {"from_cell": fc})
 	)
 	_grid_board.cell_selected.connect(func(c: int) -> void:
@@ -672,7 +694,7 @@ func _build_reward_overlay() -> void:
 	_reward_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(650, 0)
+	panel.custom_minimum_size = Vector2(640, 0)
 	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("16101e"), ThemeFactory.COL_GOLD_BRIGHT, 16, 2, 18))
 	center.add_child(panel)
 
@@ -957,8 +979,14 @@ func _refresh_inspector_bar() -> void:
 			if int(b["instance_id"]) == _selected_bench_id:
 				var tid := int(b["template_id"])
 				var kind := str(b["kind"])
-				var desc := str(_relic_map.get(tid, {}).get("desc", "")) if kind == "RELIC" else str(_module_map.get(tid, {}).get("desc", ""))
-				_inspector_lbl.text = "暂存【%s】：点击或悬停上方格位预览\n%s" % [_item_name(kind, tid), desc]
+				if kind == "RELIC":
+					var rdef: Dictionary = _relic_map.get(tid, {})
+					var st := int(b.get("refine_stacks", 0))
+					var crack_tag := " [已碎裂·估值折半]" if bool(b.get("cracked", false)) else ""
+					_inspector_lbl.text = "暂存【%s ★%d】%s：拖入阵眼才可精炼与撤离\n%s" % [str(rdef.get("name", "奇物")), st, crack_tag, str(rdef.get("desc", ""))]
+				else:
+					var desc := str(_module_map.get(tid, {}).get("desc", ""))
+					_inspector_lbl.text = "暂存【%s】：点击或悬停上方格位预览\n%s" % [_item_name(kind, tid), desc]
 				return
 
 	if _selected_grid_cell >= 0:
@@ -1043,11 +1071,12 @@ func _refresh_bench_tray(is_prep: bool) -> void:
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		btn.add_theme_font_size_override("font_size", 13)
-		btn.text = ("%s★%d" % [_item_name(kind, tid).left(4), st]) if kind == "RELIC" else _item_name(kind, tid)
+		var cracked := bool(b.get("cracked", false))
+		btn.text = ("%s★%d%s" % [_item_name(kind, tid).left(4), st, "裂" if cracked else ""]) if kind == "RELIC" else _item_name(kind, tid)
 
 		var is_sel := (iid == _selected_bench_id)
-		var bg := Color("123026") if kind == "RELIC" else Color("1d1628")
-		var bd := ThemeFactory.COL_GOLD_BRIGHT if is_sel else (ThemeFactory.COL_JADE if kind == "RELIC" else Color("6e5a85"))
+		var bg := Color("2b121c") if (kind == "RELIC" and cracked) else (Color("123026") if kind == "RELIC" else Color("1d1628"))
+		var bd := ThemeFactory.COL_GOLD_BRIGHT if is_sel else (Color("ff5c72") if (kind == "RELIC" and cracked) else (ThemeFactory.COL_JADE if kind == "RELIC" else Color("6e5a85")))
 		btn.add_theme_stylebox_override("normal", ThemeFactory.make_box(bg, bd, 9, 3 if is_sel else 2, 5))
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("sfx_pick")
@@ -1079,11 +1108,14 @@ func _refresh_reward_overlay() -> void:
 		var mid := int(offers[i])
 		var mdef: Dictionary = _module_map.get(mid, {})
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 92)
+		btn.custom_minimum_size = Vector2(600, 92)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.icon = _grid_board.get_icon_for_template(mid)
 		btn.expand_icon = false
+		btn.add_theme_constant_override("icon_max_width", 56)
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.text = "  【%s】\n  %s" % [str(mdef.get("name", "模块")), str(mdef.get("desc", ""))]
+		btn.text = " 【%s】\n %s" % [str(mdef.get("name", "模块")), str(mdef.get("desc", ""))]
 		btn.add_theme_font_size_override("font_size", 16)
 		ThemeFactory.style_primary_button(btn, Color("20182b"), ThemeFactory.COL_GOLD)
 		var offer_idx := i
@@ -1151,7 +1183,9 @@ func _on_android_back() -> void:
 	elif str(_last_snapshot.get("phase", "")) == "PREP":
 		_selected_bench_id = -1
 		_selected_grid_cell = -1
+		_bench_render_key = ""
 		_grid_board.clear_selection()
+		_render_normal_telemetry()
 		_refresh_inspector_bar()
 		_show_toast("已取消选中", 1.5)
 
