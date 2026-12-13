@@ -1,11 +1,13 @@
-# sim/ — Codex 独占纯逻辑仿真内核目录
+# Phase 2A 仿真内核
 
-此目录由 **Codex (`gpt-6.3-astra`)** 独占写入与维护。
+仅由 Codex 维护。三个类均继承 `RefCounted`。宿主负责文件持久化和推进时钟，战斗与结算只使用整数，千分位标度为 1000。
 
-## 强约束
-- 仅使用纯 `RefCounted` GDScript，严禁继承 `Node` 或访问 `SceneTree` / `OS` / 渲染 API。
-- 严格遵循 `contracts/` 中冻结的 Command / Event / SaveV1 契约与 `FIXED_SCALE = 1000` 定点数规则。
-- Phase 1 计划实现模块：
-  - `sim_rng.gd`（双流版本化确定性 PRNG）
-  - `grid_dag.gd`（48 格 3 趟线性 Layered DAG 求值与 0 延迟悬停预览）
-  - `sim_world.gd`（完整状态机、固定 20Hz 战斗/精炼/撤离/升级结算与回放哈希）
+- `sim_rng.gd` 提供 SplitMix64。战斗和战利品使用独立的随机流。每波先按权重抽模块，再从奇物池有放回抽取，空池使用单一回退 ID。
+- `grid_dag.gd` 按三趟求值。星跃按距离 1、2 分别扫描上右下左，只给一阶模块供电。炮台需要至少一个已通电的催化器。相邻产源增伤和血玉减伤只影响伤害，不新增供电边。预览使用同一套计算，跳过战斗专用字段和 PRD 计算。
+- `sim_world.gd` 实现命令、快照、波次、结算和存档。战役最后一波仍要领奖。之后在准备期主动撤离为 `EXTRACTED_FULL`，继续战斗则复用最后一波的刷怪模板。敌人血量先计算无尽增幅，再计算铜铃加成，每步独立向下取整。
+
+## 兼容性
+
+`export_save_v1` 与 `export_save_v2` 均输出 SaveV2。`import_save_v1` 先验证原档校验和，迁移旧档时丢弃局内进度，保留货币、核心等级和统计。新档在大厅保存非零 `last_seq`，局中保存命令日志与开局蓝图，以便重现先应用后覆盖同一槽的操作。读档先在隔离世界回放，核对命令数、哈希与最终蓝图后才恢复当前世界。
+
+v2 回放哈希沿用 v1 字段顺序，在顶部字段末尾、`G:` 之前追加 `meta_grid_level`。棋盘格追加 `cracked:wave_kill_stacks`，存活敌人追加 `slow_milli:slow_ticks`。存档校验和覆盖包括蓝图在内的整个存档对象，计算时排除 `checksum` 本身。
