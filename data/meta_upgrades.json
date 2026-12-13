@@ -17,15 +17,15 @@
         { "level": 4, "cost": 420, "global_dmg_bonus_milli": 320, "bonus_starter_module_id": 0 },
         { "level": 5, "cost": 650, "global_dmg_bonus_milli": 400, "bonus_starter_module_id": 200203 },
         { "level": 6, "cost": 960, "global_dmg_bonus_milli": 480, "bonus_starter_module_id": 200103 },
-        { "level": 7, "cost": 1400, "global_dmg_bonus_milli": 560, "bonus_starter_module_id": 0 },
-        { "level": 8, "cost": 2000, "global_dmg_bonus_milli": 640, "bonus_starter_module_id": 200104 },
-        { "level": 9, "cost": 2800, "global_dmg_bonus_milli": 720, "bonus_starter_module_id": 200001 },
-        { "level": 10, "cost": 3900, "global_dmg_bonus_milli": 820, "bonus_starter_module_id": 0 },
-        { "level": 11, "cost": 5400, "global_dmg_bonus_milli": 920, "bonus_starter_module_id": 200205 },
-        { "level": 12, "cost": 7400, "global_dmg_bonus_milli": 1040, "bonus_starter_module_id": 0 },
-        { "level": 13, "cost": 10000, "global_dmg_bonus_milli": 1160, "bonus_starter_module_id": 200002 },
-        { "level": 14, "cost": 13500, "global_dmg_bonus_milli": 1300, "bonus_starter_module_id": 0 },
-        { "level": 15, "cost": 18000, "global_dmg_bonus_milli": 1450, "bonus_starter_module_id": 200206 }
+        { "level": 7, "cost": 1600, "global_dmg_bonus_milli": 560, "bonus_starter_module_id": 0 },
+        { "level": 8, "cost": 2800, "global_dmg_bonus_milli": 640, "bonus_starter_module_id": 200104 },
+        { "level": 9, "cost": 4800, "global_dmg_bonus_milli": 720, "bonus_starter_module_id": 200001 },
+        { "level": 10, "cost": 8000, "global_dmg_bonus_milli": 820, "bonus_starter_module_id": 0 },
+        { "level": 11, "cost": 13000, "global_dmg_bonus_milli": 920, "bonus_starter_module_id": 200205 },
+        { "level": 12, "cost": 20000, "global_dmg_bonus_milli": 1040, "bonus_starter_module_id": 0 },
+        { "level": 13, "cost": 30000, "global_dmg_bonus_milli": 1160, "bonus_starter_module_id": 200002 },
+        { "level": 14, "cost": 44000, "global_dmg_bonus_milli": 1300, "bonus_starter_module_id": 0 },
+        { "level": 15, "cost": 65000, "global_dmg_bonus_milli": 1450, "bonus_starter_module_id": 200206 }
       ]
     },
     {
@@ -40,19 +40,19 @@
       "levels": [
         {
           "level": 1,
-          "cost": 320,
+          "cost": 480,
           "label": "5×3 阵眼 (15格)",
           "unlocked_cells": [9, 10, 11, 12, 13, 17, 18, 19, 20, 21, 25, 26, 27, 28, 29]
         },
         {
           "level": 2,
-          "cost": 1800,
+          "cost": 4800,
           "label": "7×4 大阵 (28格)",
           "unlocked_cells": [8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 38]
         },
         {
           "level": 3,
-          "cost": 7500,
+          "cost": 32000,
           "label": "8×6 全解封 (48格)",
           "unlocked_cells": [
             0, 1, 2, 3, 4, 5, 6, 7,

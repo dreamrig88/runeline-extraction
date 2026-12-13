@@ -17,17 +17,17 @@
     },
     {
       "id": 300003, "code": "GREED_BLOOD_JADE", "name": "贪婪血玉", "domain": "cs", "currency_id": 100001,
-      "base_value": 180, "refine_bonus_per_stack_milli": 900, "max_refine_stacks": 3, "deprecated": false,
+      "base_value": 180, "refine_bonus_per_stack_milli": 1150, "max_refine_stacks": 3, "deprecated": false,
       "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 200,
       "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
-      "desc": "【诅咒天价】基础 180，每层暴涨 +90%；代价：吞噬四邻炮台 -20% 伤害！"
+      "desc": "【诅咒天价】基础 180，每层暴涨 +115%；代价：吞噬四邻炮台 -20% 伤害！"
     },
     {
       "id": 300004, "code": "CALAMITY_BELL", "name": "招灾铜铃", "domain": "cs", "currency_id": 100001,
-      "base_value": 200, "refine_bonus_per_stack_milli": 750, "max_refine_stacks": 3, "deprecated": false,
+      "base_value": 200, "refine_bonus_per_stack_milli": 950, "max_refine_stacks": 3, "deprecated": false,
       "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 0,
       "enemy_hp_bonus_milli": 180, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
-      "desc": "【招灾豪赌】基础 200，每层 +75%；置盘期间令本波全体敌人血量 +18%。"
+      "desc": "【招灾豪赌】基础 200，每层 +95%；置盘期间令本波全体敌人血量 +18%。"
     },
     {
       "id": 300005, "code": "WARDING_SEAL", "name": "青铜镇魂印", "domain": "cs", "currency_id": 100001,
@@ -52,10 +52,10 @@
     },
     {
       "id": 300008, "code": "DRAGON_ABYSS_SEAL", "name": "龙渊金印", "domain": "cs", "currency_id": 100001,
-      "base_value": 380, "refine_bonus_per_stack_milli": 800, "max_refine_stacks": 3, "deprecated": false,
+      "base_value": 380, "refine_bonus_per_stack_milli": 1000, "max_refine_stacks": 3, "deprecated": false,
       "insurable": true, "fragile": false, "neighbor_turret_dmg_penalty_milli": 0,
       "enemy_hp_bonus_milli": 0, "start_wave_wall_heal": 0, "pair_bonus_milli": 0,
-      "desc": "【镇守重宝】第 5/10 波与无尽深渊稀有掉落，基础估值高达 380，每层精炼 +80%！"
+      "desc": "【镇守重宝】第 5/10 波与无尽深渊稀有掉落，基础估值高达 380，每层精炼 +100%！"
     }
   ]
 }

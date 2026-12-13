@@ -393,7 +393,7 @@ func _draw_link_list(links: Array, is_preview: bool) -> void:
 			continue
 		var p1 := _cell_rect(fc).get_center()
 		var p2 := _cell_rect(tc).get_center()
-		var dist_cells := abs((fc % 8) - (tc % 8)) + abs((fc / 8) - (tc / 8))
+		var dist_cells: int = absi((fc % 8) - (tc % 8)) + absi(int(fc / 8) - int(tc / 8))
 		var dir := (p2 - p1).normalized()
 		var inset := minf(22.0, p1.distance_to(p2) * 0.24)
 		var start := p1 + dir * inset

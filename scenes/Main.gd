@@ -770,11 +770,16 @@ func _build_help_overlay() -> void:
 	var body := Label.new()
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_size_override("font_size", 15)
+	var mults: Dictionary = _data["rules"].get("extract_multipliers_milli", {})
+	var m1 := float(int(mults.get("1", 700))) / 1000.0
+	var m2 := float(int(mults.get("2", 1700))) / 1000.0
+	var m3 := float(int(mults.get("3", 3200))) / 1000.0
+	var m10 := float(int(mults.get("10", 20000))) / 1000.0
 	body.text = "\n".join([
 		"1. 16 种差异化模块：星跃中继核(跨2格通电)、血祭魔炉(献祭8HP换+35%伤)、破甲蚀刻仪(专克重甲)、暴伤共鸣核、霜纹减速仪、猩红熔炉(+2层精炼但加速敌人)、雷链天枢(4链闪电)、寒渊冰棱、诛魔破城弩(斩首最高血)、噬魂重炮(击杀成长)。",
 		"2. 8 种高危奇物：易碎琉璃盏(掉血碎裂折半)、贪婪血玉(吞噬四邻炮台-20%伤)、招灾铜铃(敌+18%HP)、青铜镇魂印(开波回6HP)、虚空星核(禁上保险最高5.0x)、双生灵璧(相邻奇物+40%溢价)、龙渊金印(Boss天价重宝)。",
 		"3. 空间扩容与蓝图：基地【阵眼解封】可解锁 3×3 → 5×3 → 7×4 → 8×6；整备栏支持一键存/用 3 套蓝图（自动保留棋盘奇物与保险锁！）。",
-		"4. 10 波与无尽深渊：W1 早撤 0.7x → W2 1.7x → W3 3.2x → W10 25.0x！过第 10 波可选择凯旋撤离或直闯无尽深渊 W11+！",
+		"4. 10 波与无尽深渊：W1 早撤 %.1fx → W2 %.1fx → W3 %.1fx → W10 %.1fx！过第 10 波可选择凯旋撤离或直闯无尽深渊 W11+！" % [m1, m2, m3, m10],
 	])
 	vb.add_child(body)
 
@@ -900,9 +905,10 @@ func _refresh_battle_view(phase: String) -> void:
 
 	var can_extract := is_prep and completed >= 1
 	var board_val := int(_last_snapshot.get("total_board_relic_value", 0))
+	var est_payout := int((board_val * ext_m) / 1000)
 	_extract_btn.disabled = not can_extract
 	if can_extract:
-		_extract_btn.text = "立即撤离 (+%d 灵髓)" % board_val
+		_extract_btn.text = "立即撤离 (+%d 灵髓)" % est_payout
 	else:
 		_extract_btn.text = "过第1波解锁撤离"
 
@@ -963,9 +969,25 @@ func _refresh_inspector_bar() -> void:
 				if kind == "RELIC":
 					var rdef: Dictionary = _relic_map.get(tid, {})
 					var st := int(g.get("refine_stacks", 0))
-					var val := (int(rdef.get("base_value", 100)) * (1000 + st * int(rdef.get("refine_bonus_per_stack_milli", 600)))) / 1000
+					var val := int((int(rdef.get("base_value", 100)) * (1000 + st * int(rdef.get("refine_bonus_per_stack_milli", 600)))) / 1000)
 					if bool(g.get("cracked", false)):
-						val = val / 2
+						val = int(val / 2)
+					var pair_b := int(rdef.get("pair_bonus_milli", 0))
+					if pair_b > 0:
+						var has_adj_relic := false
+						var gx: int = _selected_grid_cell % 8
+						var gy: int = int(_selected_grid_cell / 8)
+						for og in _last_snapshot.get("grid", []):
+							if str(og.get("kind", "")) != "RELIC":
+								continue
+							var oc := int(og.get("cell", -1))
+							if oc == _selected_grid_cell:
+								continue
+							if absi((oc % 8) - gx) + absi(int(oc / 8) - gy) == 1:
+								has_adj_relic = true
+								break
+						if has_adj_relic:
+							val = int((val * (1000 + pair_b)) / 1000)
 					var insured := bool(g.get("insured", false))
 					var can_ins := bool(rdef.get("insurable", true))
 					var tag := "已碎裂(估值折半)" if bool(g.get("cracked", false)) else ("禁保奇物" if not can_ins else ("已保险" if insured else "未保险"))

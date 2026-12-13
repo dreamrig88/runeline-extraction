@@ -73,9 +73,9 @@
       "id": 401008, "wave_index": 8, "name": "第八层 · 鎏金密库外殿", "bg_theme": "vault",
       "drop_relic_id": 300006, "drop_relic_pool": [300003, 300004, 300006, 300008], "drop_relic_count": 2,
       "spawns": [
-        { "enemy_id": 400009, "start_tick": 10, "count": 28, "interval_ticks": 14 },
-        { "enemy_id": 400007, "start_tick": 60, "count": 20, "interval_ticks": 16 },
-        { "enemy_id": 400008, "start_tick": 240, "count": 2, "interval_ticks": 150 }
+        { "enemy_id": 400009, "start_tick": 10, "count": 22, "interval_ticks": 16 },
+        { "enemy_id": 400007, "start_tick": 70, "count": 10, "interval_ticks": 22 },
+        { "enemy_id": 400008, "start_tick": 240, "count": 2, "interval_ticks": 160 }
       ]
     },
     {

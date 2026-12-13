@@ -46,8 +46,8 @@ PRESETS = {
         ),
     },
     "agent_01_neutral": {
-        "width": 768,
-        "height": 896,
+        "width": 704,
+        "height": 832,
         "out_size": (440, 512),
         "checkpoint": "waiIllustriousSDXL_v170.safetensors",
         "lora": "Guweiz_Illustrious_v1.safetensors",
@@ -66,8 +66,8 @@ PRESETS = {
         ),
     },
     "bg_corridor": {
-        "width": 1024,
-        "height": 576,
+        "width": 896,
+        "height": 512,
         "out_size": (720, 405),
         "checkpoint": "waiIllustriousSDXL_v170.safetensors",
         "lora": "Guweiz_Illustrious_v1.safetensors",
@@ -85,8 +85,8 @@ PRESETS = {
         ),
     },
     "bg_furnace": {
-        "width": 1024,
-        "height": 576,
+        "width": 896,
+        "height": 512,
         "out_size": (720, 405),
         "checkpoint": "waiIllustriousSDXL_v170.safetensors",
         "lora": "Guweiz_Illustrious_v1.safetensors",
@@ -104,8 +104,8 @@ PRESETS = {
         ),
     },
     "bg_vault": {
-        "width": 1024,
-        "height": 576,
+        "width": 896,
+        "height": 512,
         "out_size": (720, 405),
         "checkpoint": "waiIllustriousSDXL_v170.safetensors",
         "lora": "Guweiz_Illustrious_v1.safetensors",
@@ -242,7 +242,11 @@ def main() -> int:
             env["UV_CACHE_DIR"] = str(COMFY_DIR / ".uv-cache")
             env["HF_HOME"] = str(COMFY_DIR / ".hf-cache")
             proc = subprocess.Popen(
-                [str(COMFY_PY), "main.py", "--listen", "127.0.0.1", "--port", "8188", "--disable-fast-disk", "--cache-none"],
+                [
+                    str(COMFY_PY), "main.py",
+                    "--listen", "127.0.0.1", "--port", "8188",
+                    "--disable-fast-disk",
+                ],
                 cwd=str(COMFY_DIR),
                 env=env,
                 stdout=subprocess.DEVNULL,
