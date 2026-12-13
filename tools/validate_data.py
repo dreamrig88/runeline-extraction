@@ -82,6 +82,8 @@ def validate_contracts(contracts: dict[str, dict[str, Any]], errors: list[str]) 
     for cname, cdef in cmd_doc.get("commands", {}).items():
         if "example" not in cdef or cdef["example"].get("type") != cname:
             fail(errors, f"命令 {cname} 缺少匹配的 example")
+        if cdef.get("mutates_state", True) and cdef.get("example", {}).get("seq", 0) < 1:
+            fail(errors, f"写命令 {cname} 的 example.seq 必须 >= 1")
         if "allowed_phases" not in cdef or not cdef["allowed_phases"]:
             fail(errors, f"命令 {cname} 缺少 allowed_phases")
         for req_f in cdef.get("required_fields", []):

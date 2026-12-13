@@ -22,7 +22,11 @@
         "CMD_CONFIRM_SUMMARY"
       ]
     },
-    "seq": { "type": "integer", "minimum": 0 },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "写命令(mutates_state=true)强制 seq >= 1 且严格递增(seq > last_seq)；仅只读命令 CMD_PREVIEW_PLACEMENT 允许 seq == 0"
+    },
     "payload": { "type": "object" }
   },
   "commands": {
