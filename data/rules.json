@@ -1,0 +1,57 @@
+{
+  "data_version": "1.0.0",
+  "id": 600001,
+  "domain": "cs",
+  "fixed_scale": 1000,
+  "tick_hz": 20,
+  "max_wave_ticks": 900,
+  "grid_cols": 8,
+  "grid_rows": 6,
+  "safe_vault_slots": 2,
+  "wall_max_hp": 100,
+  "lane_length_milli": 10000,
+  "defense_k": 100,
+  "min_attack_interval_ticks": 2,
+  "base_crit_dmg_bonus_milli": 500,
+  "damage_jitter_min_milli": 950,
+  "damage_jitter_max_milli": 1050,
+  "max_waves": 3,
+  "extract_multipliers_milli": {
+    "1": 1000,
+    "2": 1600,
+    "3": 2600
+  },
+  "failed_vault_multiplier_milli": 1000,
+  "reward_offer_count": 3,
+  "starter_module_ids": [
+    200001,
+    200101,
+    200102,
+    200103,
+    200201,
+    200201,
+    200202
+  ],
+  "starter_default_layout": [
+    { "slot_index": 0, "cell": 19 },
+    { "slot_index": 1, "cell": 20 },
+    { "slot_index": 2, "cell": 27 },
+    { "slot_index": 4, "cell": 21 },
+    { "slot_index": 5, "cell": 28 },
+    { "slot_index": 6, "cell": 35 }
+  ],
+  "prd_crit_c_table_milli": [
+    { "nominal_milli": 50, "c_milli": 4 },
+    { "nominal_milli": 100, "c_milli": 15 },
+    { "nominal_milli": 150, "c_milli": 32 },
+    { "nominal_milli": 200, "c_milli": 56 },
+    { "nominal_milli": 250, "c_milli": 85 },
+    { "nominal_milli": 300, "c_milli": 119 },
+    { "nominal_milli": 350, "c_milli": 158 },
+    { "nominal_milli": 400, "c_milli": 202 },
+    { "nominal_milli": 500, "c_milli": 303 },
+    { "nominal_milli": 600, "c_milli": 423 },
+    { "nominal_milli": 750, "c_milli": 640 },
+    { "nominal_milli": 1000, "c_milli": 1000 }
+  ]
+}

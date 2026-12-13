@@ -1,0 +1,41 @@
+; Engine configuration file.
+; Project: 灵纹产线：深渊撤离 (RuneLine: Greedy Extraction)
+; Phase 0 foundation locked to Godot 4.7.2 + GL Compatibility
+
+config_version=5
+
+[application]
+
+config/name="灵纹产线：深渊撤离"
+config/description="8x6 魔导共鸣网格 × 奇物占格精炼 × 贪婪撤离单机微构筑"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.055, 0.043, 0.067, 1)
+boot_splash/show_image=false
+config/icon="res://icon.svg"
+
+[autoload]
+
+PlatformAdapter="*res://platform/PlatformAdapter.gd"
+
+[display]
+
+window/size/viewport_width=720
+window/size/viewport_height=1280
+window/size/window_width_override=450
+window/size/window_height_override=800
+window/handheld/orientation=1
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/dpi/allow_hidpi=true
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=1
+environment/defaults/default_clear_color=Color(0.055, 0.043, 0.067, 1)

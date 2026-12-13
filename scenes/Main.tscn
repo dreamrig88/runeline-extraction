@@ -1,0 +1,52 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/Main.gd" id="1_main"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.055, 0.043, 0.067, 1)
+
+[node name="SafeMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 36
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 36
+
+[node name="VBox" type="VBoxContainer" parent="SafeMargin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="SafeMargin/VBox"]
+layout_mode = 2
+text = "灵纹产线：深渊撤离 (Phase 0 基建验证)"
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="SafeMargin/VBox"]
+layout_mode = 2
+text = "正在加载 SSOT 数据表..."
+autowrap_mode = 3
+
+[node name="SaveTestButton" type="Button" parent="SafeMargin/VBox"]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "写入并校验跨端 SaveV1 存档 +1"

@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RuneLine Sim Events & Snapshot v1.0.0",
+  "contract_version": "1.0.0",
+  "description": "sim/ 纯逻辑内核向表现层输出的标准领域事件、悬停预览结果与只读快照结构",
+  "events": {
+    "EVT_COMMAND_REJECTED": {
+      "fields": { "seq": "int", "cmd_type": "string", "code": "string", "detail": "string" },
+      "codes": [
+        "INVALID_PHASE",
+        "INVALID_CELL",
+        "CELL_EMPTY",
+        "ITEM_NOT_FOUND",
+        "NOT_A_RELIC",
+        "VAULT_FULL",
+        "EXTRACT_NOT_AVAILABLE",
+        "INSUFFICIENT_CURRENCY",
+        "MAX_UPGRADE_REACHED",
+        "INVALID_OFFER_INDEX"
+      ],
+      "example": {
+        "type": "EVT_COMMAND_REJECTED",
+        "tick": 0,
+        "payload": { "seq": 6, "cmd_type": "CMD_TOGGLE_INSURE", "code": "VAULT_FULL", "detail": "最多同时保险 2 件奇物" }
+      }
+    },
+    "EVT_PHASE_CHANGED": {
+      "fields": { "from_phase": "string", "to_phase": "string", "wave": "int" },
+      "example": { "type": "EVT_PHASE_CHANGED", "tick": 0, "payload": { "from_phase": "PREP", "to_phase": "COMBAT", "wave": 1 } }
+    },
+    "EVT_GRID_RECOMPUTED": {
+      "fields": {
+        "total_dps_milli": "int (1000 = 1.000 理论有效 DPS)",
+        "expected_refine_gain_value": "int (本波胜利后预期新增精炼灵髓估值)",
+        "total_board_relic_value": "int (当前棋盘奇物按下一可撤离倍率计算的总估值)",
+        "active_cells": "int[] (所有通电激活格号)",
+        "links": "Array<{from_cell:int, to_cell:int, kind:string}> (用于 Shader 能量连线渲染)"
+      },
+      "example": {
+        "type": "EVT_GRID_RECOMPUTED",
+        "tick": 0,
+        "payload": {
+          "total_dps_milli": 268400,
+          "expected_refine_gain_value": 60,
+          "total_board_relic_value": 160,
+          "active_cells": [19, 20, 27, 28],
+          "links": [
+            { "from_cell": 19, "to_cell": 20, "kind": "POWER_CATALYST" },
+            { "from_cell": 20, "to_cell": 28, "kind": "BUFF_TURRET" }
+          ]
+        }
+      }
+    },
+    "EVT_PREVIEW_RESULT": {
+      "fields": {
+        "valid": "bool",
+        "current_dps_milli": "int",
+        "preview_dps_milli": "int",
+        "delta_dps_milli": "int",
+        "current_refine_gain": "int",
+        "preview_refine_gain": "int",
+        "delta_refine_gain": "int",
+        "preview_links": "Array<{from_cell:int, to_cell:int, kind:string}>"
+      },
+      "example": {
+        "type": "EVT_PREVIEW_RESULT",
+        "tick": 0,
+        "payload": {
+          "valid": true,
+          "current_dps_milli": 268400,
+          "preview_dps_milli": 212000,
+          "delta_dps_milli": -56400,
+          "current_refine_gain": 0,
+          "preview_refine_gain": 60,
+          "delta_refine_gain": 60,
+          "preview_links": []
+        }
+      }
+    },
+    "EVT_ENEMY_SPAWNED": {
+      "fields": { "enemy_uid": "int", "enemy_id": "int", "hp": "int", "max_hp": "int", "lane_pos_milli": "int (0=入口, 10000=城墙)" }
+    },
+    "EVT_TURRET_FIRED": {
+      "fields": {
+        "cell": "int",
+        "module_id": "int",
+        "target_uids": "int[]",
+        "damages": "int[]",
+        "is_crit": "bool"
+      }
+    },
+    "EVT_ENEMY_KILLED": {
+      "fields": { "enemy_uid": "int", "enemy_id": "int" }
+    },
+    "EVT_WALL_DAMAGED": {
+      "fields": { "enemy_uid": "int", "damage": "int", "wall_hp": "int", "wall_max_hp": "int" }
+    },
+    "EVT_RELIC_REFINED": {
+      "fields": {
+        "cell": "int",
+        "instance_id": "int",
+        "old_stacks": "int",
+        "new_stacks": "int",
+        "new_base_value": "int"
+      }
+    },
+    "EVT_REWARD_OFFERED": {
+      "fields": {
+        "wave": "int",
+        "dropped_relic_instances": "Array<{instance_id:int, template_id:int}>",
+        "module_offers": "int[] (长度固定为 3 的模块 ID 数组)"
+      }
+    },
+    "EVT_RUN_ENDED": {
+      "fields": {
+        "outcome": "enum('EXTRACTED_EARLY','EXTRACTED_FULL','FAILED_VAULT_ONLY')",
+        "completed_waves": "int",
+        "multiplier_milli": "int",
+        "relics_secured": "int",
+        "relics_lost": "int",
+        "earned_currency": "int",
+        "state_hash": "string"
+      }
+    },
+    "EVT_META_UPGRADED": {
+      "fields": {
+        "upgrade_id": "int",
+        "new_level": "int",
+        "cost_paid": "int",
+        "remaining_currency": "int"
+      }
+    }
+  },
+  "snapshot_example": {
+    "contract_version": "1.0.0",
+    "data_version": "1.0.0",
+    "phase": "PREP",
+    "wave": 2,
+    "completed_waves": 1,
+    "tick": 0,
+    "wall_hp": 92,
+    "wall_max_hp": 100,
+    "currency_essence": 120,
+    "meta_level": 1,
+    "safe_vault_slots": 2,
+    "insured_instance_ids": [101],
+    "total_dps_milli": 212000,
+    "expected_refine_gain_value": 60,
+    "extract_multiplier_milli": 1000,
+    "next_wave_multiplier_milli": 1600,
+    "grid": [
+      {
+        "cell": 19,
+        "instance_id": 1,
+        "kind": "MODULE",
+        "template_id": 200001,
+        "active": true,
+        "refine_stacks": 0,
+        "insured": false
+      }
+    ],
+    "bench": [
+      {
+        "instance_id": 102,
+        "kind": "RELIC",
+        "template_id": 300001,
+        "refine_stacks": 0
+      }
+    ],
+    "state_hash": "0x9f3c4a21d08b7e12"
+  }
+}

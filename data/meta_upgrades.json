@@ -1,0 +1,27 @@
+{
+  "data_version": "1.0.0",
+  "upgrades": [
+    {
+      "id": 500001,
+      "code": "RUNE_CORE_OVERCLOCK",
+      "name": "灵纹核心刻蚀",
+      "domain": "cs",
+      "currency_id": 100001,
+      "max_level": 10,
+      "deprecated": false,
+      "desc": "确定性局外永久强化：逐级提升全炮台基础伤害，并在关键节点额外获得开局战术模块。",
+      "levels": [
+        { "level": 1, "cost": 80, "global_dmg_bonus_milli": 80, "bonus_starter_module_id": 0 },
+        { "level": 2, "cost": 140, "global_dmg_bonus_milli": 160, "bonus_starter_module_id": 0 },
+        { "level": 3, "cost": 240, "global_dmg_bonus_milli": 240, "bonus_starter_module_id": 200101 },
+        { "level": 4, "cost": 380, "global_dmg_bonus_milli": 320, "bonus_starter_module_id": 0 },
+        { "level": 5, "cost": 560, "global_dmg_bonus_milli": 400, "bonus_starter_module_id": 0 },
+        { "level": 6, "cost": 820, "global_dmg_bonus_milli": 480, "bonus_starter_module_id": 200103 },
+        { "level": 7, "cost": 1180, "global_dmg_bonus_milli": 560, "bonus_starter_module_id": 0 },
+        { "level": 8, "cost": 1650, "global_dmg_bonus_milli": 640, "bonus_starter_module_id": 0 },
+        { "level": 9, "cost": 2300, "global_dmg_bonus_milli": 720, "bonus_starter_module_id": 200001 },
+        { "level": 10, "cost": 3200, "global_dmg_bonus_milli": 850, "bonus_starter_module_id": 0 }
+      ]
+    }
+  ]
+}

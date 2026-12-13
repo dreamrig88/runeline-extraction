@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RuneLine Save Schema v1",
+  "save_version": 1,
+  "description": "跨端持久化存档（仅保存局外永久资产 + 可选断点续局校验包，确保 Android 覆盖安装与 Web 刷新不丢档）",
+  "example": {
+    "save_version": 1,
+    "data_version": "1.0.0",
+    "updated_unix": 1797147600,
+    "meta": {
+      "currencies": {
+        "100001": 240
+      },
+      "upgrades": {
+        "500001": 2
+      },
+      "stats": {
+        "runs_started": 3,
+        "runs_extracted": 2,
+        "runs_failed": 1,
+        "relics_extracted_total": 5,
+        "highest_wave_cleared": 2,
+        "misplace_count": 0
+      }
+    },
+    "active_run": null,
+    "checksum": "fnv1a64:0000000000000000"
+  }
+}

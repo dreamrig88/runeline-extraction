@@ -1,0 +1,22 @@
+# Godot 4.x local cache (NEVER ignore *.uid files — commit .uid with source files)
+.godot/
+*.translation
+
+# Build outputs & keystores (never commit signing credentials)
+build/
+*.keystore
+*.jks
+*.apk
+*.aab
+*.pck
+*.wasm
+
+# OS / IDE / Python / Temp
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+tmp/
+*.log

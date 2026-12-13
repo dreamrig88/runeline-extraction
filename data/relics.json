@@ -1,0 +1,17 @@
+{
+  "data_version": "1.0.0",
+  "relics": [
+    {
+      "id": 300001,
+      "code": "UNCARVED_JADE",
+      "name": "未铭刻古玉",
+      "domain": "cs",
+      "currency_id": 100001,
+      "base_value": 100,
+      "refine_bonus_per_stack_milli": 600,
+      "max_refine_stacks": 3,
+      "deprecated": false,
+      "desc": "占 1 格战术空间。置于棋盘方可撤离变现；贴靠通电炼金坩埚过波可逐层精炼升值（最高 2.8x）。"
+    }
+  ]
+}
