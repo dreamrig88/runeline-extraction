@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "build" / "web"
 HOST = "127.0.0.1"
-PORT = 8765
+PORT = 8766
 
 
 class GodotWebHandler(http.server.SimpleHTTPRequestHandler):
