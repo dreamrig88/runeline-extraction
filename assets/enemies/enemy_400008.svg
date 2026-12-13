@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8edf5"/>
+      <stop offset="48%" stop-color="#7c8799"/>
+      <stop offset="100%" stop-color="#1b2029"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3240"/>
+      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="100%" stop-color="#06070a"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e5869"/>
+      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+    <g stroke="#e8eef7" stroke-linejoin="miter">
+      <!-- 破散墨迹披风 -->
+      <polygon points="24,96 108,74 148,124 88,186 22,196 64,148 34,132" fill="url(#ink)" stroke-width="1.8"/>
+      <!-- 疾影躯体 -->
+      <polygon points="104,54 152,66 164,158 102,162" fill="url(#ink)" stroke-width="2"/>
+      <polygon points="124,32 162,46 146,66 116,58" fill="url(#steel)" stroke-width="1.8"/>
+      <!-- 双曲银月长刀 -->
+      <path d="M138,94 Q204,56 244,44 Q212,84 152,110 Z" fill="url(#blade)" stroke-width="2"/>
+      <path d="M144,138 Q210,136 246,162 Q200,164 142,152 Z" fill="url(#blade)" stroke-width="2"/>
+      <!-- 飘散墨尘点 -->
+      <rect x="26" y="72" width="6" height="6" fill="#dce4f0" opacity="0.7"/>
+      <rect x="44" y="198" width="5" height="5" fill="#e03e4d" opacity="0.85"/>
+    </g>
+    <g filter="url(#flare)"><polygon points="148,36 150.2,45.8 166,48 150.2,50.2 148,60 145.8,50.2 130,48 145.8,45.8" fill="#ff4d5e"/><circle cx="148" cy="48" r="3.2" fill="#ffffff"/></g>
+</svg>

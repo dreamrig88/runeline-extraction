@@ -1,6 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="6" y="6" width="116" height="116" rx="18" fill="#21160d" stroke="#ffe07d" stroke-width="3.2"/>
-  <polygon points="64,14 106,36 98,96 64,114 30,96 22,36" fill="#5e3a10" stroke="#ffe285" stroke-width="3.2"/>
-  <polygon points="64,28 90,46 84,88 64,100 44,88 38,46" fill="#d99a26" stroke="#fff6cc" stroke-width="2.2"/>
-  <path d="M50 56 L64 42 L78 56 L64 84 Z" fill="#fff3b8" stroke="#c9384a" stroke-width="2.4"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4f7fb"/>
+      <stop offset="50%" stop-color="#9ca6b8"/>
+      <stop offset="100%" stop-color="#303846"/>
+    </linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3340"/>
+      <stop offset="100%" stop-color="#0d1016"/>
+    </linearGradient>
+    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5ecd8"/>
+      <stop offset="55%" stop-color="#cbb88e"/>
+      <stop offset="100%" stop-color="#6e5e3d"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eef8ff"/>
+      <stop offset="60%" stop-color="#8ec0e6"/>
+      <stop offset="100%" stop-color="#2d4966"/>
+    </linearGradient>
+    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff8c96"/>
+      <stop offset="55%" stop-color="#e03e4d"/>
+      <stop offset="100%" stop-color="#5c131d"/>
+    </linearGradient>
+  </defs>
+<g stroke="#ece0c2" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
+    <g stroke="#ffffff" fill="none">
+      <polygon points="44,114 82,42 128,82 174,42 212,114 192,216 64,216" fill="url(#champagne)" stroke-width="3.5"/>
+      <polygon points="74,128 128,96 182,128 168,196 88,196" fill="url(#dark)" stroke="#f5ecd8" stroke-width="2.5"/>
+    </g>
+    <polygon points="128,110 133.76,140.24 164,146 133.76,151.76 128,182 122.24,151.76 92,146 122.24,140.24" fill="#ffffff"/>
 </svg>

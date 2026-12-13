@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8edf5"/>
+      <stop offset="48%" stop-color="#7c8799"/>
+      <stop offset="100%" stop-color="#1b2029"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3240"/>
+      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="100%" stop-color="#06070a"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e5869"/>
+      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+    <g stroke="#e4ebf5" stroke-linejoin="miter">
+      <!-- 战马机甲四足 -->
+      <polygon points="62,152 38,220 56,220 82,160" fill="url(#ink)" stroke-width="1.8"/>
+      <polygon points="148,154 176,220 196,220 166,154" fill="url(#ink)" stroke-width="1.8"/>
+      <!-- 装甲躯干 -->
+      <polygon points="48,118 118,108 182,118 194,148 156,162 66,160" fill="url(#ink)" stroke-width="2.2"/>
+      <polygon points="118,108 182,118 166,138 106,132" fill="url(#steel)" stroke-width="1.5"/>
+      <!-- 骑手肩甲与尖盔 -->
+      <polygon points="90,52 132,46 150,112 86,114" fill="url(#ink)" stroke-width="2"/>
+      <polygon points="104,28 136,36 126,54 98,50" fill="url(#steel)" stroke-width="1.8"/>
+      <!-- 超长突击白刃骑枪 -->
+      <polygon points="88,88 250,96 250,101 88,104" fill="url(#blade)" stroke-width="1.8"/>
+      <polygon points="140,80 156,96 140,112 132,96" fill="url(#steel)" stroke-width="1.6"/>
+      <circle cx="122" cy="42" r="3" fill="#e03e4d"/>
+    </g>
+    <g filter="url(#flare)"><polygon points="246,86 248.2,95.8 268,98 248.2,100.2 246,110 243.8,100.2 224,98 243.8,95.8" fill="#ffffff"/><circle cx="246" cy="98" r="3.2" fill="#ffffff"/></g>
+</svg>

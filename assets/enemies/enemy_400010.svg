@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8edf5"/>
+      <stop offset="48%" stop-color="#7c8799"/>
+      <stop offset="100%" stop-color="#1b2029"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3240"/>
+      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="100%" stop-color="#06070a"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e5869"/>
+      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+    <g stroke="#f2f6fc" stroke-linejoin="miter">
+      <!-- 巨大骨翼剪影 -->
+      <polygon points="94,104 16,24 62,84 12,68 78,124" fill="url(#blade)" stroke-width="2"/>
+      <polygon points="114,96 54,18 116,66 138,108" fill="url(#steel)" stroke-width="1.8"/>
+      <!-- 蜿蜒龙躯与节状钢鳞 -->
+      <path d="M18,184 Q56,216 96,174 T168,128 L192,98 L152,92 Q112,126 76,154 T18,184 Z" fill="url(#ink)" stroke-width="2.6"/>
+      <polygon points="78,154 114,132 138,142 98,172" fill="url(#steel)" stroke-width="1.4"/>
+      <polygon points="116,126 152,102 174,114 136,138" fill="url(#steel)" stroke-width="1.4"/>
+      <!-- 龙首、皇冠逆角与颌刃 -->
+      <polygon points="154,68 214,60 248,86 218,106 164,102" fill="url(#ink)" stroke-width="2.6"/>
+      <polygon points="164,68 124,28 184,56 156,18 202,60" fill="url(#blade)" stroke-width="2"/>
+      <polygon points="178,104 236,114 214,128 168,116" fill="url(#steel)" stroke-width="1.8"/>
+      <!-- 龙瞳烈焰绯红星芒 -->
+      <polygon points="196,78 218,80 206,88" fill="#e03e4d" stroke="#ffffff" stroke-width="1.2"/>
+      <!-- 环绕浮空碎片点 -->
+      <polygon points="36,142 46,136 42,148" fill="#ffffff" opacity="0.8"/>
+      <polygon points="222,42 234,38 228,50" fill="#e03e4d" opacity="0.9"/>
+    </g>
+    <g filter="url(#flare)"><polygon points="206,54 208.2,79.8 240,82 208.2,84.2 206,110 203.8,84.2 172,82 203.8,79.8" fill="#ff4757"/><circle cx="206" cy="82" r="3.2" fill="#ffffff"/></g>
+</svg>

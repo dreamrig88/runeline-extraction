@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8edf5"/>
+      <stop offset="48%" stop-color="#7c8799"/>
+      <stop offset="100%" stop-color="#1b2029"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3240"/>
+      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="100%" stop-color="#06070a"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e5869"/>
+      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+    <g stroke="#eef3f8" stroke-linejoin="miter">
+      <!-- 悬浮背环 -->
+      <circle cx="128" cy="88" r="76" fill="none" stroke="#dce4f0" stroke-width="2.4" stroke-dasharray="28 8 6 8"/>
+      <!-- 巨像肩柱与双足 -->
+      <polygon points="48,62 94,32 162,32 208,62 192,234 144,234 136,166 120,166 112,234 64,234" fill="url(#ink)" stroke-width="2.6"/>
+      <polygon points="56,68 98,42 110,136 62,144" fill="url(#steel)" stroke-width="1.6"/>
+      <polygon points="200,68 158,42 146,136 194,144" fill="url(#steel)" stroke-width="1.6"/>
+      <!-- 巨角面甲与十字裂纹 -->
+      <polygon points="104,14 128,46 152,14 144,68 112,68" fill="url(#blade)" stroke-width="2"/>
+      <line x1="128" y1="68" x2="128" y2="162" stroke="#e03e4d" stroke-width="4.5"/>
+      <line x1="88" y1="108" x2="168" y2="108" stroke="#ffffff" stroke-width="2.2"/>
+    </g>
+    <g filter="url(#flare)"><polygon points="128,78 130.2,105.8 158,108 130.2,110.2 128,138 125.8,110.2 98,108 125.8,105.8" fill="#ffffff"/><circle cx="128" cy="108" r="3.2" fill="#ffffff"/></g>
+</svg>

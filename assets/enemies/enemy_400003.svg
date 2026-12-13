@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8edf5"/>
+      <stop offset="48%" stop-color="#7c8799"/>
+      <stop offset="100%" stop-color="#1b2029"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3240"/>
+      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="100%" stop-color="#06070a"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e5869"/>
+      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+    <g stroke="#e2e8f2" stroke-linejoin="miter">
+      <!-- 机体与重足 -->
+      <polygon points="78,162 66,224 94,224 106,168" fill="url(#ink)" stroke-width="2"/>
+      <polygon points="122,162 134,224 162,224 148,162" fill="url(#ink)" stroke-width="2"/>
+      <polygon points="64,74 144,68 164,164 74,166" fill="url(#ink)" stroke-width="2.2"/>
+      <!-- 头盔 -->
+      <polygon points="94,40 138,44 146,72 88,72" fill="url(#steel)" stroke-width="2"/>
+      <line x1="112" y1="56" x2="142" y2="58" stroke="#e03e4d" stroke-width="3.2"/>
+      <!-- 巨型倾斜玄铁塔盾 -->
+      <polygon points="154,34 218,52 204,222 146,214" fill="url(#steel)" stroke-width="2.6"/>
+      <polygon points="164,48 206,60 194,208 158,202" fill="url(#ink)" stroke-width="1.4"/>
+      <line x1="184" y1="52" x2="174" y2="210" stroke="#ffffff" stroke-width="2" opacity="0.8"/>
+      <line x1="158" y1="114" x2="206" y2="120" stroke="#ffffff" stroke-width="1.6"/>
+      <rect x="174" y="102" width="12" height="28" fill="#e03e4d" stroke="none"/>
+    </g>
+    
+</svg>

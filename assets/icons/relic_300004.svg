@@ -1,7 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="6" y="6" width="116" height="116" rx="18" fill="#1e1510" stroke="#e5a445" stroke-width="2.5"/>
-  <circle cx="64" cy="24" r="8" fill="none" stroke="#f5cf78" stroke-width="3.5"/>
-  <path d="M40 44 C40 28, 88 28, 88 44 L98 92 H30 Z" fill="#6b441c" stroke="#f5cf78" stroke-width="3"/>
-  <circle cx="64" cy="96" r="10" fill="#ff5470" stroke="#ffe599" stroke-width="2.2"/>
-  <path d="M48 62 H80 M64 48 V78" stroke="#ff6e85" stroke-width="2.6"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4f7fb"/>
+      <stop offset="50%" stop-color="#9ca6b8"/>
+      <stop offset="100%" stop-color="#303846"/>
+    </linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3340"/>
+      <stop offset="100%" stop-color="#0d1016"/>
+    </linearGradient>
+    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5ecd8"/>
+      <stop offset="55%" stop-color="#cbb88e"/>
+      <stop offset="100%" stop-color="#6e5e3d"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eef8ff"/>
+      <stop offset="60%" stop-color="#8ec0e6"/>
+      <stop offset="100%" stop-color="#2d4966"/>
+    </linearGradient>
+    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff8c96"/>
+      <stop offset="55%" stop-color="#e03e4d"/>
+      <stop offset="100%" stop-color="#5c131d"/>
+    </linearGradient>
+  </defs>
+<g stroke="#cbb88e" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
+    <g stroke="#f5ecd8" fill="none">
+      <circle cx="128" cy="48" r="16" stroke-width="3.5"/>
+      <polygon points="94,68 162,68 206,196 50,196" fill="url(#champagne)" stroke-width="3.2"/>
+      <line x1="68" y1="158" x2="188" y2="158" stroke="#0d1016" stroke-width="3.5"/>
+      <circle cx="128" cy="212" r="14" fill="#e03e4d" stroke="#ffffff" stroke-width="2.5"/>
+    </g>
+    
 </svg>

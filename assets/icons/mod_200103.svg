@@ -1,16 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <radialGradient id="g3" cx="50%" cy="44%" r="48%">
-      <stop offset="0%" stop-color="#fff0c2"/>
-      <stop offset="45%" stop-color="#ff8c38" stop-opacity="0.75"/>
-      <stop offset="100%" stop-color="#2c0e14" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4f7fb"/>
+      <stop offset="50%" stop-color="#9ca6b8"/>
+      <stop offset="100%" stop-color="#303846"/>
+    </linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3340"/>
+      <stop offset="100%" stop-color="#0d1016"/>
+    </linearGradient>
+    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5ecd8"/>
+      <stop offset="55%" stop-color="#cbb88e"/>
+      <stop offset="100%" stop-color="#6e5e3d"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eef8ff"/>
+      <stop offset="60%" stop-color="#8ec0e6"/>
+      <stop offset="100%" stop-color="#2d4966"/>
+    </linearGradient>
+    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff8c96"/>
+      <stop offset="55%" stop-color="#e03e4d"/>
+      <stop offset="100%" stop-color="#5c131d"/>
+    </linearGradient>
   </defs>
-  <rect x="6" y="6" width="116" height="116" rx="18" fill="#1c1015" stroke="#e8943a" stroke-width="2.5"/>
-  <circle cx="64" cy="56" r="46" fill="url(#g3)"/>
-  <path d="M36 52 H92 L86 92 C84 102, 75 106, 64 106 C53 106, 44 102, 42 92 Z" fill="#2b171b" stroke="#e8b254" stroke-width="3.2"/>
-  <ellipse cx="64" cy="52" rx="30" ry="8" fill="#46221f" stroke="#f5cb73" stroke-width="2.5"/>
-  <path d="M52 46 C50 32, 62 28, 64 16 C70 28, 78 32, 74 46" fill="#ffbe55" stroke="#fff3c4" stroke-width="2"/>
-  <path d="M40 96 L32 110 M88 96 L96 110 M64 106 L64 114" stroke="#d49e47" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="64" cy="76" r="10" fill="none" stroke="#ff9d42" stroke-width="2.2"/>
+<g stroke="#cbb88e" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
+    <g stroke="#ece0c2" fill="none">
+      <polygon points="62,52 194,52 214,126 176,214 80,214 42,126" fill="url(#dark)" stroke-width="3.2"/>
+      <polygon points="128,68 180,128 128,192 76,128" fill="url(#champagne)" stroke="#ffffff" stroke-width="2.4"/>
+      <line x1="46" y1="128" x2="210" y2="128" stroke="#ece0c2" stroke-width="2" opacity="0.75"/>
+      <circle cx="128" cy="128" r="20" fill="#0d1016" stroke="#ffffff" stroke-width="2.5"/>
+    </g>
+    <polygon points="128,104 131.84,124.16 152,128 131.84,131.84 128,152 124.16,131.84 104,128 124.16,124.16" fill="#ffffff"/>
 </svg>

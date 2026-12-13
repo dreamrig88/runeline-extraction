@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8edf5"/>
+      <stop offset="48%" stop-color="#7c8799"/>
+      <stop offset="100%" stop-color="#1b2029"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3240"/>
+      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="100%" stop-color="#06070a"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e5869"/>
+      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+    <g stroke="#e4ebf5" stroke-linejoin="miter">
+      <!-- 速度残影线 -->
+      <line x1="14" y1="112" x2="96" y2="112" stroke="#dce4f0" stroke-width="1.5" opacity="0.55"/>
+      <line x1="22" y1="138" x2="84" y2="138" stroke="#dce4f0" stroke-width="1.2" opacity="0.35"/>
+      <!-- 后跃双足 -->
+      <path d="M90,140 L48,176 L32,208 L48,204 L70,174 L106,148 Z" fill="url(#ink)" stroke-width="1.8"/>
+      <path d="M168,136 L204,174 L224,206 L208,206 L188,172 L154,146 Z" fill="url(#ink)" stroke-width="1.8"/>
+      <!-- 后掠银翼脊刺 -->
+      <polygon points="122,114 48,74 74,108 30,96 94,126" fill="url(#blade)" stroke-width="1.8"/>
+      <!-- 流线躯体与尖喙头骨 -->
+      <polygon points="62,130 144,108 198,118 238,128 196,144 128,148 76,144" fill="url(#ink)" stroke-width="2.2"/>
+      <polygon points="144,108 198,118 176,130 124,126" fill="url(#steel)" stroke-width="1.4"/>
+      <line x1="186" y1="124" x2="220" y2="127" stroke="#e03e4d" stroke-width="3.2"/>
+    </g>
+    <g filter="url(#flare)"><polygon points="206,115 208.2,122.8 222,125 208.2,127.2 206,135 203.8,127.2 190,125 203.8,122.8" fill="#ff4d5e"/><circle cx="206" cy="125" r="3.2" fill="#ffffff"/></g>
+</svg>

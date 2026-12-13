@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8edf5"/>
+      <stop offset="48%" stop-color="#7c8799"/>
+      <stop offset="100%" stop-color="#1b2029"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3240"/>
+      <stop offset="55%" stop-color="#11141a"/>
+      <stop offset="100%" stop-color="#06070a"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e5869"/>
+      <stop offset="70%" stop-color="#d8e0ec"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <filter id="flare" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+    <g stroke="#e4ebf5" stroke-linejoin="miter">
+      <!-- 粗壮液压双腿 -->
+      <polygon points="64,162 52,232 96,232 104,166" fill="url(#ink)" stroke-width="2.2"/>
+      <polygon points="138,162 152,232 198,232 182,162" fill="url(#ink)" stroke-width="2.2"/>
+      <!-- 宽大肩部巨石装甲 -->
+      <polygon points="34,58 102,42 156,42 222,64 202,168 54,168" fill="url(#ink)" stroke-width="2.6"/>
+      <polygon points="44,64 102,48 112,114 48,118" fill="url(#steel)" stroke-width="1.8"/>
+      <polygon points="154,48 214,68 202,118 144,114" fill="url(#steel)" stroke-width="1.8"/>
+      <!-- 胸口竖直能量缝 -->
+      <polygon points="118,62 138,62 134,146 122,146" fill="#06070a" stroke="#ffffff" stroke-width="1.8"/>
+      <line x1="128" y1="70" x2="128" y2="138" stroke="#e03e4d" stroke-width="4"/>
+      <!-- 蚀刻几何纹线 -->
+      <polyline points="62,134 108,134 114,152" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.7"/>
+      <polyline points="194,134 148,134 142,152" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.7"/>
+    </g>
+    <g filter="url(#flare)"><polygon points="128,76 130.2,95.8 146,98 130.2,100.2 128,120 125.8,100.2 110,98 125.8,95.8" fill="#ff4d5e"/><circle cx="128" cy="98" r="3.2" fill="#ffffff"/></g>
+</svg>

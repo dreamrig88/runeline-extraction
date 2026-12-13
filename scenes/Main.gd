@@ -1,6 +1,7 @@
 extends Control
-## 《灵纹产线：深渊撤离》Phase 2A 主场景控制器
-## 严格遵循 Contracts v2.0.0：16 模块 / 8 奇物 / 10 波+无尽深渊 / 3x3→8x6 扩容 / 3 槽蓝图 / ComfyUI 厚涂试点
+## 《灵纹产线：深渊撤离》Phase 2A 点·线·面 宽屏建筑重构版（1280x720 16:9）
+## 布局优先级：左侧 59% 宏大深渊桥道战斗舞台 + 中央实体装甲防御城门 + 右侧 41% 城门后方阵眼蓝图区
+## 严格保持 Contracts v2.0.0 全部命令、事件、SaveV2 持久化与确定性仿真零改动。
 
 const TICK_DURATION := 0.05
 
@@ -29,7 +30,7 @@ var _bench_render_key: String = ""
 var _toast_timer: float = 0.0
 
 # UI Views
-var _hub_view: VBoxContainer
+var _hub_view: Control
 var _battle_view: VBoxContainer
 var _reward_overlay: ColorRect
 var _summary_overlay: ColorRect
@@ -37,7 +38,7 @@ var _help_overlay: ColorRect
 
 # HUB widgets
 var _hub_cover_tex: TextureRect
-var _hub_agent_tex: TextureRect
+var _hub_agent_tex: TextureRect # Kept for backwards/E2E reference (points to monochrome key visual or portrait)
 var _hub_currency_lbl: Label
 var _hub_stats_lbl: Label
 var _hub_dmg_title: Label
@@ -86,10 +87,10 @@ func _ready() -> void:
 
 func _apply_safe_area_margins() -> void:
 	var insets := PlatformAdapter.get_safe_area_insets()
-	_safe_margin.add_theme_constant_override("margin_top", maxi(14, int(insets.get("top", 0)) + 6))
-	_safe_margin.add_theme_constant_override("margin_bottom", maxi(12, int(insets.get("bottom", 0)) + 6))
-	_safe_margin.add_theme_constant_override("margin_left", maxi(12, int(insets.get("left", 0)) + 6))
-	_safe_margin.add_theme_constant_override("margin_right", maxi(12, int(insets.get("right", 0)) + 6))
+	_safe_margin.add_theme_constant_override("margin_top", maxi(6, int(insets.get("top", 0))))
+	_safe_margin.add_theme_constant_override("margin_bottom", maxi(6, int(insets.get("bottom", 0))))
+	_safe_margin.add_theme_constant_override("margin_left", maxi(8, int(insets.get("left", 0))))
+	_safe_margin.add_theme_constant_override("margin_right", maxi(8, int(insets.get("right", 0))))
 
 func _load_ssot_data() -> void:
 	_data = {
@@ -115,7 +116,7 @@ func _load_ssot_data() -> void:
 func _init_simulation() -> void:
 	var sim_path := "res://sim/sim_world.gd"
 	if not ResourceLoader.exists(sim_path):
-		_show_toast("等待 sim/sim_world.gd v2.0 合入...", 6.0)
+		_show_toast("等待 sim/sim_world.gd 加载...", 6.0)
 		return
 	var sim_script: GDScript = load(sim_path)
 	_sim = sim_script.new()
@@ -175,7 +176,7 @@ func _dispatch_preview(source_kind: String, instance_id: int, from_cell: int, to
 			_render_preview_telemetry(evt.get("payload", {}))
 
 func _handle_events(events: Array) -> void:
-	# Reset combat stage BEFORE applying batch so wave-start heal/sacrifice FX are preserved!
+	# Reset combat stage BEFORE applying batch so wave-start heal/sacrifice FX stay visible!
 	for pre_evt in events:
 		if str(pre_evt.get("type", "")) == "EVT_PHASE_CHANGED" and str(pre_evt.get("payload", {}).get("to_phase", "")) == "COMBAT":
 			_combat_stage.reset_stage()
@@ -194,7 +195,7 @@ func _handle_events(events: Array) -> void:
 			"EVT_BLUEPRINT_SAVED":
 				AudioManager.play_sfx("sfx_insure", 1.1)
 				if _persist_save():
-					_show_toast("蓝图 %d 已保存（%d 件模块）" % [int(p.get("slot", 0)) + 1, int(p.get("module_count", 0))], 1.8)
+					_show_toast("蓝图 %d 已写入（%d 件模块）" % [int(p.get("slot", 0)) + 1, int(p.get("module_count", 0))], 1.8)
 			"EVT_BLUEPRINT_APPLIED":
 				AudioManager.play_sfx("sfx_place", 1.15)
 				_selected_bench_id = -1
@@ -202,7 +203,7 @@ func _handle_events(events: Array) -> void:
 				_bench_render_key = ""
 				_grid_board.clear_selection()
 				need_persist = true
-				_show_toast("已套用蓝图 %d（已摆 %d，跳过 %d）" % [int(p.get("slot", 0)) + 1, int(p.get("placed_count", 0)), int(p.get("skipped_count", 0))], 1.8)
+				_show_toast("已套用蓝图 %d（部署 %d / 跳过 %d）" % [int(p.get("slot", 0)) + 1, int(p.get("placed_count", 0)), int(p.get("skipped_count", 0))], 1.8)
 			"EVT_TURRET_FIRED":
 				var mid := int(p.get("module_id", 200201))
 				if bool(p.get("is_crit", false)):
@@ -279,7 +280,7 @@ func _process(delta: float) -> void:
 	else:
 		_tick_accum = 0.0
 
-# =========================== UI BUILDER ===========================
+# =========================== UI BUILDER (1280x720 POINT-LINE-PLANE) ===========================
 
 func _build_ui_tree() -> void:
 	_build_hub_view()
@@ -291,178 +292,201 @@ func _build_ui_tree() -> void:
 	_toast_lbl = Label.new()
 	_toast_lbl.visible = false
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.anchor_left = 0.06
-	_toast_lbl.anchor_right = 0.94
-	_toast_lbl.anchor_top = 0.06
-	_toast_lbl.anchor_bottom = 0.11
-	_toast_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color("2b121c"), ThemeFactory.COL_GOLD_BRIGHT, 10, 2, 8))
-	_toast_lbl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
+	_toast_lbl.anchor_left = 0.25
+	_toast_lbl.anchor_right = 0.75
+	_toast_lbl.anchor_top = 0.08
+	_toast_lbl.offset_bottom = 38
+	_toast_lbl.add_theme_font_size_override("font_size", 15)
+	_toast_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
+	_toast_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color("0c0f15", 0.96), ThemeFactory.COL_LINE_BRIGHT, 2, 1, 8))
 	add_child(_toast_lbl)
 
 func _build_hub_view() -> void:
-	_hub_view = VBoxContainer.new()
+	_hub_view = Control.new()
 	_hub_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hub_view.add_theme_constant_override("separation", 12)
 	_content_host.add_child(_hub_view)
 
-	# Hero banner with ComfyUI painterly cover + Chief Artificer Agent portrait
-	var hero := PanelContainer.new()
-	hero.custom_minimum_size = Vector2(0, 270)
-	hero.clip_contents = true
-	hero.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.09, 0.06, 0.12, 0.92), ThemeFactory.COL_GOLD, 14, 2, 0))
-	_hub_view.add_child(hero)
-
-	var hero_stack := Control.new()
-	hero_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hero.add_child(hero_stack)
-
+	# Full-bleed Point-Line-Plane 16:9 Exhibition Key Visual
 	_hub_cover_tex = TextureRect.new()
 	_hub_cover_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hub_cover_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_hub_cover_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_hub_cover_tex.modulate = Color(0.55, 0.50, 0.62, 0.85)
-	if ResourceLoader.exists("res://assets/art/cover_workshop.png"):
+	if ResourceLoader.exists("res://assets/art/cover_monolith.png"):
+		_hub_cover_tex.texture = load("res://assets/art/cover_monolith.png")
+	elif ResourceLoader.exists("res://assets/art/cover_workshop.png"):
 		_hub_cover_tex.texture = load("res://assets/art/cover_workshop.png")
-	hero_stack.add_child(_hub_cover_tex)
+	_hub_view.add_child(_hub_cover_tex)
 
-	var shade := ColorRect.new()
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.05, 0.03, 0.08, 0.52)
-	hero_stack.add_child(shade)
+	# Subtle crisp framing border around the whole exhibition canvas
+	var frame_panel := PanelContainer.new()
+	frame_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0, 0, 0, 0), ThemeFactory.COL_LINE, 0, 1, 0))
+	_hub_view.add_child(frame_panel)
 
-	var hero_row := HBoxContainer.new()
-	hero_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hero_row.add_theme_constant_override("separation", 14)
-	var hero_pad := MarginContainer.new()
-	hero_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hero_pad.add_theme_constant_override("margin_left", 16)
-	hero_pad.add_theme_constant_override("margin_right", 16)
-	hero_pad.add_theme_constant_override("margin_top", 14)
-	hero_pad.add_theme_constant_override("margin_bottom", 14)
-	hero_stack.add_child(hero_pad)
-	hero_pad.add_child(hero_row)
+	var main_hbox := HBoxContainer.new()
+	main_hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	main_hbox.add_theme_constant_override("separation", 24)
+	_hub_view.add_child(main_hbox)
 
-	# ComfyUI Agent Portrait Frame
-	var port_frame := PanelContainer.new()
-	port_frame.custom_minimum_size = Vector2(180, 232)
-	port_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("120d18"), ThemeFactory.COL_GOLD_BRIGHT, 12, 2, 3))
-	hero_row.add_child(port_frame)
+	# LEFT COLUMN (54%): Negative space showcasing monolith & artificer + Editorial Title Lockup
+	var left_pad := MarginContainer.new()
+	left_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_pad.size_flags_stretch_ratio = 1.18
+	left_pad.add_theme_constant_override("margin_left", 36)
+	left_pad.add_theme_constant_override("margin_top", 28)
+	left_pad.add_theme_constant_override("margin_bottom", 32)
+	main_hbox.add_child(left_pad)
 
+	var left_vb := VBoxContainer.new()
+	left_vb.add_theme_constant_override("separation", 6)
+	left_pad.add_child(left_vb)
+
+	var kicker := Label.new()
+	kicker.text = "SECTOR 01 // MONOLITH RUNE-LINE ARCHITECTURE"
+	kicker.add_theme_font_size_override("font_size", 12)
+	kicker.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
+	left_vb.add_child(kicker)
+
+	var spacer_l := Control.new()
+	spacer_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_vb.add_child(spacer_l)
+
+	# Keep hidden reference node for portrait compatibility
 	_hub_agent_tex = TextureRect.new()
-	_hub_agent_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_hub_agent_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_hub_agent_tex.visible = false
 	if ResourceLoader.exists("res://assets/art/agent_01_neutral.png"):
 		_hub_agent_tex.texture = load("res://assets/art/agent_01_neutral.png")
-	port_frame.add_child(_hub_agent_tex)
+	left_vb.add_child(_hub_agent_tex)
 
-	var title_vb := VBoxContainer.new()
-	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	title_vb.add_theme_constant_override("separation", 8)
-	hero_row.add_child(title_vb)
+	var title_box := PanelContainer.new()
+	title_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("080a0e", 0.78), ThemeFactory.COL_LINE, 2, 1, 16))
+	left_vb.add_child(title_box)
+	var tvb := VBoxContainer.new()
+	tvb.add_theme_constant_override("separation", 6)
+	title_box.add_child(tvb)
 
 	var title := Label.new()
 	title.text = "灵纹产线：深渊撤离"
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
-	title_vb.add_child(title)
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
+	tvb.add_child(title)
 
-	var sub := Label.new()
-	sub.text = "Phase 2A · 16模块 × 8奇物 × 10波无尽"
-	sub.add_theme_font_size_override("font_size", 16)
-	sub.add_theme_color_override("font_color", ThemeFactory.COL_CYAN)
-	title_vb.add_child(sub)
-
-	var quote := Label.new()
-	quote.text = "首席代行者 · 沈玄霜：\n“每贪一件重宝，都要亲手割舍一段火力。”"
-	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quote.add_theme_font_size_override("font_size", 15)
-	quote.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
-	title_vb.add_child(quote)
-
-	var help_btn := Button.new()
-	help_btn.text = "规则与图鉴速览"
-	help_btn.custom_minimum_size = Vector2(150, 38)
-	help_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	help_btn.pressed.connect(func() -> void: _help_overlay.visible = true)
-	title_vb.add_child(help_btn)
-
-	# Currency & Stats Strip
-	var stat_panel := PanelContainer.new()
-	_hub_view.add_child(stat_panel)
-	var svb := VBoxContainer.new()
-	svb.add_theme_constant_override("separation", 4)
-	stat_panel.add_child(svb)
-
-	_hub_currency_lbl = Label.new()
-	_hub_currency_lbl.add_theme_font_size_override("font_size", 26)
-	_hub_currency_lbl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
-	svb.add_child(_hub_currency_lbl)
+	var subtitle := Label.new()
+	subtitle.text = "城门防线 × 8×6 阵眼蓝图共鸣 × 奇物精炼撤离"
+	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
+	tvb.add_child(subtitle)
 
 	_hub_stats_lbl = Label.new()
-	_hub_stats_lbl.add_theme_font_size_override("font_size", 15)
+	_hub_stats_lbl.add_theme_font_size_override("font_size", 13)
 	_hub_stats_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
-	svb.add_child(_hub_stats_lbl)
+	tvb.add_child(_hub_stats_lbl)
 
-	# Orthogonal Upgrade 1: 500001 Vertical Core Overclock
-	var dmg_panel := PanelContainer.new()
-	dmg_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("191322"), ThemeFactory.COL_GOLD * Color(1, 1, 1, 0.72), 12, 2, 14))
-	_hub_view.add_child(dmg_panel)
+	# RIGHT COLUMN (46%): Clean Architectural Workshop Dock
+	var right_pad := MarginContainer.new()
+	right_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_pad.size_flags_stretch_ratio = 1.0
+	right_pad.add_theme_constant_override("margin_right", 28)
+	right_pad.add_theme_constant_override("margin_top", 24)
+	right_pad.add_theme_constant_override("margin_bottom", 28)
+	main_hbox.add_child(right_pad)
+
+	var dock := PanelContainer.new()
+	dock.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0a0c11", 0.90), ThemeFactory.COL_LINE, 2, 1, 20))
+	right_pad.add_child(dock)
+
+	var rvb := VBoxContainer.new()
+	rvb.add_theme_constant_override("separation", 14)
+	dock.add_child(rvb)
+
+	# Top resource & tools row
+	var res_row := HBoxContainer.new()
+	res_row.add_theme_constant_override("separation", 10)
+	rvb.add_child(res_row)
+
+	_hub_currency_lbl = Label.new()
+	_hub_currency_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hub_currency_lbl.add_theme_font_size_override("font_size", 24)
+	_hub_currency_lbl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
+	res_row.add_child(_hub_currency_lbl)
+
+	var help_btn := Button.new()
+	help_btn.text = "机制说明"
+	help_btn.custom_minimum_size = Vector2(86, 36)
+	help_btn.add_theme_font_size_override("font_size", 14)
+	help_btn.pressed.connect(func() -> void: _help_overlay.visible = true)
+	res_row.add_child(help_btn)
+
+	# Hairline divider
+	var div1 := ColorRect.new()
+	div1.custom_minimum_size = Vector2(0, 1)
+	div1.color = ThemeFactory.COL_LINE
+	rvb.add_child(div1)
+
+	# Upgrade Card 1: 500001
+	var dmg_card := PanelContainer.new()
+	dmg_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("10131a"), ThemeFactory.COL_LINE, 2, 1, 14))
+	rvb.add_child(dmg_card)
 	var dvb := VBoxContainer.new()
-	dvb.add_theme_constant_override("separation", 6)
-	dmg_panel.add_child(dvb)
+	dvb.add_theme_constant_override("separation", 8)
+	dmg_card.add_child(dvb)
 
 	_hub_dmg_title = Label.new()
-	_hub_dmg_title.add_theme_font_size_override("font_size", 21)
-	_hub_dmg_title.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
+	_hub_dmg_title.add_theme_font_size_override("font_size", 18)
+	_hub_dmg_title.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
 	dvb.add_child(_hub_dmg_title)
 
 	_hub_dmg_desc = Label.new()
 	_hub_dmg_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hub_dmg_desc.add_theme_font_size_override("font_size", 15)
+	_hub_dmg_desc.add_theme_font_size_override("font_size", 14)
+	_hub_dmg_desc.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 	dvb.add_child(_hub_dmg_desc)
 
 	_hub_dmg_btn = Button.new()
-	_hub_dmg_btn.custom_minimum_size = Vector2(0, 50)
-	ThemeFactory.style_primary_button(_hub_dmg_btn, Color("292136"), ThemeFactory.COL_GOLD)
+	_hub_dmg_btn.custom_minimum_size = Vector2(0, 42)
+	_hub_dmg_btn.add_theme_font_size_override("font_size", 15)
+	ThemeFactory.style_primary_button(_hub_dmg_btn, Color("1a202c"), ThemeFactory.COL_LINE_BRIGHT, ThemeFactory.COL_WHITE)
 	_hub_dmg_btn.pressed.connect(func() -> void: _dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": 500001}))
 	dvb.add_child(_hub_dmg_btn)
 
-	# Orthogonal Upgrade 2: 500002 Horizontal Grid Expansion
-	var grd_panel := PanelContainer.new()
-	grd_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("131a24"), ThemeFactory.COL_CYAN * Color(1, 1, 1, 0.75), 12, 2, 14))
-	_hub_view.add_child(grd_panel)
+	# Upgrade Card 2: 500002 Grid Unbind
+	var grid_card := PanelContainer.new()
+	grid_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("10131a"), ThemeFactory.COL_LINE, 2, 1, 14))
+	rvb.add_child(grid_card)
 	var gvb := VBoxContainer.new()
-	gvb.add_theme_constant_override("separation", 6)
-	grd_panel.add_child(gvb)
+	gvb.add_theme_constant_override("separation", 8)
+	grid_card.add_child(gvb)
 
 	_hub_grid_title = Label.new()
-	_hub_grid_title.add_theme_font_size_override("font_size", 21)
+	_hub_grid_title.add_theme_font_size_override("font_size", 18)
 	_hub_grid_title.add_theme_color_override("font_color", ThemeFactory.COL_CYAN)
 	gvb.add_child(_hub_grid_title)
 
 	_hub_grid_desc = Label.new()
 	_hub_grid_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hub_grid_desc.add_theme_font_size_override("font_size", 15)
+	_hub_grid_desc.add_theme_font_size_override("font_size", 14)
+	_hub_grid_desc.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 	gvb.add_child(_hub_grid_desc)
 
 	_hub_grid_btn = Button.new()
-	_hub_grid_btn.custom_minimum_size = Vector2(0, 50)
-	ThemeFactory.style_primary_button(_hub_grid_btn, Color("182c3d"), ThemeFactory.COL_CYAN)
+	_hub_grid_btn.custom_minimum_size = Vector2(0, 42)
+	_hub_grid_btn.add_theme_font_size_override("font_size", 15)
+	ThemeFactory.style_primary_button(_hub_grid_btn, Color("162230"), ThemeFactory.COL_CYAN, ThemeFactory.COL_WHITE)
 	_hub_grid_btn.pressed.connect(func() -> void: _dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": 500002}))
 	gvb.add_child(_hub_grid_btn)
 
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_hub_view.add_child(spacer)
+	var spacer_r := Control.new()
+	spacer_r.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rvb.add_child(spacer_r)
 
 	var start_btn := Button.new()
-	start_btn.custom_minimum_size = Vector2(0, 76)
-	start_btn.text = "开启深渊下潜 (10波战役 + 无尽深渊)"
-	start_btn.add_theme_font_size_override("font_size", 23)
-	ThemeFactory.style_primary_button(start_btn, Color("7d1f33"), ThemeFactory.COL_GOLD_BRIGHT)
+	start_btn.custom_minimum_size = Vector2(0, 58)
+	start_btn.text = "DEPLOY  //  开启深渊下潜"
+	start_btn.add_theme_font_size_override("font_size", 20)
+	ThemeFactory.style_stark_cta(start_btn)
 	start_btn.pressed.connect(_on_start_run_pressed)
-	_hub_view.add_child(start_btn)
+	rvb.add_child(start_btn)
 
 func _build_battle_view() -> void:
 	_battle_view = VBoxContainer.new()
@@ -471,91 +495,131 @@ func _build_battle_view() -> void:
 	_battle_view.visible = false
 	_content_host.add_child(_battle_view)
 
-	# 1. Top HUD
+	# ==================== 1. SLIM ARCHITECTURAL TOP HEADER (42px) ====================
+	var top_bar := PanelContainer.new()
+	top_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0b0d12", 0.94), ThemeFactory.COL_LINE, 2, 1, 6))
+	_battle_view.add_child(top_bar)
+
 	var hud := HBoxContainer.new()
-	hud.add_theme_constant_override("separation", 8)
-	_battle_view.add_child(hud)
+	hud.add_theme_constant_override("separation", 14)
+	top_bar.add_child(hud)
 
 	_top_wave_lbl = Label.new()
-	_top_wave_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_top_wave_lbl.add_theme_font_size_override("font_size", 17)
-	_top_wave_lbl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
+	_top_wave_lbl.add_theme_font_size_override("font_size", 16)
+	_top_wave_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
 	hud.add_child(_top_wave_lbl)
 
 	_top_hp_lbl = Label.new()
-	_top_hp_lbl.add_theme_font_size_override("font_size", 17)
-	_top_hp_lbl.add_theme_color_override("font_color", Color("ff7888"))
+	_top_hp_lbl.add_theme_font_size_override("font_size", 15)
+	_top_hp_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
 	hud.add_child(_top_hp_lbl)
 
 	_top_mult_lbl = Label.new()
-	_top_mult_lbl.add_theme_font_size_override("font_size", 16)
-	_top_mult_lbl.add_theme_color_override("font_color", ThemeFactory.COL_JADE)
+	_top_mult_lbl.add_theme_font_size_override("font_size", 15)
+	_top_mult_lbl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
 	hud.add_child(_top_mult_lbl)
+
+	# Inline live DPS / Refine / Preview Telemetry (vertically centered on exact header baseline!)
+	_telemetry_lbl = RichTextLabel.new()
+	_telemetry_lbl.bbcode_enabled = true
+	_telemetry_lbl.fit_content = true
+	_telemetry_lbl.scroll_active = false
+	_telemetry_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_telemetry_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_telemetry_lbl.custom_minimum_size = Vector2(280, 0)
+	_telemetry_lbl.add_theme_font_size_override("normal_font_size", 14)
+	hud.add_child(_telemetry_lbl)
+
+	_speed_btn = Button.new()
+	_speed_btn.text = "1x"
+	_speed_btn.custom_minimum_size = Vector2(48, 30)
+	_speed_btn.add_theme_font_size_override("font_size", 14)
+	_speed_btn.pressed.connect(func() -> void:
+		_combat_speed = 2 if _combat_speed == 1 else (3 if _combat_speed == 2 else 1)
+		_speed_btn.text = "%dx" % _combat_speed
+	)
+	hud.add_child(_speed_btn)
 
 	_mute_btn = Button.new()
 	_mute_btn.text = "音效开"
-	_mute_btn.custom_minimum_size = Vector2(70, 34)
-	_mute_btn.add_theme_font_size_override("font_size", 14)
+	_mute_btn.custom_minimum_size = Vector2(64, 30)
+	_mute_btn.add_theme_font_size_override("font_size", 13)
 	_mute_btn.pressed.connect(_on_toggle_mute)
 	hud.add_child(_mute_btn)
 
 	var hbtn := Button.new()
 	hbtn.text = "?"
-	hbtn.custom_minimum_size = Vector2(36, 34)
+	hbtn.custom_minimum_size = Vector2(32, 30)
+	hbtn.add_theme_font_size_override("font_size", 14)
 	hbtn.pressed.connect(func() -> void: _help_overlay.visible = true)
 	hud.add_child(hbtn)
 
-	# 2. Upper Combat Stage
+	# ==================== 2. HERO UNIFIED STAGE: BATTLEFIELD (LEFT 59%) + GATE + BEHIND-GATE BLUEPRINT (RIGHT 41%) ====================
+	var stage_split := HBoxContainer.new()
+	stage_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage_split.add_theme_constant_override("separation", 0) # Seamless seam right behind the Fortress Gate!
+	_battle_view.add_child(stage_split)
+
+	# LEFT 59%: Monumental Combat Stage + Architectural Fortress Bulkhead Gate
+	var combat_frame := PanelContainer.new()
+	combat_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	combat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	combat_frame.size_flags_stretch_ratio = 1.46
+	combat_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("07080b"), ThemeFactory.COL_LINE, 0, 1, 0))
+	stage_split.add_child(combat_frame)
+
 	_combat_stage = CombatStage.new()
-	_combat_stage.custom_minimum_size = Vector2(0, 198)
+	_combat_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_combat_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_combat_stage.configure(_data["waves"], _data["rules"])
-	_battle_view.add_child(_combat_stage)
+	combat_frame.add_child(_combat_stage)
 
-	# 3. Direct & Fast Telemetry Bar
-	var tel_panel := PanelContainer.new()
-	tel_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("16101e"), ThemeFactory.COL_GOLD * Color(1, 1, 1, 0.72), 9, 2, 6))
-	_battle_view.add_child(tel_panel)
+	# RIGHT 41%: Behind-Gate Blueprint Sanctum ("城门后方阵眼蓝图")
+	var grid_panel := PanelContainer.new()
+	grid_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid_panel.size_flags_stretch_ratio = 1.0
+	grid_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0b0d12"), ThemeFactory.COL_LINE, 0, 1, 6))
+	stage_split.add_child(grid_panel)
 
-	_telemetry_lbl = RichTextLabel.new()
-	_telemetry_lbl.bbcode_enabled = true
-	_telemetry_lbl.fit_content = true
-	_telemetry_lbl.scroll_active = false
-	_telemetry_lbl.custom_minimum_size = Vector2(0, 44)
-	_telemetry_lbl.add_theme_font_size_override("normal_font_size", 15)
-	tel_panel.add_child(_telemetry_lbl)
+	var grid_vb := VBoxContainer.new()
+	grid_vb.add_theme_constant_override("separation", 5)
+	grid_panel.add_child(grid_vb)
 
-	# 4. 3-Slot One-Click Blueprint Strip
+	# Sanctum Blueprint Header Row
 	var bp_row := HBoxContainer.new()
-	bp_row.add_theme_constant_override("separation", 6)
-	_battle_view.add_child(bp_row)
+	bp_row.add_theme_constant_override("separation", 4)
+	grid_vb.add_child(bp_row)
+
 	var bp_tag := Label.new()
-	bp_tag.text = "蓝图:"
-	bp_tag.add_theme_font_size_override("font_size", 14)
+	bp_tag.text = "城门后方 · 蓝图"
+	bp_tag.add_theme_font_size_override("font_size", 13)
 	bp_tag.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 	bp_row.add_child(bp_tag)
+
 	for slot in range(3):
 		var sbtn := Button.new()
 		sbtn.text = "存%d" % (slot + 1)
-		sbtn.custom_minimum_size = Vector2(52, 32)
-		sbtn.add_theme_font_size_override("font_size", 13)
+		sbtn.custom_minimum_size = Vector2(40, 26)
+		sbtn.add_theme_font_size_override("font_size", 12)
 		var slot_idx := slot
 		sbtn.pressed.connect(func() -> void: _dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": slot_idx}))
 		bp_row.add_child(sbtn)
 		_bp_save_btns.append(sbtn)
 
 		var lbtn := Button.new()
-		lbtn.text = "套用%d" % (slot + 1)
+		lbtn.text = "空%d" % (slot + 1)
 		lbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbtn.custom_minimum_size = Vector2(72, 32)
-		lbtn.add_theme_font_size_override("font_size", 13)
+		lbtn.custom_minimum_size = Vector2(54, 26)
+		lbtn.add_theme_font_size_override("font_size", 12)
 		lbtn.pressed.connect(func() -> void: _dispatch_write("CMD_APPLY_BLUEPRINT", {"slot": slot_idx}))
 		bp_row.add_child(lbtn)
 		_bp_load_btns.append(lbtn)
 
-	# 5. Adaptive Tactical Grid Board (3x3 -> 5x3 -> 7x4 -> 8x6)
+	# Adaptive Tactical Grid Board (3x3 -> 5x3 -> 7x4 -> 8x6)
 	_grid_board = RuneGridBoard.new()
+	_grid_board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_grid_board.custom_minimum_size = Vector2(0, 390)
 	_grid_board.configure(_data["modules"], _data["relics"])
 	_grid_board.preview_requested.connect(_dispatch_preview)
 	_grid_board.preview_cleared.connect(_render_normal_telemetry)
@@ -585,27 +649,27 @@ func _build_battle_view() -> void:
 		AudioManager.play_sfx("sfx_pick", 1.0, -4.0)
 		_refresh_inspector_bar()
 	)
-	_battle_view.add_child(_grid_board)
+	grid_vb.add_child(_grid_board)
 
-	# 6. Selected Item Inspector
-	var insp_panel := PanelContainer.new()
-	insp_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("181220"), Color("493b5c"), 9, 1, 6))
-	_battle_view.add_child(insp_panel)
+	# Compact Inspector Bar tucked at bottom of the Behind-Gate Sanctum
 	var insp_row := HBoxContainer.new()
-	insp_row.add_theme_constant_override("separation", 8)
-	insp_panel.add_child(insp_row)
+	insp_row.add_theme_constant_override("separation", 6)
+	grid_vb.add_child(insp_row)
 
 	_inspector_lbl = Label.new()
 	_inspector_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_inspector_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_inspector_lbl.add_theme_font_size_override("font_size", 14)
+	_inspector_lbl.custom_minimum_size = Vector2(0, 36)
+	_inspector_lbl.add_theme_font_size_override("font_size", 12)
+	_inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 	insp_row.add_child(_inspector_lbl)
 
 	_insure_btn = Button.new()
-	_insure_btn.text = "保险锁定"
+	_insure_btn.text = "上保险锁"
 	_insure_btn.visible = false
-	_insure_btn.custom_minimum_size = Vector2(104, 42)
-	ThemeFactory.style_primary_button(_insure_btn, Color("5c4214"), ThemeFactory.COL_GOLD_BRIGHT)
+	_insure_btn.custom_minimum_size = Vector2(82, 34)
+	_insure_btn.add_theme_font_size_override("font_size", 13)
+	ThemeFactory.style_primary_button(_insure_btn, Color("292316"), ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_BRIGHT)
 	_insure_btn.pressed.connect(func() -> void:
 		if _selected_grid_cell >= 0:
 			AudioManager.play_sfx("sfx_insure")
@@ -614,9 +678,10 @@ func _build_battle_view() -> void:
 	insp_row.add_child(_insure_btn)
 
 	_remove_btn = Button.new()
-	_remove_btn.text = "卸回暂存"
+	_remove_btn.text = "卸回"
 	_remove_btn.visible = false
-	_remove_btn.custom_minimum_size = Vector2(92, 42)
+	_remove_btn.custom_minimum_size = Vector2(56, 34)
+	_remove_btn.add_theme_font_size_override("font_size", 13)
 	_remove_btn.pressed.connect(func() -> void:
 		if _selected_grid_cell >= 0:
 			AudioManager.play_sfx("sfx_pick", 0.9)
@@ -627,65 +692,64 @@ func _build_battle_view() -> void:
 	)
 	insp_row.add_child(_remove_btn)
 
-	# 7. Bench Tray
-	var bench_panel := PanelContainer.new()
-	bench_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("130f1a"), Color("463856"), 9, 1, 6))
-	_battle_view.add_child(bench_panel)
-	var bvb := VBoxContainer.new()
-	bvb.add_theme_constant_override("separation", 4)
-	bench_panel.add_child(bvb)
+	# ==================== 3. BOTTOM SLIM COMMAND DOCK (Bench + Deploy / Extract) ====================
+	var bottom_dock := PanelContainer.new()
+	bottom_dock.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0b0d12", 0.95), ThemeFactory.COL_LINE, 2, 1, 6))
+	_battle_view.add_child(bottom_dock)
+
+	var dock_hb := HBoxContainer.new()
+	dock_hb.add_theme_constant_override("separation", 10)
+	bottom_dock.add_child(dock_hb)
+
+	# Left: Compact Bench Strip
+	var bench_vb := VBoxContainer.new()
+	bench_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bench_vb.add_theme_constant_override("separation", 3)
+	dock_hb.add_child(bench_vb)
 
 	_bench_hint_lbl = Label.new()
-	_bench_hint_lbl.add_theme_font_size_override("font_size", 13)
-	bvb.add_child(_bench_hint_lbl)
+	_bench_hint_lbl.add_theme_font_size_override("font_size", 12)
+	bench_vb.add_child(_bench_hint_lbl)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 90)
+	scroll.custom_minimum_size = Vector2(0, 68)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bvb.add_child(scroll)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	bench_vb.add_child(scroll)
 
 	_bench_box = HBoxContainer.new()
 	_bench_box.add_theme_constant_override("separation", 6)
 	scroll.add_child(_bench_box)
 
-	# 8. Bottom Dual CTA
+	# Right: Primary Tactical Actions (Extract + Stark White Deploy CTA)
 	var act_row := HBoxContainer.new()
-	act_row.add_theme_constant_override("separation", 10)
-	_battle_view.add_child(act_row)
+	act_row.custom_minimum_size = Vector2(360, 0)
+	act_row.add_theme_constant_override("separation", 8)
+	dock_hb.add_child(act_row)
+
+	_extract_btn = Button.new()
+	_extract_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_extract_btn.custom_minimum_size = Vector2(150, 74)
+	_extract_btn.add_theme_font_size_override("font_size", 15)
+	ThemeFactory.style_primary_button(_extract_btn, Color("1a1711"), ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_BRIGHT)
+	_extract_btn.pressed.connect(func() -> void: _dispatch_write("CMD_EXTRACT", {}))
+	act_row.add_child(_extract_btn)
 
 	_start_wave_btn = Button.new()
 	_start_wave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_start_wave_btn.custom_minimum_size = Vector2(0, 62)
-	_start_wave_btn.add_theme_font_size_override("font_size", 20)
-	ThemeFactory.style_primary_button(_start_wave_btn, Color("872137"), ThemeFactory.COL_GOLD_BRIGHT)
+	_start_wave_btn.custom_minimum_size = Vector2(190, 74)
+	_start_wave_btn.add_theme_font_size_override("font_size", 17)
+	ThemeFactory.style_stark_cta(_start_wave_btn)
 	_start_wave_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("sfx_place", 0.85)
 		_dispatch_write("CMD_START_WAVE", {})
 	)
 	act_row.add_child(_start_wave_btn)
 
-	_speed_btn = Button.new()
-	_speed_btn.text = "1x"
-	_speed_btn.visible = false
-	_speed_btn.custom_minimum_size = Vector2(80, 62)
-	_speed_btn.pressed.connect(func() -> void:
-		_combat_speed = 2 if _combat_speed == 1 else (3 if _combat_speed == 2 else 1)
-		_speed_btn.text = "%dx" % _combat_speed
-	)
-	act_row.add_child(_speed_btn)
-
-	_extract_btn = Button.new()
-	_extract_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_extract_btn.custom_minimum_size = Vector2(0, 62)
-	_extract_btn.add_theme_font_size_override("font_size", 18)
-	ThemeFactory.style_primary_button(_extract_btn, Color("4f3b16"), ThemeFactory.COL_GOLD_BRIGHT)
-	_extract_btn.pressed.connect(func() -> void: _dispatch_write("CMD_EXTRACT", {}))
-	act_row.add_child(_extract_btn)
-
 func _build_reward_overlay() -> void:
 	_reward_overlay = ColorRect.new()
 	_reward_overlay.visible = false
-	_reward_overlay.color = Color(0.03, 0.02, 0.05, 0.86)
+	_reward_overlay.color = Color(0.02, 0.024, 0.032, 0.84)
 	_reward_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_reward_overlay)
 
@@ -694,8 +758,8 @@ func _build_reward_overlay() -> void:
 	_reward_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(640, 0)
-	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("16101e"), ThemeFactory.COL_GOLD_BRIGHT, 16, 2, 18))
+	panel.custom_minimum_size = Vector2(680, 0)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0b0d12"), ThemeFactory.COL_LINE_BRIGHT, 2, 1, 20))
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -703,26 +767,27 @@ func _build_reward_overlay() -> void:
 	panel.add_child(vb)
 
 	var ttl := Label.new()
-	ttl.text = "波次肃清 · 战利品与模块补给"
+	ttl.text = "WAVE CLEARED  //  波次肃清 · 模块补给"
 	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ttl.add_theme_font_size_override("font_size", 26)
-	ttl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
+	ttl.add_theme_font_size_override("font_size", 22)
+	ttl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
 	vb.add_child(ttl)
 
 	_reward_sub_lbl = Label.new()
 	_reward_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_reward_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_reward_sub_lbl.add_theme_color_override("font_color", ThemeFactory.COL_JADE)
+	_reward_sub_lbl.add_theme_font_size_override("font_size", 15)
+	_reward_sub_lbl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
 	vb.add_child(_reward_sub_lbl)
 
 	_reward_cards_box = VBoxContainer.new()
-	_reward_cards_box.add_theme_constant_override("separation", 10)
+	_reward_cards_box.add_theme_constant_override("separation", 8)
 	vb.add_child(_reward_cards_box)
 
 func _build_summary_overlay() -> void:
 	_summary_overlay = ColorRect.new()
 	_summary_overlay.visible = false
-	_summary_overlay.color = Color(0.03, 0.02, 0.05, 0.88)
+	_summary_overlay.color = Color(0.02, 0.024, 0.032, 0.86)
 	_summary_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_summary_overlay)
 
@@ -731,41 +796,41 @@ func _build_summary_overlay() -> void:
 	_summary_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(620, 0)
-	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("17101f"), ThemeFactory.COL_GOLD_BRIGHT, 16, 2, 22))
+	panel.custom_minimum_size = Vector2(580, 0)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0b0d12"), ThemeFactory.COL_LINE_BRIGHT, 2, 1, 24))
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 14)
 	panel.add_child(vb)
 
 	_summary_title_lbl = Label.new()
 	_summary_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_summary_title_lbl.add_theme_font_size_override("font_size", 30)
+	_summary_title_lbl.add_theme_font_size_override("font_size", 26)
 	vb.add_child(_summary_title_lbl)
 
 	_summary_body_lbl = Label.new()
 	_summary_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary_body_lbl.add_theme_font_size_override("font_size", 19)
+	_summary_body_lbl.add_theme_font_size_override("font_size", 17)
 	vb.add_child(_summary_body_lbl)
 
 	_summary_hash_lbl = Label.new()
-	_summary_hash_lbl.add_theme_font_size_override("font_size", 13)
+	_summary_hash_lbl.add_theme_font_size_override("font_size", 12)
 	_summary_hash_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 	vb.add_child(_summary_hash_lbl)
 
 	var ok_btn := Button.new()
-	ok_btn.custom_minimum_size = Vector2(0, 64)
-	ok_btn.text = "收拢灵髓 · 返回工坊"
-	ok_btn.add_theme_font_size_override("font_size", 22)
-	ThemeFactory.style_primary_button(ok_btn, Color("6b1c2f"), ThemeFactory.COL_GOLD_BRIGHT)
+	ok_btn.custom_minimum_size = Vector2(0, 52)
+	ok_btn.text = "CONFIRM  //  收拢灵髓返回工坊"
+	ok_btn.add_theme_font_size_override("font_size", 18)
+	ThemeFactory.style_stark_cta(ok_btn)
 	ok_btn.pressed.connect(func() -> void: _dispatch_write("CMD_CONFIRM_SUMMARY", {}))
 	vb.add_child(ok_btn)
 
 func _build_help_overlay() -> void:
 	_help_overlay = ColorRect.new()
 	_help_overlay.visible = false
-	_help_overlay.color = Color(0.02, 0.02, 0.04, 0.88)
+	_help_overlay.color = Color(0.02, 0.024, 0.032, 0.86)
 	_help_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_help_overlay)
 
@@ -774,40 +839,41 @@ func _build_help_overlay() -> void:
 	_help_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(640, 0)
-	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("181222"), ThemeFactory.COL_GOLD, 16, 2, 20))
+	panel.custom_minimum_size = Vector2(720, 0)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0b0d12"), ThemeFactory.COL_LINE_BRIGHT, 2, 1, 22))
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 12)
 	panel.add_child(vb)
 
 	var t := Label.new()
-	t.text = "Phase 2A · 灵纹产线机制速览"
+	t.text = "MANUAL  //  灵纹产线核心机制"
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 24)
-	t.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
+	t.add_theme_font_size_override("font_size", 22)
+	t.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
 	vb.add_child(t)
 
 	var body := Label.new()
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_size_override("font_size", 15)
+	body.add_theme_font_size_override("font_size", 14)
 	var mults: Dictionary = _data["rules"].get("extract_multipliers_milli", {})
 	var m1 := float(int(mults.get("1", 700))) / 1000.0
 	var m2 := float(int(mults.get("2", 1700))) / 1000.0
 	var m3 := float(int(mults.get("3", 3200))) / 1000.0
 	var m10 := float(int(mults.get("10", 20000))) / 1000.0
-	body.text = "\n".join([
-		"1. 16 种差异化模块：星跃中继核(跨2格通电)、血祭魔炉(献祭8HP换+35%伤)、破甲蚀刻仪(专克重甲)、暴伤共鸣核、霜纹减速仪、猩红熔炉(+2层精炼但加速敌人)、雷链天枢(4链闪电)、寒渊冰棱、诛魔破城弩(斩首最高血)、噬魂重炮(击杀成长)。",
-		"2. 8 种高危奇物：易碎琉璃盏(掉血碎裂折半)、贪婪血玉(吞噬四邻炮台-20%伤)、招灾铜铃(敌+18%HP)、青铜镇魂印(开波回6HP)、虚空星核(禁上保险最高5.0x)、双生灵璧(相邻奇物+40%溢价)、龙渊金印(Boss天价重宝)。",
-		"3. 空间扩容与蓝图：基地【阵眼解封】可解锁 3×3 → 5×3 → 7×4 → 8×6；整备栏支持一键存/用 3 套蓝图（自动保留棋盘奇物与保险锁！）。",
-		"4. 10 波与无尽深渊：W1 早撤 %.1fx → W2 %.1fx → W3 %.1fx → W10 %.1fx！过第 10 波可选择凯旋撤离或直闯无尽深渊 W11+！" % [m1, m2, m3, m10],
+	body.text = "\n\n".join([
+		"01 // 城门后方阵眼产线：右侧阵眼网格直接向中央防御城门供能。【产源 → 催化/精炼 → 炮台/奇物】呈严格无环传导；悬停拖放即时 0 延迟预览 DPS 与精炼价差（右键快速卸回）。",
+		"02 // 16 种差异化模块：星跃中继核(跨2格通电)、血祭魔炉(献祭8HP换+35%伤)、破甲蚀刻仪(专克重甲)、暴伤共鸣核、霜纹减速仪、猩红熔炉(+2层精炼但加速敌人)、雷链天枢(4链闪电)、寒渊冰棱、诛魔破城弩(斩首最高血)、噬魂重炮(击杀成长)。",
+		"03 // 8 种高危奇物：易碎琉璃盏(掉血碎裂折半)、贪婪血玉(吞噬四邻炮台-20%伤)、招灾铜铃(敌+18%HP)、青铜镇魂印(开波回6HP)、虚空星核(禁上保险最高5.0x)、双生灵璧(相邻奇物+40%溢价)、龙渊金印(Boss天价重宝)。",
+		"04 // 10 波战役与无尽深渊：W1 早撤 %.1fx → W2 %.1fx → W3 %.1fx → W10 %.1fx；过第 10 波可凯旋撤离或直闯无尽深渊 W11+！工坊【阵眼解封】可扩展 3×3 → 5×3 → 7×4 → 8×6，并支持 3 槽一键蓝图。" % [m1, m2, m3, m10],
 	])
 	vb.add_child(body)
 
 	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(0, 52)
-	close_btn.text = "明白了"
+	close_btn.custom_minimum_size = Vector2(0, 44)
+	close_btn.text = "CLOSE  //  明白了"
+	ThemeFactory.style_stark_cta(close_btn)
 	close_btn.pressed.connect(func() -> void: _help_overlay.visible = false)
 	vb.add_child(close_btn)
 
@@ -839,8 +905,8 @@ func _refresh_hub_view() -> void:
 	if stats.is_empty() and _sim != null and _sim.has_method("export_save_v1"):
 		stats = _sim.export_save_v1(0).get("meta", {}).get("stats", {})
 
-	_hub_currency_lbl.text = "灵髓库存：%d" % essence
-	_hub_stats_lbl.text = "下潜 %d | 撤离 %d | 翻车 %d | 最高第 %d 波 | 带出奇物 %d" % [
+	_hub_currency_lbl.text = "灵髓库存  %d" % essence
+	_hub_stats_lbl.text = "下潜 %d  /  撤离 %d  /  失守 %d  /  最高 W%d  /  带出奇物 %d" % [
 		int(stats.get("runs_started", 0)),
 		int(stats.get("runs_extracted", 0)),
 		int(stats.get("runs_failed", 0)),
@@ -848,43 +914,41 @@ func _refresh_hub_view() -> void:
 		int(stats.get("relics_extracted_total", 0)),
 	]
 
-	# Upgrade 1: 500001
 	var max_dmg := int(_upgrade_dmg_def.get("max_level", 15))
 	var d_levels: Array = _upgrade_dmg_def.get("levels", [])
 	var cur_bonus := 0
 	if dmg_lv > 0 and dmg_lv <= d_levels.size():
 		cur_bonus = int(d_levels[dmg_lv - 1].get("global_dmg_bonus_milli", 0)) / 10
-	_hub_dmg_title.text = "灵纹核心刻蚀 Lv.%d / %d（全炮台 +%d%%）" % [dmg_lv, max_dmg, cur_bonus]
+	_hub_dmg_title.text = "灵纹核心刻蚀  Lv.%d / %d（全炮台 +%d%%）" % [dmg_lv, max_dmg, cur_bonus]
 	if dmg_lv >= max_dmg:
 		_hub_dmg_desc.text = "已达满级刻蚀，所有里程碑起手模块已永久继承。"
-		_hub_dmg_btn.text = "已满级"
+		_hub_dmg_btn.text = "MAXED // 已满级"
 		_hub_dmg_btn.disabled = true
 	else:
 		var nxt: Dictionary = d_levels[dmg_lv]
 		var cost := int(nxt.get("cost", 0))
 		var nxt_b := int(nxt.get("global_dmg_bonus_milli", 0)) / 10
 		var bmod := int(nxt.get("bonus_starter_module_id", 0))
-		var extra := (" | ★解锁起手模块【%s】" % str(_module_map[bmod]["name"])) if (bmod > 0 and _module_map.has(bmod)) else ""
-		_hub_dmg_desc.text = "下级：+%d%% → +%d%%%s" % [cur_bonus, nxt_b, extra]
+		var extra := ("  ·  解锁起手【%s】" % str(_module_map[bmod]["name"])) if (bmod > 0 and _module_map.has(bmod)) else ""
+		_hub_dmg_desc.text = "下级增益：+%d%% → +%d%%%s" % [cur_bonus, nxt_b, extra]
 		_hub_dmg_btn.text = "消耗 %d 灵髓升级" % cost
 		_hub_dmg_btn.disabled = (essence < cost)
 
-	# Upgrade 2: 500002 Grid Unbind
 	var max_grd := int(_upgrade_grid_def.get("max_level", 3))
 	var g_levels: Array = _upgrade_grid_def.get("levels", [])
 	var cur_cells := (_last_snapshot.get("unlocked_cells", []) as Array).size()
 	if cur_cells <= 0:
 		cur_cells = 9
-	_hub_grid_title.text = "阵眼解封扩容 Lv.%d / %d（当前 %d 格）" % [grid_lv, max_grd, cur_cells]
+	_hub_grid_title.text = "阵眼解封扩容  Lv.%d / %d（当前 %d 格）" % [grid_lv, max_grd, cur_cells]
 	if grid_lv >= max_grd:
-		_hub_grid_desc.text = "8×6 完整 48 格深渊大阵已全面解封！"
-		_hub_grid_btn.text = "已全面解封"
+		_hub_grid_desc.text = "8×6 完整 48 格城后大阵已全面解封。"
+		_hub_grid_btn.text = "MAXED // 已全面解封"
 		_hub_grid_btn.disabled = true
 	else:
 		var gnxt: Dictionary = g_levels[grid_lv]
 		var gcost := int(gnxt.get("cost", 0))
-		_hub_grid_desc.text = "下级解封：%s（展开更大星跃与多炉阵型空间）" % str(gnxt.get("label", "扩容"))
-		_hub_grid_btn.text = "消耗 %d 灵髓解封阵眼" % gcost
+		_hub_grid_desc.text = "下级解封：%s（扩展城门后方阵眼蓝图空间）" % str(gnxt.get("label", "扩容"))
+		_hub_grid_btn.text = "消耗 %d 灵髓解封" % gcost
 		_hub_grid_btn.disabled = (essence < gcost)
 
 func _refresh_battle_view(phase: String) -> void:
@@ -899,9 +963,9 @@ func _refresh_battle_view(phase: String) -> void:
 	var wave_name := ("无尽深渊 · 第 %d 层" % wave) if endless else str(wdef.get("name", "第 %d 波" % wave))
 	var bg_theme := "vault" if endless else str(wdef.get("bg_theme", "corridor"))
 
-	_top_wave_lbl.text = ("∞ 无尽 W%d" % wave) if endless else ("第 %d / 10 波" % wave)
-	_top_hp_lbl.text = "城墙 %d/%d" % [hp, max_hp]
-	_top_mult_lbl.text = "撤离×%.1f / 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
+	_top_wave_lbl.text = ("∞ W%d // 无尽" % wave) if endless else ("STAGE %02d/10 // %s" % [wave, wave_name])
+	_top_hp_lbl.text = "城门 %d/%d" % [hp, max_hp]
+	_top_mult_lbl.text = "撤离×%.1f → 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
 
 	var is_prep := (phase == "PREP")
 	_combat_stage.sync_header(wave, hp, max_hp, phase == "COMBAT", wave_name, bg_theme)
@@ -922,7 +986,7 @@ func _refresh_battle_view(phase: String) -> void:
 	_refresh_bench_tray(is_prep)
 
 	_start_wave_btn.disabled = not is_prep
-	_start_wave_btn.text = (("挑战无尽第 %d 波" % wave) if endless else ("开启第 %d 波下潜" % wave)) if is_prep else "深渊交战中..."
+	_start_wave_btn.text = (("挑战无尽 W%d" % wave) if endless else ("DEPLOY // 第 %d 波" % wave)) if is_prep else "COMBAT // 交战中"
 	_speed_btn.visible = (phase == "COMBAT")
 
 	var can_extract := is_prep and completed >= 1
@@ -930,9 +994,9 @@ func _refresh_battle_view(phase: String) -> void:
 	var est_payout := int((board_val * ext_m) / 1000)
 	_extract_btn.disabled = not can_extract
 	if can_extract:
-		_extract_btn.text = "立即撤离 (+%d 灵髓)" % est_payout
+		_extract_btn.text = "安全撤离\n+%d 灵髓" % est_payout
 	else:
-		_extract_btn.text = "过第1波解锁撤离"
+		_extract_btn.text = "过 W1 解锁撤离"
 
 func _render_normal_telemetry() -> void:
 	if _last_snapshot.is_empty():
@@ -943,8 +1007,8 @@ func _render_normal_telemetry() -> void:
 	var ins_cnt: int = (_last_snapshot.get("insured_instance_ids", []) as Array).size()
 	var vault_cap := int(_last_snapshot.get("safe_vault_slots", 2))
 	_telemetry_lbl.text = (
-		"[color=#f5cf78]单目标 DPS: %.1f[/color]  [color=#61c6ff](满溅射 %.1f)[/color]\n"
-		+ "[color=#46d893]下波预计精炼增值: +%d[/color]  |  [color=#ffd86b]保险锁: %d / %d[/color]"
+		"[color=#f2f5f9]DPS %.1f[/color] [color=#9dc4e0](溅射 %.1f)[/color]  |  "
+		+ "[color=#7ec8b0]下波精炼 +%d[/color]  |  [color=#ece0c2]保险 %d/%d[/color]"
 	) % [dps, sdps, ref_gain, ins_cnt, vault_cap]
 
 func _render_preview_telemetry(p: Dictionary) -> void:
@@ -958,14 +1022,14 @@ func _render_preview_telemetry(p: Dictionary) -> void:
 	var pre_r := int(p.get("preview_refine_gain", 0))
 	var del_r := int(p.get("delta_refine_gain", 0))
 
-	var d_col := "#46d893" if del_d >= 0.0 else "#ff5c72"
+	var d_col := "#7ec8b0" if del_d >= 0.0 else "#e03e4d"
 	var d_sym := "▲" if del_d > 0.0 else ("▼" if del_d < 0.0 else "—")
-	var r_col := "#46d893" if del_r >= 0 else "#ff5c72"
+	var r_col := "#7ec8b0" if del_r >= 0 else "#e03e4d"
 	var r_sym := "▲" if del_r > 0 else ("▼" if del_r < 0 else "—")
 
 	_telemetry_lbl.text = (
-		"[color=#76e5ff]【同帧预览】[/color] DPS: %.1f → %.1f [color=%s](%+.1f %s)[/color]\n"
-		+ "预计精炼增值: +%d → +%d [color=%s](%+d %s)[/color]"
+		"[color=#9dc4e0]PREVIEW[/color] DPS %.1f→%.1f [color=%s](%+.1f%s)[/color]  |  "
+		+ "精炼 +%d→+%d [color=%s](%+d%s)[/color]"
 	) % [cur_d, pre_d, d_col, del_d, d_sym, cur_r, pre_r, r_col, del_r, r_sym]
 	_grid_board.set_preview_links(p.get("preview_links", []))
 
@@ -982,11 +1046,11 @@ func _refresh_inspector_bar() -> void:
 				if kind == "RELIC":
 					var rdef: Dictionary = _relic_map.get(tid, {})
 					var st := int(b.get("refine_stacks", 0))
-					var crack_tag := " [已碎裂·估值折半]" if bool(b.get("cracked", false)) else ""
-					_inspector_lbl.text = "暂存【%s ★%d】%s：拖入阵眼才可精炼与撤离\n%s" % [str(rdef.get("name", "奇物")), st, crack_tag, str(rdef.get("desc", ""))]
+					var crack_tag := " [碎裂·折半]" if bool(b.get("cracked", false)) else ""
+					_inspector_lbl.text = "暂存【%s ★%d】%s · %s" % [str(rdef.get("name", "奇物")), st, crack_tag, str(rdef.get("desc", ""))]
 				else:
 					var desc := str(_module_map.get(tid, {}).get("desc", ""))
-					_inspector_lbl.text = "暂存【%s】：点击或悬停上方格位预览\n%s" % [_item_name(kind, tid), desc]
+					_inspector_lbl.text = "暂存【%s】· %s" % [_item_name(kind, tid), desc]
 				return
 
 	if _selected_grid_cell >= 0:
@@ -1018,10 +1082,10 @@ func _refresh_inspector_bar() -> void:
 							val = int((val * (1000 + pair_b)) / 1000)
 					var insured := bool(g.get("insured", false))
 					var can_ins := bool(rdef.get("insurable", true))
-					var tag := "已碎裂(估值折半)" if bool(g.get("cracked", false)) else ("禁保奇物" if not can_ins else ("已保险" if insured else "未保险"))
-					_inspector_lbl.text = "【%s ★%d】当前估值 %d (%s) | %s" % [str(rdef.get("name", "奇物")), st, val, tag, str(rdef.get("desc", ""))]
+					var tag := "碎裂折半" if bool(g.get("cracked", false)) else ("禁保" if not can_ins else ("已保险" if insured else "未保险"))
+					_inspector_lbl.text = "【%s ★%d】估值 %d (%s) · %s" % [str(rdef.get("name", "奇物")), st, val, tag, str(rdef.get("desc", ""))]
 					_insure_btn.visible = is_prep and can_ins
-					_insure_btn.text = "解除保险" if insured else "上保险锁"
+					_insure_btn.text = "解保" if insured else "上保险锁"
 					_remove_btn.visible = is_prep
 				else:
 					var mdef: Dictionary = _module_map.get(tid, {})
@@ -1051,10 +1115,10 @@ func _refresh_bench_tray(is_prep: bool) -> void:
 			unplaced_relics += 1
 
 	if unplaced_relics > 0:
-		_bench_hint_lbl.text = "暂存栏 (%d) — ⚠ 有 %d 件奇物留在暂存栏！未上阵眼无法精炼也无法撤离！" % [bench.size(), unplaced_relics]
-		_bench_hint_lbl.add_theme_color_override("font_color", Color("ff808f"))
+		_bench_hint_lbl.text = "暂存栏 (%d) — ⚠ 有 %d 件奇物未放入城后阵眼（未上阵无法精炼也无法带出）" % [bench.size(), unplaced_relics]
+		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
 	else:
-		_bench_hint_lbl.text = "暂存栏 (%d) — 点选后点击上方已解封阵眼摆放或互换" % bench.size()
+		_bench_hint_lbl.text = "暂存栏 (%d) — 点选后点击城门后方阵眼部署或互换" % bench.size()
 		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 
 	for b in bench:
@@ -1062,22 +1126,23 @@ func _refresh_bench_tray(is_prep: bool) -> void:
 		var tid := int(b["template_id"])
 		var kind := str(b["kind"])
 		var st := int(b.get("refine_stacks", 0))
+		var cracked := bool(b.get("cracked", false))
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(114, 82)
+		btn.custom_minimum_size = Vector2(98, 66)
 		btn.disabled = not is_prep
 		btn.icon = _grid_board.get_icon_for_template(tid)
-		btn.expand_icon = true
+		btn.expand_icon = false
+		btn.add_theme_constant_override("icon_max_width", 36)
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		btn.add_theme_font_size_override("font_size", 13)
-		var cracked := bool(b.get("cracked", false))
-		btn.text = ("%s★%d%s" % [_item_name(kind, tid).left(4), st, "裂" if cracked else ""]) if kind == "RELIC" else _item_name(kind, tid)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.text = ("%s★%d%s" % [_item_name(kind, tid).left(4), st, "裂" if cracked else ""]) if kind == "RELIC" else _item_name(kind, tid).left(5)
 
 		var is_sel := (iid == _selected_bench_id)
-		var bg := Color("2b121c") if (kind == "RELIC" and cracked) else (Color("123026") if kind == "RELIC" else Color("1d1628"))
-		var bd := ThemeFactory.COL_GOLD_BRIGHT if is_sel else (Color("ff5c72") if (kind == "RELIC" and cracked) else (ThemeFactory.COL_JADE if kind == "RELIC" else Color("6e5a85")))
-		btn.add_theme_stylebox_override("normal", ThemeFactory.make_box(bg, bd, 9, 3 if is_sel else 2, 5))
+		var bg := Color("241216") if (kind == "RELIC" and cracked) else (Color("181612") if kind == "RELIC" else Color("12161f"))
+		var bd := ThemeFactory.COL_WHITE if is_sel else (ThemeFactory.COL_CRIMSON if (kind == "RELIC" and cracked) else (ThemeFactory.COL_GOLD if kind == "RELIC" else ThemeFactory.COL_LINE))
+		btn.add_theme_stylebox_override("normal", ThemeFactory.make_box(bg, bd, 2, 2 if is_sel else 1, 4))
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("sfx_pick")
 			if _selected_bench_id == iid:
@@ -1102,22 +1167,22 @@ func _refresh_reward_overlay() -> void:
 	var drop_names := PackedStringArray()
 	for rid in dropped:
 		drop_names.append("【%s】" % _item_name("RELIC", int(rid)))
-	_reward_sub_lbl.text = "本波掉落奇物：%s\n请选择 1 件战术模块一并带入下波整备：" % ("、".join(drop_names) if not drop_names.is_empty() else "无")
+	_reward_sub_lbl.text = "本波捕获奇物：%s  //  任选 1 件模块入库" % ("、".join(drop_names) if not drop_names.is_empty() else "无")
 
 	for i in range(offers.size()):
 		var mid := int(offers[i])
 		var mdef: Dictionary = _module_map.get(mid, {})
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(600, 92)
+		btn.custom_minimum_size = Vector2(620, 74)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.icon = _grid_board.get_icon_for_template(mid)
 		btn.expand_icon = false
-		btn.add_theme_constant_override("icon_max_width", 56)
+		btn.add_theme_constant_override("icon_max_width", 48)
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.text = " 【%s】\n %s" % [str(mdef.get("name", "模块")), str(mdef.get("desc", ""))]
-		btn.add_theme_font_size_override("font_size", 16)
-		ThemeFactory.style_primary_button(btn, Color("20182b"), ThemeFactory.COL_GOLD)
+		btn.add_theme_font_size_override("font_size", 14)
+		ThemeFactory.style_primary_button(btn, Color("131720"), ThemeFactory.COL_LINE, ThemeFactory.COL_WHITE)
 		var offer_idx := i
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("sfx_place", 1.1)
@@ -1139,22 +1204,22 @@ func _refresh_summary_overlay() -> void:
 
 	match out:
 		"EXTRACTED_FULL":
-			_summary_title_lbl.text = "深渊征服 · 满载凯旋！"
+			_summary_title_lbl.text = "MISSION COMPLETE // 深渊征服凯旋"
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
 		"EXTRACTED_EARLY":
-			_summary_title_lbl.text = ("无尽深渊 · 满载撤离 (W%d)" % cw) if cw >= 10 else "见好就收 · 安全撤离"
-			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_JADE)
+			_summary_title_lbl.text = ("EXTRACTED // 无尽撤离 (W%d)" % cw) if cw >= 10 else "EXTRACTED // 安全撤离"
+			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
 		_:
-			_summary_title_lbl.text = "城墙失守 · 保险箱保底抢救"
-			_summary_title_lbl.add_theme_color_override("font_color", Color("ff6e80"))
+			_summary_title_lbl.text = "BREACHED // 城门失守 · 保险箱抢救"
+			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
 
 	_summary_body_lbl.text = "\n".join([
-		"通关波次：第 %d 波%s" % [cw, "（已踏入无尽深渊！）" if cw > 10 else ""],
+		"肃清波次：第 %d 波%s" % [cw, "（无尽深渊）" if cw > 10 else ""],
 		"结算贪婪倍率：×%.1f" % mult,
-		"成功带出奇物：%d 件  |  深渊遗失：%d 件" % [sec, lost],
+		"带出奇物：%d 件   /   深渊遗失：%d 件" % [sec, lost],
 		"本局实得灵髓：+%d" % earn,
 	])
-	_summary_hash_lbl.text = "确定性校验哈希：%s" % h
+	_summary_hash_lbl.text = "DETERMINISTIC HASH // %s" % h
 
 func _item_name(kind: String, tid: int) -> String:
 	if kind == "RELIC":

@@ -1,7 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="6" y="6" width="116" height="116" rx="18" fill="#101c24" stroke="#80ecff" stroke-width="2.5"/>
-  <path d="M36 28 H92 L82 68 C78 80, 50 80, 46 68 Z" fill="#2c84a8" fill-opacity="0.55" stroke="#c4f8ff" stroke-width="3"/>
-  <line x1="64" y1="76" x2="64" y2="104" stroke="#f5cf78" stroke-width="5"/>
-  <rect x="44" y="102" width="40" height="8" rx="4" fill="#f5cf78"/>
-  <polyline points="54,32 62,48 56,58 68,72" fill="none" stroke="#ffe599" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4f7fb"/>
+      <stop offset="50%" stop-color="#9ca6b8"/>
+      <stop offset="100%" stop-color="#303846"/>
+    </linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c3340"/>
+      <stop offset="100%" stop-color="#0d1016"/>
+    </linearGradient>
+    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5ecd8"/>
+      <stop offset="55%" stop-color="#cbb88e"/>
+      <stop offset="100%" stop-color="#6e5e3d"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eef8ff"/>
+      <stop offset="60%" stop-color="#8ec0e6"/>
+      <stop offset="100%" stop-color="#2d4966"/>
+    </linearGradient>
+    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff8c96"/>
+      <stop offset="55%" stop-color="#e03e4d"/>
+      <stop offset="100%" stop-color="#5c131d"/>
+    </linearGradient>
+  </defs>
+<g stroke="#9dc4e0" stroke-width="2" fill="none" opacity="0.55"><polyline points="22,42 22,22 42,22"/><polyline points="214,22 234,22 234,42"/><polyline points="22,214 22,234 42,234"/><polyline points="214,234 234,234 234,214"/></g>
+    <g stroke="#eef7ff" fill="none">
+      <polygon points="62,48 194,48 166,144 90,144" fill="url(#ice)" stroke-width="3"/>
+      <line x1="128" y1="144" x2="128" y2="206" stroke-width="4"/>
+      <polygon points="80,206 176,206 190,224 66,224" fill="url(#metal)" stroke-width="2.5"/>
+      <!-- 微妙易碎裂纹线 -->
+      <polyline points="114,52 128,94 118,124 134,140" stroke="#ffffff" stroke-width="2.5"/>
+    </g>
+    
 </svg>
