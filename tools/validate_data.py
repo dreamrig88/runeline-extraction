@@ -79,6 +79,16 @@ def validate_contracts(contracts: dict[str, dict[str, Any]], errors: list[str]) 
     if enum_cmds != defined_cmds:
         fail(errors, f"命令枚举与定义不一致: enum-def={sorted(enum_cmds - defined_cmds)}, def-enum={sorted(defined_cmds - enum_cmds)}")
 
+    all_of = cmd_doc.get("allOf", [])
+    has_write_seq_rule = any(
+        isinstance(rule, dict)
+        and rule.get("else", {}).get("properties", {}).get("seq", {}).get("minimum") == 1
+        and rule.get("if", {}).get("properties", {}).get("type", {}).get("const") == "CMD_PREVIEW_PLACEMENT"
+        for rule in all_of
+    )
+    if not has_write_seq_rule:
+        fail(errors, "commands.schema.json 缺少强制写命令 seq >= 1 的 allOf Schema 约束")
+
     for cname, cdef in cmd_doc.get("commands", {}).items():
         if "example" not in cdef or cdef["example"].get("type") != cname:
             fail(errors, f"命令 {cname} 缺少匹配的 example")

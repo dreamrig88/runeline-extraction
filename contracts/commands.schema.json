@@ -29,6 +29,13 @@
     },
     "payload": { "type": "object" }
   },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "CMD_PREVIEW_PLACEMENT" } }, "required": ["type"] },
+      "then": { "properties": { "seq": { "type": "integer", "minimum": 0 } } },
+      "else": { "properties": { "seq": { "type": "integer", "minimum": 1 } } }
+    }
+  ],
   "commands": {
     "CMD_START_RUN": {
       "allowed_phases": ["HUB"],
