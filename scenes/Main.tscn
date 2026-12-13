@@ -1,6 +1,14 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scenes/Main.gd" id="1_main"]
+[ext_resource type="Shader" path="res://assets/shaders/abyss_corridor.gdshader" id="2_bg_shader"]
+[ext_resource type="Shader" path="res://assets/shaders/abyss_vignette.gdshader" id="3_vig_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_bg"]
+shader = ExtResource("2_bg_shader")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vig"]
+shader = ExtResource("3_vig_shader")
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -11,42 +19,39 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_main")
 
-[node name="Backdrop" type="ColorRect" parent="."]
+[node name="CorridorBackdrop" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_bg")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.055, 0.043, 0.067, 1)
+mouse_filter = 2
 
-[node name="SafeMargin" type="MarginContainer" parent="."]
+[node name="RootSafeMargin" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 36
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 36
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 16
 
-[node name="VBox" type="VBoxContainer" parent="SafeMargin"]
+[node name="ContentHost" type="Control" parent="RootSafeMargin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+size_flags_horizontal = 3
+size_flags_vertical = 3
 
-[node name="TitleLabel" type="Label" parent="SafeMargin/VBox"]
-layout_mode = 2
-text = "灵纹产线：深渊撤离 (Phase 0 基建验证)"
-horizontal_alignment = 1
-
-[node name="StatusLabel" type="Label" parent="SafeMargin/VBox"]
-layout_mode = 2
-text = "正在加载 SSOT 数据表..."
-autowrap_mode = 3
-
-[node name="SaveTestButton" type="Button" parent="SafeMargin/VBox"]
-custom_minimum_size = Vector2(0, 64)
-layout_mode = 2
-text = "写入并校验跨端 SaveV1 存档 +1"
+[node name="AtmosphereVignette" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_vig")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="g0" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff4c4"/>
+      <stop offset="45%" stop-color="#e5b34f"/>
+      <stop offset="100%" stop-color="#4d2c0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bronze" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f2cd7a"/>
+      <stop offset="50%" stop-color="#b88332"/>
+      <stop offset="100%" stop-color="#4c3114"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="18" fill="#16111c" stroke="#d4a24c" stroke-width="2.5"/>
+  <circle cx="64" cy="64" r="46" fill="url(#g0)"/>
+  <polygon points="64,16 104,40 104,88 64,112 24,88 24,40" fill="none" stroke="url(#bronze)" stroke-width="3.5"/>
+  <polygon points="64,26 94,64 64,102 34,64" fill="#231624" stroke="#f0c869" stroke-width="2.5"/>
+  <circle cx="64" cy="64" r="19" fill="#ffe499" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="64" cy="64" r="9" fill="#d97b24"/>
+  <path d="M64 12v14M64 102v14M12 64h14M102 64h14" stroke="#ffe59e" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

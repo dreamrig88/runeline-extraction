@@ -71,5 +71,15 @@ func load_state_dict() -> Dictionary:
 	var text := FileAccess.get_file_as_string(SAVE_PATH)
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
+		backup_corrupt_save()
 		return {}
 	return parsed
+
+func backup_corrupt_save() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var text := FileAccess.get_file_as_string(SAVE_PATH)
+	var bf := FileAccess.open("user://save_v1.corrupt.json", FileAccess.WRITE)
+	if bf != null:
+		bf.store_string(text)
+		bf.close()

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="g1" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#d7fff7"/>
+      <stop offset="55%" stop-color="#48c9b0" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#10292b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="prism" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0b8"/>
+      <stop offset="50%" stop-color="#58e1c8"/>
+      <stop offset="100%" stop-color="#1d6d75"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="18" fill="#11181e" stroke="#58d6bf" stroke-width="2.5"/>
+  <circle cx="64" cy="64" r="46" fill="url(#g1)"/>
+  <polygon points="64,16 106,96 22,96" fill="url(#prism)" fill-opacity="0.28" stroke="#f0c975" stroke-width="3"/>
+  <polygon points="64,28 92,88 36,88" fill="#18383f" stroke="#7ff6df" stroke-width="2.2"/>
+  <polygon points="64,42 78,78 50,78" fill="#b8fff1"/>
+  <path d="M22 64L46 64M82 64L106 64M64 16L64 40" stroke="#ffe28a" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

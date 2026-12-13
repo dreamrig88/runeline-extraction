@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="gj" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#d8ffea"/>
+      <stop offset="48%" stop-color="#3cd48b" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#0d1e18" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#b8ffe0"/>
+      <stop offset="50%" stop-color="#32b878"/>
+      <stop offset="100%" stop-color="#14543b"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="18" fill="#0f1d18" stroke="#5ae09e" stroke-width="2.5"/>
+  <circle cx="64" cy="64" r="48" fill="url(#gj)"/>
+  <polygon points="64,16 96,36 96,92 64,112 32,92 32,36" fill="url(#jade)" stroke="#f2ca70" stroke-width="3.2"/>
+  <polygon points="64,30 82,42 82,86 64,98 46,86 46,42" fill="#174a38" stroke="#9cffcf" stroke-width="2"/>
+  <path d="M54 54 H74 V74 H54 Z M64 44 V84 M44 64 H84" fill="none" stroke="#ffe9a6" stroke-width="2.5"/>
+</svg>

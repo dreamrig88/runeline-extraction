@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 PlatformAdapter="*res://platform/PlatformAdapter.gd"
+AudioManager="*res://platform/AudioManager.gd"
 
 [display]
 
