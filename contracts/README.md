@@ -1,6 +1,6 @@
 # Contracts v1.0.0 — 双 AI 冻结接口契约
 
-> 状态：**Phase 0 冻结草案（待 Codex 二审联合签字后锁定 v1.0.0）**
+> 状态：**v1.0.0（已吸收 Codex 全部 P0 联合审阅意见修订，供最终联合签字锁定）**
 > 变更规则：任何字段增删或语义变动须 Antigravity 与 Codex 共同审阅，且生产方、消费方、JSON 样例同 PR 更新。
 
 ## 1. 基础不变量（Invariants）
@@ -9,47 +9,73 @@
 | :--- | :--- |
 | **契约版本** | `contract_version = "1.0.0"`、`save_version = 1`、`data_version = "1.0.0"` |
 | **数值单位** | 一律使用 **64 位有符号整数** + **千分位定点数 `FIXED_SCALE = 1000`**（`1000 == 1.000`，`350 == +35%`）；严禁在 `sim/` 核心计算、命令、事件与存档中传浮点数 |
-| **逻辑步长** | `TICK_HZ = 20`（`50 ms / tick`），波次上限 `900 ticks`（45 秒）；超出上限按城墙受损或剩余怪物结算 |
-| **棋盘坐标** | `8 列 × 6 行 = 48 格`，一维索引 `cell = y * 8 + x`（`0 <= cell <= 47`），四邻顺序固定为 `[上, 右, 下, 左]` |
-| **物品实例 ID** | `instance_id` 为单局内从 `1` 严格单调递增的正整数；模板 ID 遵守 6 位分段（`20xxxx` 模块、`30xxxx` 奇物） |
-| **双流 PRNG** | `combat_rng`（暴击 PRD、伤害浮动）与 `loot_rng`（波次补给三选一、掉落）使用独立种子流与独立状态，禁止混用 |
-| **保险箱语义** | `safe_vault_slots = 2`：仅允许对**已放置在 8×6 棋盘上的奇物**打“保险标记”（最多 2 个），确保奇物与火力严格争抢同一棋盘空间 |
-| **回放哈希** | `state_hash` 对确定性规范化字段（seed、tick、phase、wall_hp、grid 48格、bench、vault_ids、meta_level、currency）计算 FNV-1a 64-bit / SHA-256 十六进制字符串，用于回归校验 |
+| **逻辑步长** | `TICK_HZ = 20`（`50 ms / tick`），波次上限 `max_wave_ticks = 900`（45 秒） |
+| **棋盘坐标与解锁掩码** | 底层固定 `8 列 × 6 行 = 48 格`（`cell = y * 8 + x`，`0..47`），四邻固定顺序 **`[上(-8), 右(+1), 下(+8), 左(-1)]`**（边界越界忽略）。Phase 1 仅 `rules.unlocked_cells` 中的中央 **3×3 = 9 格** `[10,11,12, 18,19,20, 26,27,28]` 允许放置物品，其余格子返回 `CELL_LOCKED`，彻底消除“空闲白嫖精炼位”反例 |
+| **物品实例 ID** | `instance_id` 单局内从 `1` 严格单调递增；模板 ID 遵守 6 位分段（`20xxxx` 模块、`30xxxx` 奇物） |
+| **起手索引与升级继承** | `starter_default_layout[i].slot_index` 严格引用 `starter_module_ids` 原始下标，禁止动态缩表取索引。局外升级赠送模块采用**累计继承**（所有 `level <= current_meta_level` 且 `bonus_starter_module_id != 0` 的模块在 `CMD_START_RUN` 时一并加入 `bench`） |
+| **双流确定性 PRNG** | 采用 **SplitMix64（64 位无符号语义，GDScript 用掩码/位运算严格等价实现）**；分流种子：`combat_seed = splitmix64(run_seed ^ 0x434F4D4241545F31)`、`loot_seed = splitmix64(run_seed ^ 0x4C4F4F545F323032)`。预览命令严禁触碰或推进任何 RNG |
+| **PRD 暴击与伤害取整** | 每个棋盘炮台实例独立持有 `prd_miss_count`（每波开始重置为 `0`）；PRD 查表采用向下匹配最近 `nominal_milli`（低于最小档 50 时 `c = max(1, nominal_milli * 4 / 50)`，高于 1000 钳位 1000）。伤害按 6 步逐段整数截断（见第 4 节） |
+| **保险箱语义** | `safe_vault_slots = 2`：仅允许对**已放置在已解锁棋盘格上的奇物**切换保险标记（最多 2 个）。奇物允许卸回 `bench`，保留 `refine_stacks` 且自动解除保险标记 |
+| **回放哈希** | 统一 **FNV-1a 64-bit**（UTF-8 规范化拼接，定长字段小端序或固定 ASCII 分隔序列化），必须纳入：`contract_version, data_version, phase, wave, completed_waves, wave_tick, wall_hp, currency, meta_level, combat_rng_state, loot_rng_state, next_instance_id, 48格状态(含 template/active/refine_stacks/insured/cooldown/prd_miss_count), bench 物品列表, 存活敌人(uid/id/hp/lane_pos), pending_offers` |
 
 ## 2. 核心状态机（Phase 1）
 
 ```text
 HUB
- └─ CMD_BUY_META_UPGRADE  -> HUB
- └─ CMD_START_RUN         -> PREP (wave = 1, 生成初始 6 模块到 bench 并预摆默认起手阵型)
+ ├─ CMD_BUY_META_UPGRADE  -> HUB (校验货币与上限；货币上限 clamp 至 currencies.max_cap)
+ └─ CMD_START_RUN         -> PREP (wave = 1, 发放 starter_module_ids + 累计继承的升级模块，按 starter_default_layout 预摆 8 格，其余进 bench)
 
 PREP
- ├─ CMD_PLACE_ITEM        -> PREP (从 bench 放到空 cell，或与 cell 原物品交换)
- ├─ CMD_MOVE_ITEM         -> PREP (从 cell_a 移到 cell_b；若 cell_b 有物品则互换)
- ├─ CMD_REMOVE_ITEM       -> PREP (从 cell 收回 bench；若为已保险奇物则自动解除保险标记)
- ├─ CMD_TOGGLE_INSURE     -> PREP (切换棋盘上某奇物的保险标记，上限 2 个)
- ├─ CMD_PREVIEW_MOVE      -> PREP (纯只读查询：返回候选摆法的理论 DPS 与精炼价差，不改变正式状态)
- ├─ CMD_START_WAVE        -> COMBAT (要求棋盘至少有 1 个已激活炮台？不强制，允许 0 DPS 玩家自担风险，但 UI 强警示)
+ ├─ CMD_PLACE_ITEM        -> PREP (从 bench 放到已解锁 cell；若 cell 已有物品则原子互换回 bench，换回若为已保险奇物自动取消保险)
+ ├─ CMD_MOVE_ITEM         -> PREP (在两个已解锁 cell 间移动或原子交换)
+ ├─ CMD_REMOVE_ITEM       -> PREP (从 cell 收回 bench；奇物保留 refine_stacks 并自动取消保险)
+ ├─ CMD_TOGGLE_INSURE     -> PREP (切换棋盘上奇物的保险标记，上限 2)
+ ├─ CMD_PREVIEW_PLACEMENT -> PREP (纯只读查询：绝不修改状态或消耗 RNG，返回当前/预览 DPS 与精炼价差)
+ ├─ CMD_START_WAVE        -> COMBAT (重置各炮台 cooldown=0、prd_miss_count=0，wave_tick=0)
  └─ CMD_EXTRACT           -> RUN_SUMMARY (仅当 completed_waves >= 1 时允许主动撤离)
 
 COMBAT
  └─ CMD_STEP_TICKS(n)     -> COMBAT | REWARD_PICK | RUN_SUMMARY
-      - 城墙 HP <= 0 -> RUN_SUMMARY (outcome = "FAILED_VAULT_ONLY")
-      - 清空本波怪物：先执行所有活跃炼金坩埚对四邻奇物 +1 精炼层数
-        - 若 wave < 3 -> REWARD_PICK (生成本波奇物进 bench + 3 选 1 模块补给)
-        - 若 wave == 3 -> RUN_SUMMARY (outcome = "EXTRACTED_FULL")
+      每个 tick 严格按固定顺序执行：
+      1) 刷怪：触发所有 start_tick + k * interval_ticks == wave_tick 的生成项，按 spawns 数组顺序分配递增 enemy_uid
+      2) 炮台开火：按格号升序 (0..47) 遍历已激活炮台，cooldown <= 0 时开火并重置 cooldown = actual_interval_ticks；目标按 lane_pos_milli 降序、平手按 enemy_uid 升序选取前 splash_targets 个；单次开火共享一次 PRD 暴击判定与一次 combat_rng 浮动采样，各目标独立走防御双曲线结算
+      3) 敌人移动：全部存活敌人 lane_pos_milli += speed_milli_per_tick
+      4) 漏怪结算：按 enemy_uid 升序检查 lane_pos_milli >= 10000 的敌人，移除并扣减 wall_hp -= wall_damage
+      5) 胜负与超时判定：
+         a. 死亡优先：若 wall_hp <= 0 -> 立刻进入 RUN_SUMMARY(FAILED_VAULT_ONLY)，丢弃剩余 ticks
+         b. 超时判定：若 wave_tick >= 900 且仍有未刷出或存活敌人 -> 将全部残余敌人按 uid 升序视作漏怪扣减 wall_hp；若 wall_hp <= 0 -> 死亡优先进入 RUN_SUMMARY(FAILED_VAULT_ONLY)；否则进入 c
+         c. 胜利条件：全部 spawns 已刷完且存活敌人 == 0 且 wall_hp > 0 ->
+            先按格号升序结算全部已激活炼金坩埚对其四邻奇物逐个 +refine_stacks_per_wave（单奇物封顶 max_refine_stacks=3）；
+            若 wave < 3 -> 进入 REWARD_PICK（由 loot_rng 抽出 3 个模块选项并生成本波掉落奇物列表置于 pending_rewards，暂不重复入仓）；
+            若 wave == 3 -> 立刻进入 RUN_SUMMARY(EXTRACTED_FULL)，丢弃剩余 ticks
 
 REWARD_PICK
- └─ CMD_PICK_REWARD       -> PREP (wave += 1，所选模块进 bench，本波掉落奇物进 bench)
+ └─ CMD_PICK_REWARD       -> PREP (所选 1 个模块 + pending_rewards 奇物一次性入 bench，清空 pending_rewards，wave += 1，completed_waves += 1)
 
 RUN_SUMMARY
- └─ CMD_CONFIRM_SUMMARY   -> HUB (灵髓入账，更新统计，可持久化 SaveV1)
+ └─ CMD_CONFIRM_SUMMARY   -> HUB (灵髓入账并封顶 max_cap，更新统计，落盘 SaveV1)
 ```
 
-## 3. 异常边界约定（程序零歧义）
+## 3. 伤害计算与预览口径（零浮点逐段取整）
 
-1. **非法阶段命令**：例如在 `COMBAT` 发送 `CMD_PLACE_ITEM`，内核必须**原样拒绝**并发出 `EVT_COMMAND_REJECTED(code="INVALID_PHASE")`，不得改变任何状态或消耗随机数。
-2. **重复点击/并发幂等**：每条命令携带单调递增 `seq`（可选）及确定性校验；在 `PREP` 阶段对空 `cell` 执行 `CMD_REMOVE_ITEM` 返回 `EVT_COMMAND_REJECTED(code="CELL_EMPTY")`。
-3. **撤离资格**：第 1 波尚未通关（`completed_waves == 0`）时禁止 `CMD_EXTRACT`（返回 `code="EXTRACT_NOT_AVAILABLE"`）。
-4. **未上棋盘奇物**：留在 `bench` 的奇物不参与精炼、不可上保险，撤离或翻车均**不计入变现**（UI 在开波/撤离前显式提醒）。
-5. **跨波次保底**：`CMD_START_WAVE` 消耗固定初始资源，不消耗任何体力；波次结束后城墙 HP 不自动回满（持续承压直至撤离或通关）。
+1. **战斗实际单目标伤害（整数截断）**：
+   - `d1 = (base_damage * (1000 + meta_dmg_bonus_milli)) / 1000`
+   - `d2 = (d1 * (1000 + aura_dmg_bonus_milli)) / 1000`
+   - `d3 = (d2 * (1000 + (crit_dmg_bonus_milli if is_crit else 0))) / 1000`
+   - `d4 = (d3 * jitter_milli) / 1000`
+   - `def_ratio = (1000 * defense_k) / (enemy_def + defense_k)`
+   - `final_dmg = max(1, (d4 * def_ratio) / 1000)`
+2. **炮台急速冷却**：
+   - `actual_interval_ticks = max(min_attack_interval_ticks, (base_interval_ticks * 1000) / (1000 + aura_haste_milli))`
+3. **预览 DPS 统一口径（对 0 防御靶标、名义暴击期望、整数千分位）**：
+   - 单炮台期望单发伤害 `exp_hit_milli = (d2 * (1000 + (eff_crit_milli * crit_dmg_bonus_milli) / 1000))`
+   - 单炮台单目标 DPS `single_dps_milli = (exp_hit_milli * tick_hz) / actual_interval_ticks`
+   - 满溅射参考 DPS `splash_dps_milli = single_dps_milli * splash_targets`
+   - `EVT_GRID_RECOMPUTED` 与 `EVT_PREVIEW_RESULT` 同时上报 `total_dps_milli`（单目标口径为主）与 `total_splash_dps_milli`（满溅射参考口径）。
+
+## 4. 异常边界与 `seq` 幂等约定
+
+1. **重复 `seq`**：每个 `SimWorld` 实例记录 `last_seq`（初始 0）。若命令 `seq > 0` 且 `seq <= last_seq`，拒绝并发送 `EVT_COMMAND_REJECTED(code="DUPLICATE_SEQ")`；只读命令 `CMD_PREVIEW_PLACEMENT` 不更新 `last_seq`。
+2. **非法格号或未解锁格**：`cell < 0 or cell >= 48` 返回 `INVALID_CELL`；不在 `unlocked_cells` 内返回 `CELL_LOCKED`。
+3. **非法阶段/前置条件**：任何不满足 `allowed_phases` 或 `precondition` 的命令原样拒绝，不污染状态与 RNG。
+4. **SaveV1 校验**：读取存档时强制检验 `save_version == 1`、必需字段类型与 `checksum`（FNV-1a 64-bit）；若校验失败则拒绝污染内存并返回 `SAVE_CORRUPTED`，由上层回退默认新档并保留损坏备份。

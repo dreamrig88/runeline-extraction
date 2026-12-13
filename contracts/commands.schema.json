@@ -2,96 +2,142 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RuneLine Sim Commands v1.0.0",
   "contract_version": "1.0.0",
-  "description": "表现层/测试脚本发往 sim/ 纯逻辑内核的全部确定性输入命令定义与样例",
+  "type": "object",
+  "required": ["type", "seq", "payload"],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "CMD_START_RUN",
+        "CMD_BUY_META_UPGRADE",
+        "CMD_PLACE_ITEM",
+        "CMD_MOVE_ITEM",
+        "CMD_REMOVE_ITEM",
+        "CMD_TOGGLE_INSURE",
+        "CMD_PREVIEW_PLACEMENT",
+        "CMD_START_WAVE",
+        "CMD_STEP_TICKS",
+        "CMD_PICK_REWARD",
+        "CMD_EXTRACT",
+        "CMD_CONFIRM_SUMMARY"
+      ]
+    },
+    "seq": { "type": "integer", "minimum": 0 },
+    "payload": { "type": "object" }
+  },
   "commands": {
     "CMD_START_RUN": {
       "allowed_phases": ["HUB"],
-      "payload": {
-        "run_seed": "int64 (>0, 由外层或测试脚本提供，确保可复现)"
+      "mutates_state": true,
+      "required_fields": ["run_seed"],
+      "field_constraints": {
+        "run_seed": { "type": "integer", "minimum": 1 }
       },
       "example": { "type": "CMD_START_RUN", "seq": 1, "payload": { "run_seed": 2026121301 } }
     },
     "CMD_BUY_META_UPGRADE": {
       "allowed_phases": ["HUB"],
-      "payload": {
-        "upgrade_id": "int (50xxxx, Phase 1 固定 500001)"
+      "mutates_state": true,
+      "required_fields": ["upgrade_id"],
+      "field_constraints": {
+        "upgrade_id": { "type": "integer", "minimum": 500001, "maximum": 509999 }
       },
       "example": { "type": "CMD_BUY_META_UPGRADE", "seq": 2, "payload": { "upgrade_id": 500001 } }
     },
     "CMD_PLACE_ITEM": {
       "allowed_phases": ["PREP"],
-      "payload": {
-        "instance_id": "int (来自 bench 的物品实例 ID)",
-        "target_cell": "int (0..47)"
+      "mutates_state": true,
+      "required_fields": ["instance_id", "target_cell"],
+      "field_constraints": {
+        "instance_id": { "type": "integer", "minimum": 1 },
+        "target_cell": { "type": "integer", "minimum": 0, "maximum": 47 }
       },
-      "example": { "type": "CMD_PLACE_ITEM", "seq": 3, "payload": { "instance_id": 10, "target_cell": 27 } }
+      "example": { "type": "CMD_PLACE_ITEM", "seq": 3, "payload": { "instance_id": 9, "target_cell": 26 } }
     },
     "CMD_MOVE_ITEM": {
       "allowed_phases": ["PREP"],
-      "payload": {
-        "from_cell": "int (0..47)",
-        "to_cell": "int (0..47, 若目标有物品则原子交换)"
+      "mutates_state": true,
+      "required_fields": ["from_cell", "to_cell"],
+      "field_constraints": {
+        "from_cell": { "type": "integer", "minimum": 0, "maximum": 47 },
+        "to_cell": { "type": "integer", "minimum": 0, "maximum": 47 }
       },
-      "example": { "type": "CMD_MOVE_ITEM", "seq": 4, "payload": { "from_cell": 27, "to_cell": 19 } }
+      "example": { "type": "CMD_MOVE_ITEM", "seq": 4, "payload": { "from_cell": 26, "to_cell": 18 } }
     },
     "CMD_REMOVE_ITEM": {
       "allowed_phases": ["PREP"],
-      "payload": {
-        "from_cell": "int (0..47, 移回 bench；若已上保险则自动取消保险)"
+      "mutates_state": true,
+      "required_fields": ["from_cell"],
+      "field_constraints": {
+        "from_cell": { "type": "integer", "minimum": 0, "maximum": 47 }
       },
-      "example": { "type": "CMD_REMOVE_ITEM", "seq": 5, "payload": { "from_cell": 19 } }
+      "example": { "type": "CMD_REMOVE_ITEM", "seq": 5, "payload": { "from_cell": 18 } }
     },
     "CMD_TOGGLE_INSURE": {
       "allowed_phases": ["PREP"],
-      "payload": {
-        "cell": "int (0..47, 该格必须是 RELIC 奇物；最多同时保险 2 个)"
+      "mutates_state": true,
+      "required_fields": ["cell"],
+      "field_constraints": {
+        "cell": { "type": "integer", "minimum": 0, "maximum": 47 }
       },
-      "example": { "type": "CMD_TOGGLE_INSURE", "seq": 6, "payload": { "cell": 28 } }
+      "example": { "type": "CMD_TOGGLE_INSURE", "seq": 6, "payload": { "cell": 26 } }
     },
     "CMD_PREVIEW_PLACEMENT": {
       "allowed_phases": ["PREP"],
-      "readonly": true,
-      "payload": {
-        "source_kind": "enum('BENCH','GRID')",
-        "instance_id": "int (当 source_kind=='BENCH' 时必填)",
-        "from_cell": "int (当 source_kind=='GRID' 时必填, 0..47)",
-        "to_cell": "int (0..47)"
+      "mutates_state": false,
+      "touches_rng": false,
+      "required_fields": ["source_kind", "instance_id", "from_cell", "to_cell"],
+      "field_constraints": {
+        "source_kind": { "type": "string", "enum": ["BENCH", "GRID"] },
+        "instance_id": { "type": "integer", "minimum": -1 },
+        "from_cell": { "type": "integer", "minimum": -1, "maximum": 47 },
+        "to_cell": { "type": "integer", "minimum": 0, "maximum": 47 }
       },
       "example": {
         "type": "CMD_PREVIEW_PLACEMENT",
-        "seq": 7,
-        "payload": { "source_kind": "BENCH", "instance_id": 11, "from_cell": -1, "to_cell": 20 }
+        "seq": 0,
+        "payload": { "source_kind": "BENCH", "instance_id": 9, "from_cell": -1, "to_cell": 18 }
       }
     },
     "CMD_START_WAVE": {
       "allowed_phases": ["PREP"],
-      "payload": {},
-      "example": { "type": "CMD_START_WAVE", "seq": 8, "payload": {} }
+      "mutates_state": true,
+      "required_fields": [],
+      "field_constraints": {},
+      "example": { "type": "CMD_START_WAVE", "seq": 7, "payload": {} }
     },
     "CMD_STEP_TICKS": {
       "allowed_phases": ["COMBAT"],
-      "payload": {
-        "ticks": "int (>=1, 通常表现层每帧按累积时间传 1..4，压测一次传 1..900)"
+      "mutates_state": true,
+      "required_fields": ["ticks"],
+      "field_constraints": {
+        "ticks": { "type": "integer", "minimum": 1, "maximum": 900 }
       },
-      "example": { "type": "CMD_STEP_TICKS", "seq": 9, "payload": { "ticks": 1 } }
+      "example": { "type": "CMD_STEP_TICKS", "seq": 8, "payload": { "ticks": 1 } }
     },
     "CMD_PICK_REWARD": {
       "allowed_phases": ["REWARD_PICK"],
-      "payload": {
-        "offer_index": "int (0..2, 对应本波三选一模块索引)"
+      "mutates_state": true,
+      "required_fields": ["offer_index"],
+      "field_constraints": {
+        "offer_index": { "type": "integer", "minimum": 0, "maximum": 2 }
       },
-      "example": { "type": "CMD_PICK_REWARD", "seq": 10, "payload": { "offer_index": 1 } }
+      "example": { "type": "CMD_PICK_REWARD", "seq": 9, "payload": { "offer_index": 1 } }
     },
     "CMD_EXTRACT": {
       "allowed_phases": ["PREP"],
+      "mutates_state": true,
       "precondition": "completed_waves >= 1",
-      "payload": {},
-      "example": { "type": "CMD_EXTRACT", "seq": 11, "payload": {} }
+      "required_fields": [],
+      "field_constraints": {},
+      "example": { "type": "CMD_EXTRACT", "seq": 10, "payload": {} }
     },
     "CMD_CONFIRM_SUMMARY": {
       "allowed_phases": ["RUN_SUMMARY"],
-      "payload": {},
-      "example": { "type": "CMD_CONFIRM_SUMMARY", "seq": 12, "payload": {} }
+      "mutates_state": true,
+      "required_fields": [],
+      "field_constraints": {},
+      "example": { "type": "CMD_CONFIRM_SUMMARY", "seq": 11, "payload": {} }
     }
   }
 }

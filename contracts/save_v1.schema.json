@@ -2,7 +2,39 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RuneLine Save Schema v1",
   "save_version": 1,
-  "description": "跨端持久化存档（仅保存局外永久资产 + 可选断点续局校验包，确保 Android 覆盖安装与 Web 刷新不丢档）",
+  "type": "object",
+  "required": ["save_version", "data_version", "updated_unix", "meta", "active_run", "checksum"],
+  "properties": {
+    "save_version": { "type": "integer", "const": 1 },
+    "data_version": { "type": "string", "minLength": 1 },
+    "updated_unix": { "type": "integer", "minimum": 0 },
+    "meta": {
+      "type": "object",
+      "required": ["currencies", "upgrades", "stats"],
+      "properties": {
+        "currencies": { "type": "object" },
+        "upgrades": { "type": "object" },
+        "stats": {
+          "type": "object",
+          "required": [
+            "runs_started",
+            "runs_extracted",
+            "runs_failed",
+            "relics_extracted_total",
+            "highest_wave_cleared",
+            "misplace_count"
+          ]
+        }
+      }
+    },
+    "active_run": { "type": ["object", "null"] },
+    "checksum": { "type": "string", "pattern": "^fnv1a64:[0-9a-f]{16}$" }
+  },
+  "validation_rules": [
+    "读取时必须验证 save_version == 1 且 checksum 与去除 checksum 字段后的规范化 JSON 字符串的 FNV-1a 64-bit 摘要一致。",
+    "货币值必须位于 [0, currencies.max_cap]；升级等级必须位于 [0, upgrades.max_level]。",
+    "校验失败禁止覆盖内存状态，必须返回 SAVE_CORRUPTED 并由 PlatformAdapter 备份损坏文件为 user://save_v1.corrupt.json。"
+  ],
   "example": {
     "save_version": 1,
     "data_version": "1.0.0",
