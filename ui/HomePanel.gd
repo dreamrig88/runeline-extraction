@@ -49,9 +49,9 @@ func _init(title: String, code: String, width: int) -> void:
 	var tag := label(header, "//   " + code, 11, Color("b6d1ff"))
 	tag.size_flags_horizontal = SIZE_EXPAND_FILL
 	ThemeFactory.heading(tag, 11, 1)
-	_close = action(header, "关闭   ×")
+	_close = action(header, "关闭   ×", false, true)
 	_close.custom_minimum_size = Vector2(82, 34)
-	_close.pressed.connect(hide)
+	_close.pressed.connect(dismiss)
 	label(header, "+", 18, Color("b6d1ff"))
 	var line := ColorRect.new()
 	line.color = Color("bfd3ef")
@@ -65,13 +65,20 @@ func _init(title: String, code: String, width: int) -> void:
 	content.add_child(body)
 
 func present() -> void:
+	if not visible:
+		AudioManager.play_ui_open()
 	show()
 	_close.grab_focus()
+
+func dismiss() -> void:
+	if visible:
+		AudioManager.play_ui_close()
+	hide()
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not _paper.get_global_rect().has_point(get_global_mouse_position()):
-			hide()
+			dismiss()
 			accept_event()
 
 func label(parent: Control, text: String, pixels := 14, tint := SLATE) -> Label:
@@ -82,7 +89,7 @@ func label(parent: Control, text: String, pixels := 14, tint := SLATE) -> Label:
 	parent.add_child(item)
 	return item
 
-func action(parent: Control, title: String, primary := false) -> Button:
+func action(parent: Control, title: String, primary := false, silent_click := false) -> Button:
 	var button := Button.new()
 	button.text = title
 	button.custom_minimum_size = Vector2(180, 40)
@@ -101,6 +108,9 @@ func action(parent: Control, title: String, primary := false) -> Button:
 	button.add_theme_font_size_override("font_size", 14)
 	button.add_theme_color_override("font_color", Color.WHITE if primary else INK)
 	button.add_theme_color_override("font_focus_color", Color.WHITE if primary else INK)
+	button.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
+	if not silent_click:
+		button.pressed.connect(func() -> void: AudioManager.play_ui_click())
 	parent.add_child(button)
 	return button
 

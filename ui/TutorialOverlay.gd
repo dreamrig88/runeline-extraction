@@ -75,10 +75,16 @@ func _ready() -> void:
 	column.add_child(row)
 	_skip.text = "跳过教学"
 	_skip.custom_minimum_size = Vector2(114, 40)
-	_skip.pressed.connect(skip.emit)
+	_skip.pressed.connect(func() -> void:
+		AudioManager.play_ui_close()
+		skip.emit()
+	)
 	row.add_child(_skip)
 	_next.size_flags_horizontal = SIZE_EXPAND_FILL
-	_next.pressed.connect(advance.emit)
+	_next.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		advance.emit()
+	)
 	ThemeFactory.style_klein_cta(_next)
 	row.add_child(_next)
 	_skip.focus_neighbor_left = _skip.get_path_to(_next)

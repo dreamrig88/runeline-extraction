@@ -51,6 +51,7 @@ func _init(number: int, code: String, title: String, detail: String) -> void:
 	_tag_font.spacing_glyph = 1
 	_surface = add_metal(self, index == 1, true)
 	_metal = _surface.material as ShaderMaterial
+	mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 
 func set_light(value: float, seconds: float) -> void:
 	_metal.set_shader_parameter(&"sweep_time", seconds)

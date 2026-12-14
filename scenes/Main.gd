@@ -439,7 +439,10 @@ func _build_hub_view() -> void:
 	_archive_overlay.reset_confirmed.connect(_reset_archive)
 	_hub_view.replay.pressed.connect(_return_to_title)
 	_hub_view.tutorial.pressed.connect(_replay_tutorial)
-	_hub_view.manual.pressed.connect(func() -> void: _help_overlay.show())
+	_hub_view.manual.pressed.connect(func() -> void:
+		AudioManager.play_ui_open()
+		_help_overlay.show()
+	)
 	_hub_view.mute.pressed.connect(_on_toggle_mute)
 	_hub_view.launch.pressed.connect(_on_start_run_pressed)
 	_hub_view.workshop.pressed.connect(_workshop_overlay.present)
@@ -530,6 +533,7 @@ func _sync_preferences() -> void:
 		_settings_display.text = "由浏览器管理"
 
 func _cycle_speed() -> void:
+	AudioManager.play_ui_click()
 	_combat_speed = _combat_speed % 3 + 1
 	TutorialOverlay.merge_preferences({"combat_speed": _combat_speed})
 	_sync_preferences()
@@ -543,6 +547,7 @@ func _toggle_fullscreen() -> void:
 	_sync_preferences()
 
 func _save_and_exit() -> void:
+	AudioManager.play_ui_close()
 	if not _persist_save():
 		return
 	if OS.has_feature("web"):
@@ -627,7 +632,10 @@ func _build_battle_view() -> void:
 	hbtn.text = "?"
 	hbtn.custom_minimum_size = Vector2(30, 28)
 	hbtn.add_theme_font_size_override("font_size", 13)
-	hbtn.pressed.connect(func() -> void: _help_overlay.visible = true)
+	hbtn.pressed.connect(func() -> void:
+		AudioManager.play_ui_open()
+		_help_overlay.visible = true
+	)
 	hud.add_child(hbtn)
 
 	# ==================== 2. HERO UNIFIED CROSS-SECTION: BATTLEFIELD (LEFT 59%) + GATE + BEHIND-GATE BLUEPRINT (RIGHT 41%) ====================
@@ -908,7 +916,10 @@ func _build_summary_overlay() -> void:
 	ok_btn.text = "CONFIRM  //  收拢灵髓返回档案工坊"
 	ok_btn.add_theme_font_size_override("font_size", 17)
 	ThemeFactory.style_klein_cta(ok_btn)
-	ok_btn.pressed.connect(func() -> void: _dispatch_write("CMD_CONFIRM_SUMMARY", {}))
+	ok_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_dispatch_write("CMD_CONFIRM_SUMMARY", {})
+	)
 	vb.add_child(ok_btn)
 
 func _build_help_overlay() -> void:
@@ -960,7 +971,10 @@ func _build_help_overlay() -> void:
 	close_btn.custom_minimum_size = Vector2(0, 44)
 	close_btn.text = "CLOSE  //  合上档案"
 	ThemeFactory.style_klein_cta(close_btn)
-	close_btn.pressed.connect(func() -> void: _help_overlay.visible = false)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_close()
+		_help_overlay.visible = false
+	)
 	vb.add_child(close_btn)
 
 # =========================== VIEW REFRESH ===========================
@@ -971,6 +985,7 @@ func _refresh_all_views() -> void:
 	var phase := str(_last_snapshot.get("phase", "HUB"))
 	var show_home := (phase == "HUB") or _home_portal
 	_hub_view.visible = show_home
+	AudioManager.set_ambient("snow" if show_home else "battle")
 	$AtmosphereVignette.visible = not show_home and not _title_intro.visible
 	$CorridorBackdrop.visible = not show_home
 	_battle_view.visible = not show_home
@@ -1462,7 +1477,7 @@ func _item_name(kind: String, tid: int) -> String:
 	return str(_module_map.get(tid, {}).get("name", "模块"))
 
 func _on_start_run_pressed() -> void:
-	AudioManager.play_sfx("sfx_place", 0.9)
+	AudioManager.play_ui_launch()
 	_home_portal = false
 	if str(_last_snapshot.get("phase", "HUB")) != "HUB":
 		_refresh_all_views()
@@ -1480,6 +1495,8 @@ func _on_start_run_pressed() -> void:
 
 func _on_toggle_mute() -> void:
 	AudioManager.set_muted(not AudioManager.muted)
+	if not AudioManager.muted:
+		AudioManager.play_ui_click()
 	TutorialOverlay.merge_preferences({"muted": AudioManager.muted})
 	_sync_preferences()
 
@@ -1490,15 +1507,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_android_back() -> void:
 	if _tutorial.visible:
+		AudioManager.play_ui_close()
 		_finish_tutorial()
 	elif _help_overlay.visible:
+		AudioManager.play_ui_close()
 		_help_overlay.visible = false
 	elif _workshop_overlay.visible:
-		_workshop_overlay.hide()
+		_workshop_overlay.dismiss()
 	elif _archive_overlay.visible:
-		_archive_overlay.hide()
+		_archive_overlay.dismiss()
 	elif _settings_overlay.visible:
-		_settings_overlay.hide()
+		_settings_overlay.dismiss()
 	elif str(_last_snapshot.get("phase", "")) == "PREP":
 		_selected_bench_id = -1
 		_selected_grid_cell = -1

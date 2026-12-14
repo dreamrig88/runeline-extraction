@@ -168,7 +168,7 @@ func _input(event: InputEvent) -> void:
 				or event is InputEventScreenTouch \
 				or (event is InputEventKey and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]):
 			_entering = true
-			AudioManager.play_sfx("sfx_refine", 1.28, -4.0)
+			AudioManager.play_snow_transition()
 	get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:

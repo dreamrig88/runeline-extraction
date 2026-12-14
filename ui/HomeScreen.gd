@@ -87,6 +87,8 @@ func _utility(row: HBoxContainer, button: Button, title: String, width: int) -> 
 	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	button.add_theme_stylebox_override("hover", ThemeFactory.make_box(BLUE, BLUE, 0, 0, 0))
 	button.add_theme_stylebox_override("pressed", ThemeFactory.make_box(ThemeFactory.COL_KLEIN_DEEP, BLUE, 0, 0, 0))
+	button.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
+	button.pressed.connect(func() -> void: AudioManager.play_ui_click())
 
 func _divider(row: HBoxContainer) -> void:
 	var line := ColorRect.new()
