@@ -2,58 +2,138 @@ class_name TitleIntroOverlay
 extends Control
 
 signal progress_changed(progress: float, preview: bool)
+signal home_lock_changed
 
 const LOGO := preload("res://assets/art/title_runeline_italic.png")
 const SNOW := preload("res://assets/shaders/snow_submersion.gdshader")
-const PAPER := Color("f9fafd")
+const GRAIN := preload("res://assets/shaders/film_grain_overlay.gdshader")
+const PAPER := Color("f8f9fc")
 const BLUE := Color("437ad9")
-const REVEAL_SECONDS := 1.15
+const BURIAL_SECONDS := 0.92
+const REVEAL_SECONDS := 1.58
+const DURATION := BURIAL_SECONDS + REVEAL_SECONDS
+const HOME_READY := 1.75
+const DUST := 90
+const NEEDLES := 130
+const FLAKES := 24
+const GLINTS := 28
+const PEELED := 54
+const TOTAL := DUST + NEEDLES + FLAKES
+
+var _diamond := PackedVector2Array([Vector2.UP, Vector2(0.14, -0.14), Vector2.RIGHT,
+	Vector2(0.14, 0.14), Vector2.DOWN, Vector2(-0.14, 0.14), Vector2.LEFT, Vector2(-0.14, -0.14)])
 
 var _material := ShaderMaterial.new()
+var _grain := ShaderMaterial.new()
+var _veil := ColorRect.new()
+var _film := ColorRect.new()
 var _storm := Control.new()
 var _prompt := Label.new()
 var _progress := 0.0
 var _elapsed := 0.0
 var _time := 0.0
+var _velocity := 0.0
 var _entering := false
 var _preview := false
 var _returning := false
 var _stars := PackedVector2Array()
+var _seeds := PackedVector2Array()
+var _wind := PackedVector2Array()
+var _depth := PackedFloat32Array()
+var _bokeh := GradientTexture2D.new()
 
 func _ready() -> void:
 	name = "TitleIntroOverlay"
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
-	# Anchor the glints to the ink strokes, not to the transparent PNG margins.
-	var ink := LOGO.get_image()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 915
-	for i in 26:
-		var point := Vector2.ZERO
-		for attempt in 50:
-			point = Vector2(rng.randf_range(0.23, 0.78), rng.randf_range(0.27, 0.62))
-			if ink.get_pixelv(Vector2i(point * LOGO.get_size())).a > 0.55:
-				break
-		_stars.append(point - Vector2(0.5, 0.5))
+	_material.shader = SNOW
+	_seed_storm()
 	_prompt.text = "CLICK ANYWHERE  //  轻触画面，步入雪原"
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.add_theme_font_size_override("font_size", 13)
 	_prompt.add_theme_color_override("font_color", Color("425782"))
+	_prompt.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_prompt)
 	_prompt.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	_prompt.grow_horizontal = GROW_DIRECTION_BOTH
 	_prompt.offset_top = -85
 	_prompt.offset_bottom = -59
-	var veil := ColorRect.new()
-	_material.shader = SNOW
-	veil.material = _material
-	for layer in [veil, _storm]:
+	_veil.material = _material
+	_grain.shader = GRAIN
+	_grain.set_shader_parameter("strength", 0.022)
+	_film.material = _grain
+	for layer in [_veil, _storm, _film]:
 		add_child(layer)
 		layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		layer.mouse_filter = MOUSE_FILTER_IGNORE
 	_storm.draw.connect(_draw_storm)
 	hide()
 	set_process(false)
+
+func _seed_storm() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 915
+	var ink := LOGO.get_image()
+	_stars.resize(GLINTS + PEELED)
+	for i in _stars.size():
+		# Sample the script only, keeping the small subtitle and rule intact.
+		var left := 0.66 if i >= GLINTS and i % 3 == 0 else 0.235
+		_stars[i] = _stars[0]
+		for attempt in 256:
+			var point := Vector2(rng.randf_range(left, 0.786), rng.randf_range(0.22, 0.635))
+			if ink.get_pixelv(Vector2i(point * LOGO.get_size())).a > 0.38:
+				_stars[i] = point - Vector2(0.5, 0.5)
+				break
+	_seeds.resize(TOTAL)
+	_wind.resize(TOTAL)
+	_depth.resize(TOTAL)
+	for i in TOTAL:
+		_seeds[i] = Vector2(rng.randf(), rng.randf())
+		_depth[i] = rng.randf()
+		_wind[i] = Vector2(1.0, rng.randf_range(-0.36, -0.09)) * (0.6 + 0.74 * _depth[i])
+
+	# One tile of noise feeds both scales of the veil via hardware bilinear filtering.
+	var noise := PackedByteArray()
+	noise.resize(128 * 128)
+	for i in noise.size():
+		noise[i] = rng.randi() & 255
+	_material.set_shader_parameter("powder", ImageTexture.create_from_image(
+		Image.create_from_data(128, 128, false, Image.FORMAT_R8, noise)))
+	_bokeh.width = 48
+	_bokeh.height = 48
+	_bokeh.fill = GradientTexture2D.FILL_RADIAL
+	_bokeh.fill_from = Vector2(0.5, 0.5)
+	_bokeh.fill_to = Vector2(1.0, 0.5)
+	_bokeh.gradient = Gradient.new()
+	_bokeh.gradient.colors = PackedColorArray([Color.WHITE, Color(Color.WHITE, 0.0)])
+
+static func progress_at(seconds: float) -> float:
+	if seconds < BURIAL_SECONDS:
+		var u := maxf(0.0, seconds / BURIAL_SECONDS)
+		return 0.15 * u + 0.85 * pow(u, 2.35)
+	var u := clampf((seconds - BURIAL_SECONDS) / REVEAL_SECONDS, 0.0, 1.0)
+	return 2.0 - pow(1.0 - u, 3.2)
+
+static func _seconds_at(p: float) -> float:
+	if p >= 1.0:
+		return DURATION - REVEAL_SECONDS * pow(2.0 - p, 1.0 / 3.2)
+	# The mixed power curve only needs inversion on explicit preview seeks.
+	var lo := 0.0
+	var hi := BURIAL_SECONDS
+	for i in 24:
+		var mid := (lo + hi) * 0.5
+		if progress_at(mid) < p:
+			lo = mid
+		else:
+			hi = mid
+	return lo
+
+static func _speed_at(seconds: float) -> float:
+	# Derivative in progress units per second, normalized to the incoming peak.
+	const PEAK := (0.15 + 0.85 * 2.35) / BURIAL_SECONDS
+	if seconds <= BURIAL_SECONDS:
+		return (0.15 + 0.85 * 2.35 * pow(seconds / BURIAL_SECONDS, 1.35)) / (BURIAL_SECONDS * PEAK)
+	return 3.2 * pow(maxf(0.0, (DURATION - seconds) / REVEAL_SECONDS), 2.2) / (REVEAL_SECONDS * PEAK)
 
 func show_title(fade_in := false) -> void:
 	_preview = false
@@ -63,6 +143,7 @@ func show_title(fade_in := false) -> void:
 	var skip := DisplayServer.get_name() == "headless"
 	_returning = fade_in and not skip
 	modulate.a = 0.0 if _returning else 1.0
+	_grain.set_shader_parameter(&"preview_frame", -1.0)
 	_seek(2.0 if skip else 0.0)
 
 func set_preview_state(progress_val: float) -> void:
@@ -70,11 +151,17 @@ func set_preview_state(progress_val: float) -> void:
 	_entering = false
 	_returning = false
 	modulate.a = 1.0
-	_time = 1.25
-	_seek(clampf(progress_val, 0.0, 2.0))
+	var p := clampf(progress_val, 0.0, 2.0)
+	_elapsed = _seconds_at(p)
+	_time = 1.25 + _elapsed
+	_grain.set_shader_parameter(&"preview_frame", floorf(_time * 10.0))
+	_seek(p)
+
+func blocks_home() -> bool:
+	return visible and _progress < HOME_READY
 
 func _input(event: InputEvent) -> void:
-	if not visible or _preview:
+	if not visible or _preview or mouse_filter == MOUSE_FILTER_IGNORE:
 		return
 	if not _entering and event.is_pressed():
 		if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) \
@@ -82,82 +169,116 @@ func _input(event: InputEvent) -> void:
 				or (event is InputEventKey and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]):
 			_entering = true
 			AudioManager.play_sfx("sfx_refine", 1.28, -4.0)
-	# Swallow emulated touch/mouse pairs and keyboard focus traversal during whiteout.
 	get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	_time += delta
 	if _returning:
-		# Keep Home intact behind the paper until it becomes fully opaque.
 		modulate.a = smoothstep(0.0, 0.32, _time)
 		if _time >= 0.32:
 			_returning = false
 			_seek(0.0)
 		return
 	if _entering:
-		_elapsed += delta
-		_seek(_elapsed if _elapsed < 1.0 else minf(2.0, 1.0 + (_elapsed - 1.0) / REVEAL_SECONDS))
+		_elapsed = minf(_elapsed + delta, DURATION)
+		_seek(progress_at(_elapsed))
 	else:
 		_update_paper()
 
 func _seek(value: float) -> void:
+	var locked := blocks_home()
 	_progress = value
+	_velocity = _speed_at(_elapsed) if value > 0.0 and value < 2.0 else 0.0
+	mouse_filter = MOUSE_FILTER_STOP if value < 1.62 else MOUSE_FILTER_IGNORE
 	visible = value < 2.0
 	set_process(visible and not _preview)
-	_material.set_shader_parameter("progress", value)
+	_veil.visible = value > 0.0 and value < 1.98
+	_material.set_shader_parameter(&"progress", value)
+	_film.modulate.a = 1.0 - smoothstep(1.0, 1.65, value)
+	_film.visible = _film.modulate.a > 0.0
 	_update_paper()
-	_storm.queue_redraw()
 	if not _returning:
 		progress_changed.emit(value, _preview)
+	if locked != blocks_home():
+		home_lock_changed.emit()
 
 func _update_paper() -> void:
 	_prompt.modulate.a = (0.60 + 0.16 * sin(_time * 1.7)) * (1.0 - smoothstep(0.0, 0.29, _progress))
 	queue_redraw()
+	_storm.queue_redraw()
+
+func _extent() -> Vector2:
+	return LOGO.get_size() * minf(size.x / 1280.0, size.y / 720.0) * 0.83 * (1.0 + 0.24 * minf(_progress, 1.0))
 
 func _draw() -> void:
 	if _progress >= 1.0:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
-	for i in 35:
-		var pos := Vector2(fposmod(i * 0.618 + sin(_time * 0.3 + i) * 0.02, 1.0),
-			fposmod(i * 0.413 + _time * (0.012 + i % 5 * 0.003), 1.0)) * size
-		draw_circle(pos, 0.85 + i % 4 * 0.42, Color(BLUE, 0.08 + 0.06 * sin(i + _time)), true, -1, true)
-
-	var pull := smoothstep(0.0, 1.0, _progress)
-	var center := size * 0.5 + Vector2(13, -9) * pull
-	var extent := LOGO.get_size() * minf(size.x / 1280.0, size.y / 720.0) * 0.83 * (1.0 + 0.18 * pull)
-	draw_texture_rect(LOGO, Rect2(center - extent * 0.5, extent), false)
-	for i in _stars.size():
-		var point := center + _stars[i] * extent
+	var center := size * 0.5 + Vector2(13, -9) * _progress
+	var extent := _extent()
+	var rect := Rect2(center - extent * 0.5, extent)
+	var dispersion := smoothstep(0.33, 0.95, _progress)
+	if dispersion > 0.0:
+		var offset := Vector2(8, -2) * dispersion
+		draw_texture_rect(LOGO, Rect2(rect.position + offset, extent), false, Color(Color.WHITE, 0.22 * dispersion))
+		draw_texture_rect(LOGO, Rect2(rect.position - offset * 0.42, extent), false, Color(BLUE, 0.12 * dispersion))
+	draw_texture_rect(LOGO, rect, false, Color(Color.WHITE, 1.0 - 0.48 * dispersion))
+	for i in GLINTS:
 		var phase := i * 2.4 + _time * (1.2 + i % 5 * 0.29)
-		var pulse := pow(maxf(0.0, sin(phase)), 6.0)
-		draw_circle(point + Vector2(cos(phase * 0.4) * 11.0, sin(phase * 0.32) * 23.0),
-			0.9, Color(BLUE, 0.16 + 0.38 * pulse), true, -1, true)
-		if pulse < 0.02:
+		var pulse := pow(maxf(0.0, sin(phase)), 9.0)
+		if pulse < 0.035:
 			continue
-		var r := (4.0 + i % 4) * sqrt(pulse)
-		draw_circle(point, r, Color(BLUE, 0.09 * pulse), true, -1, true)
-		draw_set_transform(point, 0.12, Vector2(r * 0.74, r))
-		draw_colored_polygon(PackedVector2Array([Vector2.UP, Vector2(0.16, -0.16), Vector2.RIGHT,
-			Vector2(0.16, 0.16), Vector2.DOWN, Vector2(-0.16, 0.16), Vector2.LEFT, Vector2(-0.16, -0.16)]),
-			Color(Color.WHITE, pulse))
+		var point := center + _stars[i] * extent
+		var r := (5.0 + i % 5) * sqrt(pulse)
+		draw_circle(point, r * 0.7, Color(BLUE, 0.13 * pulse))
+		draw_set_transform(point, 0.16, Vector2(r * 0.74, r))
+		draw_colored_polygon(_diamond, Color(0.94, 0.98, 1.0, pulse))
 		draw_set_transform(Vector2.ZERO)
 
+func _drift(i: int, distance: float) -> Vector2:
+	var uv := _seeds[i] + _wind[i] * (distance + _time * 0.013)
+	return Vector2(fposmod(uv.x, 1.2) - 0.1, fposmod(uv.y, 1.2) - 0.1) * size
+
 func _draw_storm() -> void:
-	var gust := sin(PI * _progress)
-	var strength := gust * gust
-	if strength < 0.001:
-		return
-	for i in 215:
-		var angle := i * 2.4 + _progress * (0.6 + (i % 7) * 0.12)
-		var uv: Vector2
-		if _progress > 1.0:
-			var radius := 0.72 * (_progress - 1.0) + fposmod(i * 0.343, 1.0) * 0.48 - 0.24
-			uv = Vector2(0.5, 0.5) + Vector2.from_angle(angle) * radius
+	# Lifetime follows seconds so the final second survives the very flat ease-out.
+	var fade := 1.0 - smoothstep(1.47, DURATION, _elapsed)
+	var gust := smoothstep(0.0, 0.78, _progress)
+	var open := smoothstep(1.0, 1.44, _progress)
+	var tint := BLUE.lerp(Color("bdd8fb"), gust).lerp(Color("6894df"), open)
+	var exposure := (1.0 + 78.0 * _velocity * smoothstep(0.0, 0.58, _progress))
+	for i in DUST:
+		var pos := _drift(i, _progress * 0.22)
+		var twinkle := 0.72 + 0.28 * sin(_time * 2.8 + i)
+		_storm.draw_circle(pos, 0.6 + _depth[i] * 0.6, Color(tint, (0.28 + gust * 0.38) * fade * twinkle))
+
+	var extent := _extent()
+	var center := size * 0.5 + Vector2(13, -9) * minf(_progress, 1.0)
+	for j in NEEDLES:
+		var i := DUST + j
+		var pos: Vector2
+		var alpha := (0.48 + 0.45 * _depth[i]) * fade
+		if j < PEELED:
+			var age := fposmod(_seeds[i].x + _time * 0.31, 1.0)
+			var launch := maxf(0.0, _progress - 0.28 * _seeds[i].y)
+			pos = center + _stars[GLINTS + j] * extent
+			pos += _wind[i] * (age * 56.0 + launch * size.x * 0.48)
+			pos.y -= age * age * (8.0 + _depth[i] * 27.0)
+			alpha *= sin(age * PI) * (0.48 + 0.52 * gust)
 		else:
-			var travel := _progress * (0.55 + i % 8 * 0.085)
-			uv = Vector2(fposmod(i * 0.618 + travel, 1.2), fposmod(i * 0.343 - travel * 0.5, 1.2)) - Vector2(0.1, 0.1)
-		var pos := size * uv + Vector2.from_angle(angle * 2.0) * 66.0
-		var r := 0.7 + (i % 9) * 0.34
-		_storm.draw_circle(pos, r * 1.7, Color(0.64, 0.8, 1.0, 0.16 * strength), true, -1, true)
-		_storm.draw_circle(pos, r, Color(Color.WHITE, strength * 0.95), true, -1, true)
+			if _progress == 0.0:
+				continue
+			pos = _drift(i, _progress * 0.69)
+			alpha *= smoothstep(0.0, 0.48, _progress)
+		var tail := _wind[i] * exposure
+		var joint := pos - tail * 0.32
+		var width := 0.78 + 0.68 * _depth[i]
+		_storm.draw_line(pos - tail, joint, Color(tint, alpha * 0.27), width, true)
+		_storm.draw_line(joint, pos, Color(tint, alpha * 0.67), width, true)
+		_storm.draw_circle(pos, width, Color(Color.WHITE, alpha * (0.7 + 0.3 * sin(i + _time * 5.0))))
+	if _progress > 0.0:
+		for i in range(DUST + NEEDLES, TOTAL):
+			var pos := _drift(i, _progress * 1.13)
+			var r := (5.0 + _depth[i] * 12.0) * (0.76 + _velocity)
+			var half := Vector2(r * (1.0 + 1.4 * _velocity), r)
+			_storm.draw_texture_rect(_bokeh, Rect2(pos - half, half * 2.0), false,
+				Color(0.83, 0.92, 1.0, fade * gust * (0.28 + 0.26 * _velocity)))

@@ -23,13 +23,17 @@ func _init() -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	body.add_child(grid)
-	for title in METRICS:
+	for i in METRICS.size():
 		var tile := card(grid, 11)
-		label(tile, title, 13)
+		var header := HBoxContainer.new()
+		tile.add_child(header)
+		label(header, METRICS[i], 13).size_flags_horizontal = SIZE_EXPAND_FILL
+		var serial := label(header, "%02d" % (i + 1), 10, Color("607399"))
+		ThemeFactory.heading(serial, 10, 1)
 		var value := label(tile, "", 20, BLUE)
-		ThemeFactory.heading(value, 20)
+		ThemeFactory.heading(value, 20, 1)
 		_values.append(value)
-	label(body, "阵眼蓝图    //    BLUEPRINTS", 14, INK)
+	ThemeFactory.heading(label(body, "阵眼蓝图    //    BLUEPRINTS", 14, INK), 14, 1)
 	var slots := HBoxContainer.new()
 	slots.add_theme_constant_override("separation", 8)
 	body.add_child(slots)

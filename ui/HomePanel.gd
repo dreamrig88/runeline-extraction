@@ -3,8 +3,8 @@ extends ColorRect
 
 const INK := Color("111c33")
 const SLATE := Color("415472")
-const BLUE := Color("1430ff")
-const RULE := Color("b0c0da")
+const BLUE := HomeLandmark.BLUE
+const RULE := Color("b3c2da")
 
 var body := VBoxContainer.new()
 var _paper := PanelContainer.new()
@@ -22,30 +22,47 @@ func _init(title: String, code: String, width: int) -> void:
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	center.mouse_filter = MOUSE_FILTER_PASS
 	_paper.custom_minimum_size.x = width
-	var face := ThemeFactory.make_box(Color("f6f9ff"), RULE, 0, 1, 26)
-	face.border_width_top = 4
-	face.border_color = BLUE
+	var face := ThemeFactory.make_box(Color("f1f5fb"), Color("d7e3f5"), 0, 1, 1)
 	face.shadow_color = Color("08162b35")
 	face.shadow_size = 18
 	_paper.add_theme_stylebox_override("panel", face)
 	center.add_child(_paper)
-	body.add_theme_constant_override("separation", 15)
-	_paper.add_child(body)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 0)
+	_paper.add_child(layout)
+	var band := PanelContainer.new()
+	band.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	layout.add_child(band)
+	HomeLandmark.add_metal(band, true)
+	var inset := MarginContainer.new()
+	inset.add_theme_constant_override("margin_left", 20)
+	inset.add_theme_constant_override("margin_right", 20)
+	inset.add_theme_constant_override("margin_top", 14)
+	inset.add_theme_constant_override("margin_bottom", 14)
+	band.add_child(inset)
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 16)
-	body.add_child(header)
-	var heading := label(header, title, 24, INK)
+	header.add_theme_constant_override("separation", 14)
+	inset.add_child(header)
+	label(header, "+", 18, Color("b6d1ff"))
+	var heading := label(header, title, 24, Color.WHITE)
 	ThemeFactory.heading(heading, 24, 2)
-	var tag := label(header, "//   " + code, 11, BLUE)
+	var tag := label(header, "//   " + code, 11, Color("b6d1ff"))
 	tag.size_flags_horizontal = SIZE_EXPAND_FILL
 	ThemeFactory.heading(tag, 11, 1)
 	_close = action(header, "关闭   ×")
 	_close.custom_minimum_size = Vector2(82, 34)
 	_close.pressed.connect(hide)
+	label(header, "+", 18, Color("b6d1ff"))
 	var line := ColorRect.new()
-	line.color = RULE
+	line.color = Color("bfd3ef")
 	line.custom_minimum_size.y = 1
-	body.add_child(line)
+	layout.add_child(line)
+	var content := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		content.add_theme_constant_override("margin_" + side, 22)
+	layout.add_child(content)
+	body.add_theme_constant_override("separation", 15)
+	content.add_child(body)
 
 func present() -> void:
 	show()
@@ -70,9 +87,15 @@ func action(parent: Control, title: String, primary := false) -> Button:
 	button.text = title
 	button.custom_minimum_size = Vector2(180, 40)
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	var base := BLUE if primary else Color("e8efff")
+	var base := Color("e5edf8")
+	var over := BLUE
+	if primary:
+		var plate := HomeLandmark.add_metal(button, true, true)
+		plate.material.set_shader_parameter("anodized_blue", 1.0)
+		base = Color.TRANSPARENT
+		over = Color("789eff4a")
 	button.add_theme_stylebox_override("normal", ThemeFactory.make_box(base, BLUE if primary else RULE, 0, 1, 6))
-	button.add_theme_stylebox_override("hover", ThemeFactory.make_box(INK if primary else BLUE, BLUE, 0, 1, 6))
+	button.add_theme_stylebox_override("hover", ThemeFactory.make_box(over, BLUE, 0, 1, 6))
 	button.add_theme_stylebox_override("pressed", ThemeFactory.make_box(INK, BLUE, 0, 1, 6))
 	button.add_theme_stylebox_override("disabled", ThemeFactory.make_box(Color("e9edf5"), RULE, 0, 1, 6))
 	button.add_theme_font_size_override("font_size", 14)
@@ -84,7 +107,11 @@ func action(parent: Control, title: String, primary := false) -> Button:
 func card(parent: Control, padding := 14) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color.WHITE, RULE, 0, 1, padding))
+	var face := ThemeFactory.make_box(Color("fcfdff"), RULE, 0, 1, padding)
+	face.shadow_size = 2
+	face.shadow_offset = Vector2(0, 1)
+	face.shadow_color = Color("6682b429")
+	panel.add_theme_stylebox_override("panel", face)
 	parent.add_child(panel)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)

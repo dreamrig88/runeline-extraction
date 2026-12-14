@@ -1,7 +1,9 @@
 class_name HomeScreen
 extends Control
 
-const BLUE := Color("1430ff")
+const BLUE := HomeLandmark.BLUE
+const CORE := Vector2(0.500, 0.4854)
+const GRAIN := preload("res://assets/shaders/film_grain_overlay.gdshader")
 const WORLD := preload("res://assets/art/home_world.png")
 const EMBLEM := preload("res://assets/art/home_title_emblem.png")
 
@@ -26,6 +28,9 @@ var _landmarks: Array[HomeLandmark]
 var _time := 0.0
 var _entrance := 1.0
 var _preview := false
+var _grain := ShaderMaterial.new()
+var _film := ColorRect.new()
+var _strips: Array[ShaderMaterial] = []
 
 func _ready() -> void:
 	name = "HomeScreen"
@@ -51,12 +56,19 @@ func _ready() -> void:
 	archive.size = Vector2(218, 74)
 	settings.size = Vector2(218, 74)
 	leave.size = Vector2(218, 72)
+	_film.name = "PaperGrain"
+	_film.mouse_filter = MOUSE_FILTER_IGNORE
+	_grain.shader = GRAIN
+	_film.material = _grain
+	add_child(_film)
+	_film.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	resized.connect(_layout)
 	_layout()
 
 func _strip(panel: PanelContainer) -> HBoxContainer:
 	add_child(panel)
-	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0b1326df"), Color("7e94bc99"), 0, 1, 0))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_strips.append(HomeLandmark.add_metal(panel, true).material as ShaderMaterial)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)
 	panel.add_child(row)
@@ -110,38 +122,44 @@ func _build_signature() -> void:
 	var emblem := TextureRect.new()
 	var crop := AtlasTexture.new()
 	crop.atlas = EMBLEM
-	crop.region = Rect2(153, 55, 460, 190)
+	crop.region = Rect2(126, 8, 528, 224)
 	emblem.texture = crop
 	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	emblem.size = Vector2(322, 133)
+	emblem.size = Vector2(334, 142)
 	emblem.mouse_filter = MOUSE_FILTER_IGNORE
 	_signature.add_child(emblem)
 	_signature.add_child(stats)
-	stats.position = Vector2(0, 136)
+	stats.position = Vector2(4, 148)
 	stats.add_theme_font_size_override("font_size", 12)
 	stats.add_theme_color_override("font_color", Color("33405d"))
 	stats.add_theme_color_override("font_outline_color", Color("f9fafdce"))
 	stats.add_theme_constant_override("outline_size", 3)
 
 func _layout() -> void:
-	cover.pivot_offset = size * 0.5
+	cover.pivot_offset = size * CORE
 	launch.origin = Vector2(size.x * 0.5 - 138, size.y - 134)
 	workshop.origin = Vector2(34, 126)
-	archive.origin = Vector2(size.x - 434, 130)
+	archive.origin = Vector2(size.x - 434, 146)
 	settings.origin = Vector2(size.x - 264, size.y * 0.3722)
 	leave.origin = size - Vector2(356, 174)
 	_place_controls()
 
 func set_reveal(progress: float, preview: bool) -> void:
 	_preview = preview
-	if preview:
+	# Skip the second full-screen grain pass while opaque title paper covers Home.
+	_film.visible = progress >= 1.0
+	_air.visible = progress >= 1.0
+	_grain.set_shader_parameter(&"preview_frame", 0.0 if preview else -1.0)
+	if preview or progress == 0.0:
 		_time = 0.0
 		for mark in _landmarks:
-			mark.highlight = 0.0
-			mark.queue_redraw()
-	var zoom := 1.0 + 0.07 * pow(clampf(2.0 - progress, 0.0, 1.0), 3.0)
+			mark.set_light(0.0, _time)
+		for strip in _strips:
+			strip.set_shader_parameter("sweep_time", _time)
+	# The reveal clock already eases out. Keep the artwork and optical reticle in phase.
+	var zoom := 1.0 + 0.09 * clampf(2.0 - progress, 0.0, 1.0)
 	cover.scale = Vector2.ONE * zoom
-	_entrance = clampf((progress - 1.57) / 0.43, 0.0, 1.0)
+	_entrance = clampf((progress - 1.34) / (TitleIntroOverlay.HOME_READY - 1.34), 0.0, 1.0)
 	_place_controls()
 	_air.queue_redraw()
 
@@ -153,10 +171,10 @@ func _place_controls() -> void:
 	_left.position = Vector2(16, 14 - (1.0 - bars) * 10)
 	_right.position = Vector2(size.x - 16 - _right.get_combined_minimum_size().x, _left.position.y)
 	_status.size.x = _right.get_combined_minimum_size().x
-	_status.position = _right.position + Vector2(0, 40)
+	_status.position = _right.position + Vector2(0, 71)
 	var seal := smoothstep(0.08, 0.75, _entrance)
 	_signature.modulate.a = seal
-	_signature.position = Vector2(28, size.y - 180 + (1.0 - seal) * 14)
+	_signature.position = Vector2(28, size.y - 186 + (1.0 - seal) * 14)
 	for i in _landmarks.size():
 		var mark := _landmarks[i]
 		var fade := smoothstep(0.09 + i * 0.09, 0.64 + i * 0.09, _entrance)
@@ -167,23 +185,34 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _preview or _entrance == 0.0:
 		return
 	_time += delta
+	for strip in _strips:
+		strip.set_shader_parameter(&"sweep_time", _time)
 	for mark in _landmarks:
-		var active := mark.is_hovered() or mark.has_focus(true)
+		var active := _entrance == 1.0 and (mark.is_hovered() or mark.has_focus(true))
 		var value := move_toward(mark.highlight, 1.0 if active else 0.0, delta * 6.0)
-		if mark.highlight != value:
-			mark.highlight = value
-			mark.queue_redraw()
+		mark.set_light(value, _time)
 	_air.queue_redraw()
 
 func _draw_air() -> void:
-	var center := size * Vector2(0.50, 0.49)
-	var radius := 148.0 * maxf(size.x / 1280.0, size.y / 720.0) * cover.scale.x
-	for i in 38:
-		var uv := Vector2(fposmod(0.618 * i + _time * 0.008 + 0.02 * sin(i + _time * 0.5), 1.0),
-			fposmod(i * 0.411 + _time * (0.013 + i % 6 * 0.003), 1.0))
-		var r := 0.7 + i % 4 * 0.5
-		_air.draw_circle(uv * size, r * 1.55, Color(0.34, 0.52, 0.97, 0.13), true, -1, true)
-		_air.draw_circle(uv * size, r, Color(Color.WHITE, 0.83), true, -1, true)
+	var center := size * CORE
+	var radius := 158.0 * maxf(size.x / 1280.0, size.y / 720.0) * cover.scale.x
+	for i in 42:
+		var depth := float(i % 3 + 1) / 3.0
+		var uv := Vector2(fposmod(0.618 * i + _time * depth * 0.015 + 0.02 * sin(i + _time * 0.5), 1.0),
+			fposmod(i * 0.411 + _time * (0.006 + depth * 0.023), 1.0))
+		var r := 0.42 + depth * 1.33
+		var pulse := 0.75 + 0.25 * sin(_time * 1.8 + i)
+		_air.draw_circle(uv * size, r * 1.5, Color(0.26, 0.44, 0.81, 0.28 * pulse), true, -1, true)
+		_air.draw_circle(uv * size, r, Color(Color.WHITE, pulse), true, -1, true)
+	var orbit := radius * 1.12
+	for i in 2:
+		var angle := 0.72 + PI * i - _time * 0.095
+		var node := center + Vector2.from_angle(angle) * orbit
+		_air.draw_arc(center, orbit, angle, angle + 2.69, 96, Color("35477861"), 1.0, true)
+		_air.draw_arc(center, orbit - 1.0, angle, angle + 0.72, 32, Color("e1efffc9"), 1.0, true)
+		_air.draw_circle(node, 4.0, Color("344d95"), true, -1, true)
+		_air.draw_circle(node, 3.1, Color("98b9ef"), true, -1, true)
+		_air.draw_circle(node - Vector2(0.8, 1.0), 1.7, Color.WHITE, true, -1, true)
 	for i in 4:
 		var start := _time * 0.045 + i * PI * 0.5
 		_air.draw_arc(center, radius, start, start + 1.34, 54, Color(BLUE, 0.26), 1.0, true)
@@ -196,10 +225,17 @@ func _draw_air() -> void:
 		if mark.highlight > 0.0:
 			var target := mark.position + mark.size * 0.5 + mark.lift()
 			var direction := (target - center).normalized()
-			var half := mark.size * 0.5 + Vector2(10, 10)
+			var half := mark.size * 0.5 + Vector2(14, 14)
+			if mark == launch:
+				half.y += 19.0
 			var distance := 1.0 / maxf(absf(direction.x) / half.x, absf(direction.y) / half.y)
 			var node := center.lerp(target - direction * distance, smoothstep(0.0, 1.0, mark.highlight))
 			var ink := Color(BLUE, mark.highlight * 0.86)
-			_air.draw_line(center, node, ink, 1.15, true)
-			_air.draw_circle(node, 6.0, ink, false, 1.3, true)
-			_air.draw_circle(node, 2.8, ink, true, -1, true)
+			var normal := direction.orthogonal()
+			_air.draw_line(center, node, Color(Color.WHITE, ink.a * 0.69), 2.8, true)
+			_air.draw_line(center, node, ink, 1.1, true)
+			_air.draw_circle(node, 9.0, ink, false, 1.0, true)
+			_air.draw_circle(node, 5.0, ink, false, 1.0, true)
+			_air.draw_circle(node, 1.9, ink, true, -1, true)
+			_air.draw_line(node + normal * 7.0, node + normal * 14.0, ink, 1.0, true)
+			_air.draw_line(node - normal * 7.0, node - normal * 14.0, ink, 1.0, true)

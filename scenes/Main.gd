@@ -28,6 +28,7 @@ var _selected_bench_id: int = -1
 var _selected_grid_cell: int = -1
 var _bench_render_key: String = ""
 var _toast_timer: float = 0.0
+var _home_portal: bool = false
 var _tutorial: TutorialOverlay
 var _tutorial_paused := false
 var _tutorial_step := 0
@@ -103,6 +104,7 @@ func _ready() -> void:
 	_build_ui_tree()
 	_load_preferences()
 	_init_simulation()
+	_home_portal = DisplayServer.get_name() != "headless"
 	_refresh_all_views()
 	if _hub_view.visible:
 		_title_intro.show_title()
@@ -286,7 +288,7 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0 and _toast_lbl:
 			_toast_lbl.visible = false
 
-	if _sim == null or _tutorial_paused:
+	if _sim == null or _tutorial_paused or _home_portal:
 		return
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
 		if _tutorial_pending and not _combat_explained:
@@ -337,6 +339,7 @@ func _build_ui_tree() -> void:
 	_title_intro = TitleIntroOverlay.new()
 	add_child(_title_intro)
 	_title_intro.progress_changed.connect(play_home_entrance)
+	_title_intro.home_lock_changed.connect(_sync_home_input)
 	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial, _title_intro]:
 		overlay.visibility_changed.connect(_sync_home_input)
 
@@ -449,7 +452,7 @@ func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
 
 func _sync_home_input() -> void:
 	var blocked := _workshop_overlay.visible or _archive_overlay.visible or _settings_overlay.visible \
-		or _help_overlay.visible or _tutorial.visible or _title_intro.visible
+		or _help_overlay.visible or _tutorial.visible or _title_intro.blocks_home()
 	_hub_view.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if blocked else FOCUS_BEHAVIOR_INHERITED
 	_hub_view.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if blocked else MOUSE_BEHAVIOR_INHERITED
 	$AtmosphereVignette.visible = not (_hub_view.visible or _title_intro.visible)
@@ -966,22 +969,23 @@ func _refresh_all_views() -> void:
 	if _last_snapshot.is_empty():
 		return
 	var phase := str(_last_snapshot.get("phase", "HUB"))
-	_hub_view.visible = (phase == "HUB")
-	$AtmosphereVignette.visible = phase != "HUB" and not _title_intro.visible
-	$CorridorBackdrop.visible = phase != "HUB"
-	_battle_view.visible = (phase != "HUB")
-	_reward_overlay.visible = (phase == "REWARD_PICK")
-	_summary_overlay.visible = (phase == "RUN_SUMMARY")
+	var show_home := (phase == "HUB") or _home_portal
+	_hub_view.visible = show_home
+	$AtmosphereVignette.visible = not show_home and not _title_intro.visible
+	$CorridorBackdrop.visible = not show_home
+	_battle_view.visible = not show_home
+	_reward_overlay.visible = (not show_home) and (phase == "REWARD_PICK")
+	_summary_overlay.visible = (not show_home) and (phase == "RUN_SUMMARY")
 
-	if phase == "HUB":
+	if show_home:
 		_refresh_hub_view()
 	else:
 		_refresh_battle_view(phase)
-	if phase == "REWARD_PICK":
-		_refresh_reward_overlay()
-	elif phase == "RUN_SUMMARY":
-		_refresh_summary_overlay()
-	_check_tutorial(phase)
+		if phase == "REWARD_PICK":
+			_refresh_reward_overlay()
+		elif phase == "RUN_SUMMARY":
+			_refresh_summary_overlay()
+		_check_tutorial(phase)
 
 func _refresh_hub_view() -> void:
 	var essence := int(_last_snapshot.get("currency_essence", 0))
@@ -1036,9 +1040,21 @@ func _refresh_hub_view() -> void:
 		_hub_grid_desc.text = "下级解封：%s（扩展城门后方阵眼蓝图空间）" % str(gnxt.get("label", "扩容"))
 		_hub_grid_btn.text = "消耗 %d 灵髓解封" % gcost
 		_hub_grid_btn.disabled = (essence < gcost)
+	var active_dive := str(_last_snapshot.get("phase", "HUB")) != "HUB"
+	if active_dive:
+		_hub_dmg_btn.disabled = true
+		_hub_grid_btn.disabled = true
+		_hub_dmg_btn.text = "探索进行中 · 撤离后可改装"
+		_hub_grid_btn.text = "探索进行中 · 撤离后可解封"
+		_hub_view.launch.heading = "继续深渊"
+		_hub_view.launch.caption = "继续第 %d 波探索 · RESUME DIVE" % int(_last_snapshot.get("wave", 1))
+	else:
+		_hub_view.launch.heading = "接入深渊"
+		_hub_view.launch.caption = "开始游戏 · LAUNCH EXPEDITION"
+	_hub_view.launch.queue_redraw()
 	_workshop_balance.text = _hub_currency_lbl.text
 	_hub_view.workshop.caption = "工坊校准 · 刻蚀Lv.%d / 阵眼%d格" % [dmg_lv, cur_cells]
-	_hub_view.workshop.available = not (_hub_grid_btn.disabled and _hub_dmg_btn.disabled)
+	_hub_view.workshop.available = (not active_dive) and not (_hub_grid_btn.disabled and _hub_dmg_btn.disabled)
 	_hub_view.workshop.queue_redraw()
 
 func _refresh_battle_view(phase: String) -> void:
@@ -1447,6 +1463,10 @@ func _item_name(kind: String, tid: int) -> String:
 
 func _on_start_run_pressed() -> void:
 	AudioManager.play_sfx("sfx_place", 0.9)
+	_home_portal = false
+	if str(_last_snapshot.get("phase", "HUB")) != "HUB":
+		_refresh_all_views()
+		return
 	var seed_val := int(Time.get_ticks_usec()) ^ int(Time.get_unix_time_from_system())
 	if seed_val <= 0:
 		seed_val = 2026121301

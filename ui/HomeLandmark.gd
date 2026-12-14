@@ -1,8 +1,9 @@
 class_name HomeLandmark
 extends Button
 
-const BLUE := Color("1430ff")
+const BLUE := Color("0e2eff")
 const INK := Color("10182c")
+const METAL := preload("res://assets/shaders/metallic_plaque.gdshader")
 
 var index: int
 var heading: String
@@ -13,6 +14,24 @@ var highlight := 0.0
 var origin: Vector2
 var _heading_font := FontVariation.new()
 var _tag_font := FontVariation.new()
+var _surface: ColorRect
+var _metal: ShaderMaterial
+
+# Shared by the navigation plates, utility bars and dialog headers.
+static func add_metal(host: Control, dark: bool, behind := false) -> ColorRect:
+	var plate := ColorRect.new()
+	plate.name = "BrushedMetal"
+	plate.mouse_filter = MOUSE_FILTER_IGNORE
+	plate.show_behind_parent = behind
+	var shader_material := ShaderMaterial.new()
+	shader_material.shader = METAL
+	shader_material.set_shader_parameter("is_hero", 1.0 if dark else 0.0)
+	plate.material = shader_material
+	host.add_child(plate)
+	plate.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	plate.resized.connect(func() -> void: shader_material.set_shader_parameter("rect_size", plate.size))
+	shader_material.set_shader_parameter("rect_size", plate.size)
+	return plate
 
 func _init(number: int, code: String, title: String, detail: String) -> void:
 	index = number
@@ -30,34 +49,48 @@ func _init(number: int, code: String, title: String, detail: String) -> void:
 	_tag_font.base_font = ThemeFactory.TYPEFACE
 	_tag_font.variation_embolden = 0.4
 	_tag_font.spacing_glyph = 1
+	_surface = add_metal(self, index == 1, true)
+	_metal = _surface.material as ShaderMaterial
+
+func set_light(value: float, seconds: float) -> void:
+	_metal.set_shader_parameter(&"sweep_time", seconds)
+	if value != highlight:
+		highlight = value
+		_surface.position = lift()
+		_metal.set_shader_parameter(&"hover", highlight)
+		queue_redraw()
 
 func lift() -> Vector2:
-	return Vector2.UP * roundf(4.0 * highlight)
+	return Vector2.UP * (4.0 * smoothstep(0.0, 1.0, highlight))
 
 func _draw() -> void:
 	# Lift the ink while the button's hit area stays still.
 	draw_set_transform(lift())
 	var hero := index == 1
-	var edge := Color("50638790").lerp(BLUE, highlight)
-	var fill := Color("f8fbffcc").lerp(Color("ffffffee"), highlight)
-	var accent := BLUE
-	var x := 17.0
-	if hero:
-		edge = INK
-		fill = Color("0c1324f5").lerp(Color("132b93"), highlight)
-		accent = Color("a6caff")
-		x = 25.0
-	if button_pressed:
-		fill = fill.darkened(0.12)
+	var edge := Color("62789e80").lerp(BLUE, highlight)
+	var accent := Color("a6caff") if hero else BLUE
+	var x := 25.0 if hero else 17.0
 	var rect := Rect2(Vector2.ZERO, size)
-	draw_rect(rect, fill)
-	draw_rect(rect, edge, false, 1.0)
+	if button_pressed:
+		draw_rect(rect, Color(INK, 0.14))
+	draw_rect(rect.grow(0.5), edge, false, 1.0)
 	draw_rect(Rect2(0, 0, 5 if hero else 3, size.y), BLUE)
-	draw_rect(Rect2(0, size.y - 3, size.x if hero else 24 + 42 * highlight, 3), BLUE)
-	# Instrument graduations on the right cut edge.
+	var rule := lerpf(0.42 if hero else 0.13, 1.0, smoothstep(0.0, 1.0, highlight))
+	draw_rect(Rect2(0, size.y - 3, roundf(size.x * rule), 3), BLUE)
+	var register := Color(accent, 0.68)
+	draw_rect(Rect2(7, 4, 7, 1), register)
+	draw_rect(Rect2(7, 4, 1, 7), register)
+	draw_rect(Rect2(size.x - 11, 4, 7, 1), register)
+	draw_rect(Rect2(size.x - 5, 4, 1, 7), register)
+	draw_rect(Rect2(size.x - 11, size.y - 6, 7, 1), register)
+	draw_rect(Rect2(size.x - 5, size.y - 12, 1, 7), register)
 	for i in 4:
-		draw_rect(Rect2(size.x - 6, size.y - 8 - 4 * i, 6 if i == 0 else 3, 1), accent)
+		draw_rect(Rect2(size.x - 8, size.y - 16 - 4 * i, 6 if i == 0 else 3, 1), accent)
 	draw_string(_tag_font, Vector2(x, 16), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, accent)
+	if not available:
+		var stamp := "47°N·128°E" if hero else "SYNC.OK"
+		draw_string(_tag_font, Vector2(size.x - 82, 16), stamp, HORIZONTAL_ALIGNMENT_RIGHT,
+			66, 9, Color("bfd8ff") if hero else Color("455878"))
 	draw_string(_heading_font, Vector2(x - 1, 48 if hero else 44), heading,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 28 if hero else 22, Color.WHITE if hero else INK)
 	draw_string(ThemeFactory.TYPEFACE, Vector2(x, size.y - 11), caption,
@@ -75,6 +108,8 @@ func _draw() -> void:
 		_draw_symbol(Vector2(size.x - 30, 37), accent)
 	if available:
 		draw_rect(Rect2(size.x - 54, -6, 54, 19), BLUE)
+		draw_rect(Rect2(size.x - 54, -6, 54, 1), Color("a0d2ff"))
+		draw_rect(Rect2(size.x - 54, 12, 54, 1), Color("081589"))
 		draw_string(_tag_font, Vector2(size.x - 45, 8), "可校准", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 
 func _diamond(p: Vector2, r: float, color: Color) -> void:
