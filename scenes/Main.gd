@@ -40,7 +40,15 @@ var _bench_scroll: ScrollContainer
 var _first_relic_card: Button
 
 # UI Views
-var _hub_view: Control
+var _hub_view: HomeScreen
+var _title_intro: TitleIntroOverlay
+var _workshop_overlay: HomePanel
+var _archive_overlay: ArchivePanel
+var _settings_overlay: HomePanel
+var _workshop_balance: Label
+var _settings_audio: Button
+var _settings_speed: Button
+var _settings_display: Button
 var _battle_view: VBoxContainer
 var _reward_overlay: ColorRect
 var _summary_overlay: ColorRect
@@ -89,11 +97,15 @@ func _ready() -> void:
 	theme = ThemeFactory.build_theme()
 	_apply_safe_area_margins()
 	PlatformAdapter.back_requested.connect(_on_android_back)
+	get_tree().set_quit_on_go_back(false)
 
 	_load_ssot_data()
 	_build_ui_tree()
+	_load_preferences()
 	_init_simulation()
 	_refresh_all_views()
+	if _hub_view.visible:
+		_title_intro.show_title()
 
 func _apply_safe_area_margins() -> void:
 	var insets := PlatformAdapter.get_safe_area_insets()
@@ -304,10 +316,13 @@ func _build_ui_tree() -> void:
 
 	_toast_lbl = Label.new()
 	_toast_lbl.visible = false
+	_toast_lbl.mouse_filter = MOUSE_FILTER_IGNORE
+	_toast_lbl.z_index = 1
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.anchor_left = 0.25
 	_toast_lbl.anchor_right = 0.75
 	_toast_lbl.anchor_top = 0.08
+	_toast_lbl.anchor_bottom = 0.08
 	_toast_lbl.offset_bottom = 38
 	_toast_lbl.add_theme_font_size_override("font_size", 14)
 	_toast_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
@@ -319,6 +334,11 @@ func _build_ui_tree() -> void:
 	_tutorial.advance.connect(_advance_tutorial)
 	_tutorial.skip.connect(_finish_tutorial)
 	_tutorial_pending = DisplayServer.get_name() != "headless" and not TutorialOverlay.seen()
+	_title_intro = TitleIntroOverlay.new()
+	add_child(_title_intro)
+	_title_intro.progress_changed.connect(play_home_entrance)
+	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial, _title_intro]:
+		overlay.visibility_changed.connect(_sync_home_input)
 
 func _tutorial_button() -> Button:
 	var btn := Button.new()
@@ -326,11 +346,13 @@ func _tutorial_button() -> Button:
 	btn.custom_minimum_size = Vector2(78, 30)
 	btn.add_theme_font_size_override("font_size", 13)
 	ThemeFactory.style_primary_button(btn, ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, ThemeFactory.COL_KLEIN_DEEP)
-	btn.pressed.connect(func() -> void:
-		_tutorial_replay = true
-		_show_tutorial(1)
-	)
+	btn.pressed.connect(_replay_tutorial)
 	return btn
+
+func _replay_tutorial() -> void:
+	_settings_overlay.hide()
+	_tutorial_replay = true
+	_show_tutorial(1)
 
 func _check_tutorial(phase: String) -> void:
 	if not _tutorial_pending or _tutorial.visible or _help_overlay.visible:
@@ -397,214 +419,134 @@ func _finish_tutorial() -> void:
 		TutorialOverlay.mark_seen()
 
 func _build_hub_view() -> void:
-	_hub_view = Control.new()
-	_hub_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_content_host.add_child(_hub_view)
-
-	# Full-bleed Risograph Klein-Blue Exhibition Poster
-	_hub_cover_tex = TextureRect.new()
-	_hub_cover_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hub_cover_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_hub_cover_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	if ResourceLoader.exists("res://assets/art/cover_monolith.png"):
-		_hub_cover_tex.texture = load("res://assets/art/cover_monolith.png")
-	_hub_view.add_child(_hub_cover_tex)
-
-	# Crisp outer editorial magazine frame
-	var outer_border := PanelContainer.new()
-	outer_border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	outer_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	outer_border.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0, 0, 0, 0), ThemeFactory.COL_INK, 0, 2, 0))
-	_hub_view.add_child(outer_border)
-
-	var main_hbox := HBoxContainer.new()
-	main_hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	main_hbox.add_theme_constant_override("separation", 20)
-	_hub_view.add_child(main_hbox)
-
-	# LEFT 54%: Editorial Title Spread + Artwork Showcase (Bluepoch Asymmetric Magazine Layout!)
-	var left_pad := MarginContainer.new()
-	left_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_pad.size_flags_stretch_ratio = 1.22
-	left_pad.add_theme_constant_override("margin_left", 28)
-	left_pad.add_theme_constant_override("margin_top", 22)
-	left_pad.add_theme_constant_override("margin_bottom", 26)
-	main_hbox.add_child(left_pad)
-
-	var left_vb := VBoxContainer.new()
-	left_vb.add_theme_constant_override("separation", 8)
-	left_pad.add_child(left_vb)
-
-	# Top Editorial Index Stamp (Bluepoch Type-as-Graphic!)
-	var top_tag_row := HBoxContainer.new()
-	top_tag_row.add_theme_constant_override("separation", 0)
-	left_vb.add_child(top_tag_row)
-
-	var stamp_blue := Label.new()
-	stamp_blue.text = "  ISSUE 02 // ARCHIVE  "
-	ThemeFactory.heading(stamp_blue, 12, 1)
-	stamp_blue.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
-	stamp_blue.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_KLEIN, ThemeFactory.COL_INK, 0, 1, 5))
-	top_tag_row.add_child(stamp_blue)
-
-	var stamp_ink := Label.new()
-	stamp_ink.text = "  RUNELINE · ABYSSAL EXTRACTION  "
-	stamp_ink.add_theme_font_size_override("font_size", 12)
-	stamp_ink.add_theme_color_override("font_color", ThemeFactory.COL_INK)
-	stamp_ink.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 0, 1, 5))
-	top_tag_row.add_child(stamp_ink)
-
-	var spacer_l := Control.new()
-	spacer_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_vb.add_child(spacer_l)
-
-	# Hidden ref kept for E2E compatibility
+	_hub_view = HomeScreen.new()
+	add_child(_hub_view)
+	_hub_cover_tex = _hub_view.cover
+	_hub_currency_lbl = _hub_view.currency
+	_hub_stats_lbl = _hub_view.stats
 	_hub_agent_tex = TextureRect.new()
-	_hub_agent_tex.visible = false
-	if ResourceLoader.exists("res://assets/art/agent_01_neutral.png"):
-		_hub_agent_tex.texture = load("res://assets/art/agent_01_neutral.png")
-	left_vb.add_child(_hub_agent_tex)
+	_hub_agent_tex.texture = preload("res://assets/art/agent_01_neutral.png")
+	_hub_agent_tex.hide()
+	_hub_view.add_child(_hub_agent_tex)
 
-	# Editorial Magazine Title Plate with Hard Offset Carbon-Ink Print Shadow
-	var title_box := PanelContainer.new()
-	title_box.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(Color("f5f4ef", 0.95), ThemeFactory.COL_INK, 2, 16, 5))
-	left_vb.add_child(title_box)
-	var tvb := VBoxContainer.new()
-	tvb.add_theme_constant_override("separation", 5)
-	title_box.add_child(tvb)
+	_build_workshop()
+	_build_settings()
+	_archive_overlay = ArchivePanel.new()
+	add_child(_archive_overlay)
+	_archive_overlay.reset_confirmed.connect(_reset_archive)
+	_hub_view.replay.pressed.connect(_return_to_title)
+	_hub_view.tutorial.pressed.connect(_replay_tutorial)
+	_hub_view.manual.pressed.connect(func() -> void: _help_overlay.show())
+	_hub_view.mute.pressed.connect(_on_toggle_mute)
+	_hub_view.launch.pressed.connect(_on_start_run_pressed)
+	_hub_view.workshop.pressed.connect(_workshop_overlay.present)
+	_hub_view.archive.pressed.connect(func() -> void: _archive_overlay.inspect(_last_snapshot))
+	_hub_view.settings.pressed.connect(_settings_overlay.present)
+	_hub_view.leave.pressed.connect(_save_and_exit)
 
-	var title := Label.new()
-	title.text = "灵纹产线：深渊撤离"
-	ThemeFactory.heading(title, 34, 1)
-	title.add_theme_color_override("font_color", ThemeFactory.COL_INK)
-	tvb.add_child(title)
+func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
+	_hub_view.set_reveal(progress, preview)
 
-	var subtitle := Label.new()
-	subtitle.text = "城门重炮防线  ×  8×6 城后阵眼蓝图  ×  奇物精炼撤离"
-	subtitle.add_theme_font_size_override("font_size", 14)
-	subtitle.add_theme_color_override("font_color", ThemeFactory.COL_KLEIN)
-	tvb.add_child(subtitle)
+func _sync_home_input() -> void:
+	var blocked := _workshop_overlay.visible or _archive_overlay.visible or _settings_overlay.visible \
+		or _help_overlay.visible or _tutorial.visible or _title_intro.visible
+	_hub_view.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if blocked else FOCUS_BEHAVIOR_INHERITED
+	_hub_view.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if blocked else MOUSE_BEHAVIOR_INHERITED
+	$AtmosphereVignette.visible = not (_hub_view.visible or _title_intro.visible)
 
-	_hub_stats_lbl = Label.new()
-	_hub_stats_lbl.add_theme_font_size_override("font_size", 12)
-	_hub_stats_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
-	tvb.add_child(_hub_stats_lbl)
+func _return_to_title() -> void:
+	_settings_overlay.hide()
+	_title_intro.show_title(true)
 
-	# RIGHT 46%: Bluepoch Archival Folio Workshop Dock
-	var right_pad := MarginContainer.new()
-	right_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_pad.size_flags_stretch_ratio = 1.0
-	right_pad.add_theme_constant_override("margin_right", 26)
-	right_pad.add_theme_constant_override("margin_top", 22)
-	right_pad.add_theme_constant_override("margin_bottom", 26)
-	main_hbox.add_child(right_pad)
-
-	var dock := PanelContainer.new()
-	dock.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(Color("f4f3ee", 0.96), ThemeFactory.COL_INK, 2, 18, 5))
-	right_pad.add_child(dock)
-
-	var rvb := VBoxContainer.new()
-	rvb.add_theme_constant_override("separation", 12)
-	dock.add_child(rvb)
-
-	# Solid Carbon-Ink Header Ribbon
-	var ribbon := PanelContainer.new()
-	ribbon.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 1, 8))
-	rvb.add_child(ribbon)
-	var rib_row := HBoxContainer.new()
-	rib_row.add_theme_constant_override("separation", 10)
-	ribbon.add_child(rib_row)
-
-	_hub_currency_lbl = Label.new()
-	_hub_currency_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hub_currency_lbl.add_theme_font_size_override("font_size", 20)
-	_hub_currency_lbl.add_theme_color_override("font_color", ThemeFactory.COL_PAPER_CARD)
-	rib_row.add_child(_hub_currency_lbl)
-
-	var help_btn := Button.new()
-	help_btn.text = "档案说明"
-	help_btn.custom_minimum_size = Vector2(84, 30)
-	help_btn.add_theme_font_size_override("font_size", 13)
-	ThemeFactory.style_primary_button(help_btn, ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, ThemeFactory.COL_INK)
-	help_btn.pressed.connect(func() -> void: _help_overlay.visible = true)
-	rib_row.add_child(_tutorial_button())
-	rib_row.add_child(help_btn)
-
-	# Upgrade Card 01: Core Etching (500001)
-	var dmg_card := PanelContainer.new()
-	dmg_card.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 1, 13, 3))
-	rvb.add_child(dmg_card)
-	var dvb := VBoxContainer.new()
-	dvb.add_theme_constant_override("separation", 7)
-	dmg_card.add_child(dvb)
-
-	var d_idx := Label.new()
-	d_idx.text = "FILE 01 // ORDNANCE CALIBRATION"
-	d_idx.add_theme_font_size_override("font_size", 11)
-	d_idx.add_theme_color_override("font_color", ThemeFactory.COL_KLEIN)
-	dvb.add_child(d_idx)
-
-	_hub_dmg_title = Label.new()
-	_hub_dmg_title.add_theme_font_size_override("font_size", 17)
-	_hub_dmg_title.add_theme_color_override("font_color", ThemeFactory.COL_INK)
-	dvb.add_child(_hub_dmg_title)
-
-	_hub_dmg_desc = Label.new()
-	_hub_dmg_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hub_dmg_desc.add_theme_font_size_override("font_size", 13)
-	_hub_dmg_desc.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
-	dvb.add_child(_hub_dmg_desc)
-
-	_hub_dmg_btn = Button.new()
-	_hub_dmg_btn.custom_minimum_size = Vector2(0, 40)
-	_hub_dmg_btn.add_theme_font_size_override("font_size", 14)
-	ThemeFactory.style_primary_button(_hub_dmg_btn, ThemeFactory.COL_PAPER, ThemeFactory.COL_INK, ThemeFactory.COL_INK)
+func _build_workshop() -> void:
+	_workshop_overlay = HomePanel.new("核心改装", "CORE WORKSHOP", 640)
+	add_child(_workshop_overlay)
+	var panel := _workshop_overlay
+	_workshop_balance = panel.label(panel.body, "", 15, HomePanel.BLUE)
+	var damage := panel.card(panel.body)
+	panel.label(damage, "500001   /   CORE ETCHING", 11, HomePanel.BLUE)
+	_hub_dmg_title = panel.label(damage, "", 18, HomePanel.INK)
+	_hub_dmg_desc = panel.label(damage, "")
+	_hub_dmg_btn = panel.action(damage, "", true)
 	_hub_dmg_btn.pressed.connect(func() -> void: _dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": 500001}))
-	dvb.add_child(_hub_dmg_btn)
-
-	# Upgrade Card 02: Grid Expansion (500002)
-	var grid_card := PanelContainer.new()
-	grid_card.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 1, 13, 3))
-	rvb.add_child(grid_card)
-	var gvb := VBoxContainer.new()
-	gvb.add_theme_constant_override("separation", 7)
-	grid_card.add_child(gvb)
-
-	var g_idx := Label.new()
-	g_idx.text = "FILE 02 // MATRIX ARCHITECTURE"
-	g_idx.add_theme_font_size_override("font_size", 11)
-	g_idx.add_theme_color_override("font_color", ThemeFactory.COL_KLEIN)
-	gvb.add_child(g_idx)
-
-	_hub_grid_title = Label.new()
-	_hub_grid_title.add_theme_font_size_override("font_size", 17)
-	_hub_grid_title.add_theme_color_override("font_color", ThemeFactory.COL_INK)
-	gvb.add_child(_hub_grid_title)
-
-	_hub_grid_desc = Label.new()
-	_hub_grid_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hub_grid_desc.add_theme_font_size_override("font_size", 13)
-	_hub_grid_desc.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
-	gvb.add_child(_hub_grid_desc)
-
-	_hub_grid_btn = Button.new()
-	_hub_grid_btn.custom_minimum_size = Vector2(0, 40)
-	_hub_grid_btn.add_theme_font_size_override("font_size", 14)
-	ThemeFactory.style_primary_button(_hub_grid_btn, ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, ThemeFactory.COL_KLEIN)
+	var grid := panel.card(panel.body)
+	panel.label(grid, "500002   /   GRID EXPANSION", 11, HomePanel.BLUE)
+	_hub_grid_title = panel.label(grid, "", 18, HomePanel.INK)
+	_hub_grid_desc = panel.label(grid, "")
+	_hub_grid_btn = panel.action(grid, "", true)
 	_hub_grid_btn.pressed.connect(func() -> void: _dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": 500002}))
-	gvb.add_child(_hub_grid_btn)
 
-	var spacer_r := Control.new()
-	spacer_r.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rvb.add_child(spacer_r)
+func _reset_archive() -> void:
+	if not _archive_overlay.visible or not _hub_view.visible:
+		return
+	var path := PlatformAdapter.SAVE_PATH
+	if FileAccess.file_exists(path) and DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+		_show_toast("清档失败 · 请检查存储权限")
+		return
+	_archive_overlay.hide()
+	_last_reward_event = {}
+	_selected_bench_id = -1
+	_selected_grid_cell = -1
+	_bench_render_key = ""
+	_grid_board.clear_selection()
+	_combat_stage.reset_stage()
+	_init_simulation()
+	_refresh_all_views()
+	_show_toast("档案已重置 · 雪原终端已重新接入")
 
-	var start_btn := Button.new()
-	start_btn.custom_minimum_size = Vector2(0, 56)
-	start_btn.text = "DEPLOY  //  开启深渊下潜"
-	start_btn.add_theme_font_size_override("font_size", 19)
-	ThemeFactory.style_klein_cta(start_btn)
-	start_btn.pressed.connect(_on_start_run_pressed)
-	rvb.add_child(start_btn)
+func _build_settings() -> void:
+	_settings_overlay = HomePanel.new("终端校准", "SYSTEM CONFIG", 540)
+	add_child(_settings_overlay)
+	var panel := _settings_overlay
+	_settings_audio = panel.option("音效与环境音")
+	_settings_audio.pressed.connect(_on_toggle_mute)
+	_settings_speed = panel.option("默认战斗倍速")
+	_settings_speed.pressed.connect(_cycle_speed)
+	_settings_display = panel.option("显示模式")
+	_settings_display.disabled = OS.has_feature("web")
+	_settings_display.pressed.connect(_toggle_fullscreen)
+	panel.action(panel.body, "重新演练 5 步玩法教学").pressed.connect(_replay_tutorial)
+	panel.action(panel.body, "重播雪原开场动画", true).pressed.connect(_return_to_title)
+
+func _load_preferences() -> void:
+	var prefs := TutorialOverlay._preferences()
+	AudioManager.set_muted(bool(prefs.get("muted", false)))
+	_combat_speed = clampi(int(prefs.get("combat_speed", 1)), 1, 3)
+	if not OS.has_feature("web") and DisplayServer.get_name() != "headless" and prefs.has("fullscreen"):
+		get_window().mode = Window.MODE_FULLSCREEN if prefs.fullscreen else Window.MODE_WINDOWED
+	_sync_preferences()
+
+func _sync_preferences() -> void:
+	_mute_btn.text = "已静音" if AudioManager.muted else "音效开"
+	_hub_view.mute.text = _mute_btn.text
+	_settings_audio.text = "已静音" if AudioManager.muted else "开启"
+	_speed_btn.text = "%dx" % _combat_speed
+	_settings_speed.text = _speed_btn.text
+	_settings_display.text = "全屏" if get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else "窗口化"
+	if OS.has_feature("web"):
+		_settings_display.text = "由浏览器管理"
+
+func _cycle_speed() -> void:
+	_combat_speed = _combat_speed % 3 + 1
+	TutorialOverlay.merge_preferences({"combat_speed": _combat_speed})
+	_sync_preferences()
+
+func _toggle_fullscreen() -> void:
+	if OS.has_feature("web"):
+		return
+	var fullscreen := get_window().mode not in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+	get_window().mode = Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
+	TutorialOverlay.merge_preferences({"fullscreen": fullscreen})
+	_sync_preferences()
+
+func _save_and_exit() -> void:
+	if not _persist_save():
+		return
+	if OS.has_feature("web"):
+		_return_to_title()
+		_show_toast("档案已安全归档 · 已返回雪原封面")
+	else:
+		get_tree().quit()
 
 func _build_battle_view() -> void:
 	_battle_view = VBoxContainer.new()
@@ -667,10 +609,7 @@ func _build_battle_view() -> void:
 	_speed_btn.custom_minimum_size = Vector2(46, 28)
 	_speed_btn.add_theme_font_size_override("font_size", 13)
 	ThemeFactory.style_ink_pill(_speed_btn)
-	_speed_btn.pressed.connect(func() -> void:
-		_combat_speed = 2 if _combat_speed == 1 else (3 if _combat_speed == 2 else 1)
-		_speed_btn.text = "%dx" % _combat_speed
-	)
+	_speed_btn.pressed.connect(_cycle_speed)
 	hud.add_child(_speed_btn)
 
 	_mute_btn = Button.new()
@@ -1028,6 +967,8 @@ func _refresh_all_views() -> void:
 		return
 	var phase := str(_last_snapshot.get("phase", "HUB"))
 	_hub_view.visible = (phase == "HUB")
+	$AtmosphereVignette.visible = phase != "HUB" and not _title_intro.visible
+	$CorridorBackdrop.visible = phase != "HUB"
 	_battle_view.visible = (phase != "HUB")
 	_reward_overlay.visible = (phase == "REWARD_PICK")
 	_summary_overlay.visible = (phase == "RUN_SUMMARY")
@@ -1095,6 +1036,10 @@ func _refresh_hub_view() -> void:
 		_hub_grid_desc.text = "下级解封：%s（扩展城门后方阵眼蓝图空间）" % str(gnxt.get("label", "扩容"))
 		_hub_grid_btn.text = "消耗 %d 灵髓解封" % gcost
 		_hub_grid_btn.disabled = (essence < gcost)
+	_workshop_balance.text = _hub_currency_lbl.text
+	_hub_view.workshop.caption = "工坊校准 · 刻蚀Lv.%d / 阵眼%d格" % [dmg_lv, cur_cells]
+	_hub_view.workshop.available = not (_hub_grid_btn.disabled and _hub_dmg_btn.disabled)
+	_hub_view.workshop.queue_redraw()
 
 func _refresh_battle_view(phase: String) -> void:
 	var wave := int(_last_snapshot.get("wave", 1))
@@ -1515,13 +1460,25 @@ func _on_start_run_pressed() -> void:
 
 func _on_toggle_mute() -> void:
 	AudioManager.set_muted(not AudioManager.muted)
-	_mute_btn.text = "已静音" if AudioManager.muted else "音效开"
+	TutorialOverlay.merge_preferences({"muted": AudioManager.muted})
+	_sync_preferences()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_on_android_back()
+		get_viewport().set_input_as_handled()
 
 func _on_android_back() -> void:
 	if _tutorial.visible:
 		_finish_tutorial()
 	elif _help_overlay.visible:
 		_help_overlay.visible = false
+	elif _workshop_overlay.visible:
+		_workshop_overlay.hide()
+	elif _archive_overlay.visible:
+		_archive_overlay.hide()
+	elif _settings_overlay.visible:
+		_settings_overlay.hide()
 	elif str(_last_snapshot.get("phase", "")) == "PREP":
 		_selected_bench_id = -1
 		_selected_grid_cell = -1

@@ -1,0 +1,205 @@
+class_name HomeScreen
+extends Control
+
+const BLUE := Color("1430ff")
+const WORLD := preload("res://assets/art/home_world.png")
+const EMBLEM := preload("res://assets/art/home_title_emblem.png")
+
+var cover := TextureRect.new()
+var currency := Label.new()
+var stats := Label.new()
+var mute := Button.new()
+var replay := Button.new()
+var tutorial := Button.new()
+var manual := Button.new()
+var launch := HomeLandmark.new(1, "INITIATE DIVE", "接入深渊", "开始游戏 · LAUNCH EXPEDITION")
+var workshop := HomeLandmark.new(2, "CORE WORKSHOP", "核心改装", "")
+var archive := HomeLandmark.new(3, "ARCHIVE LOG", "档案回溯", "查看存档 · 战绩与蓝图")
+var settings := HomeLandmark.new(4, "SYSTEM CONFIG", "终端校准", "系统设置 · 音频与显示")
+var leave := HomeLandmark.new(5, "TERMINATE LINK", "断开连接", "退出游戏 · SAVE & EXIT")
+var _air := Control.new()
+var _left := PanelContainer.new()
+var _right := PanelContainer.new()
+var _status := Label.new()
+var _signature := Control.new()
+var _landmarks: Array[HomeLandmark]
+var _time := 0.0
+var _entrance := 1.0
+var _preview := false
+
+func _ready() -> void:
+	name = "HomeScreen"
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(cover)
+	cover.texture = WORLD
+	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	cover.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_air)
+	_air.name = "HomeAtmosphere"
+	_air.mouse_filter = MOUSE_FILTER_IGNORE
+	_air.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_air.draw.connect(_draw_air)
+	_build_strips()
+	_build_signature()
+	_landmarks = [workshop, archive, settings, leave, launch]
+	for mark in _landmarks:
+		add_child(mark)
+	launch.size = Vector2(276, 84)
+	workshop.size = Vector2(224, 78)
+	archive.size = Vector2(218, 74)
+	settings.size = Vector2(218, 74)
+	leave.size = Vector2(218, 72)
+	resized.connect(_layout)
+	_layout()
+
+func _strip(panel: PanelContainer) -> HBoxContainer:
+	add_child(panel)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("0b1326df"), Color("7e94bc99"), 0, 1, 0))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	panel.add_child(row)
+	return row
+
+func _utility(row: HBoxContainer, button: Button, title: String, width: int) -> void:
+	if row.get_child_count():
+		_divider(row)
+	row.add_child(button)
+	button.custom_minimum_size = Vector2(width, 34)
+	button.text = title
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", 13)
+	for state in ["font_color", "font_focus_color"]:
+		button.add_theme_color_override(state, Color.WHITE)
+	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	button.add_theme_stylebox_override("hover", ThemeFactory.make_box(BLUE, BLUE, 0, 0, 0))
+	button.add_theme_stylebox_override("pressed", ThemeFactory.make_box(ThemeFactory.COL_KLEIN_DEEP, BLUE, 0, 0, 0))
+
+func _divider(row: HBoxContainer) -> void:
+	var line := ColorRect.new()
+	line.color = Color("bbd3ff75")
+	line.custom_minimum_size = Vector2(1, 16)
+	line.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(line)
+
+func _build_strips() -> void:
+	var left := _strip(_left)
+	_utility(left, replay, "‹  封面", 76)
+	_divider(left)
+	left.add_child(currency)
+	currency.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	currency.custom_minimum_size.x = 126
+	currency.add_theme_font_size_override("font_size", 13)
+	currency.add_theme_color_override("font_color", Color("d9eaff"))
+	var right := _strip(_right)
+	_utility(right, tutorial, "玩法教学", 86)
+	_utility(right, manual, "档案手册", 86)
+	_utility(right, mute, "音效开", 76)
+	add_child(_status)
+	_status.text = "TERMINAL // RUNELINE-09 · BUILD v2.0"
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ThemeFactory.heading(_status, 10, 1)
+	_status.add_theme_color_override("font_color", Color("273452"))
+	_status.add_theme_color_override("font_outline_color", Color("f9faffe0"))
+	_status.add_theme_constant_override("outline_size", 3)
+
+func _build_signature() -> void:
+	add_child(_signature)
+	_signature.mouse_filter = MOUSE_FILTER_IGNORE
+	var emblem := TextureRect.new()
+	var crop := AtlasTexture.new()
+	crop.atlas = EMBLEM
+	crop.region = Rect2(153, 55, 460, 190)
+	emblem.texture = crop
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.size = Vector2(322, 133)
+	emblem.mouse_filter = MOUSE_FILTER_IGNORE
+	_signature.add_child(emblem)
+	_signature.add_child(stats)
+	stats.position = Vector2(0, 136)
+	stats.add_theme_font_size_override("font_size", 12)
+	stats.add_theme_color_override("font_color", Color("33405d"))
+	stats.add_theme_color_override("font_outline_color", Color("f9fafdce"))
+	stats.add_theme_constant_override("outline_size", 3)
+
+func _layout() -> void:
+	cover.pivot_offset = size * 0.5
+	launch.origin = Vector2(size.x * 0.5 - 138, size.y - 134)
+	workshop.origin = Vector2(34, 126)
+	archive.origin = Vector2(size.x - 434, 130)
+	settings.origin = Vector2(size.x - 264, size.y * 0.3722)
+	leave.origin = size - Vector2(356, 174)
+	_place_controls()
+
+func set_reveal(progress: float, preview: bool) -> void:
+	_preview = preview
+	if preview:
+		_time = 0.0
+		for mark in _landmarks:
+			mark.highlight = 0.0
+			mark.queue_redraw()
+	var zoom := 1.0 + 0.07 * pow(clampf(2.0 - progress, 0.0, 1.0), 3.0)
+	cover.scale = Vector2.ONE * zoom
+	_entrance = clampf((progress - 1.57) / 0.43, 0.0, 1.0)
+	_place_controls()
+	_air.queue_redraw()
+
+func _place_controls() -> void:
+	var bars := smoothstep(0.0, 0.57, _entrance)
+	_left.modulate.a = bars
+	_right.modulate.a = bars
+	_status.modulate.a = bars
+	_left.position = Vector2(16, 14 - (1.0 - bars) * 10)
+	_right.position = Vector2(size.x - 16 - _right.get_combined_minimum_size().x, _left.position.y)
+	_status.size.x = _right.get_combined_minimum_size().x
+	_status.position = _right.position + Vector2(0, 40)
+	var seal := smoothstep(0.08, 0.75, _entrance)
+	_signature.modulate.a = seal
+	_signature.position = Vector2(28, size.y - 180 + (1.0 - seal) * 14)
+	for i in _landmarks.size():
+		var mark := _landmarks[i]
+		var fade := smoothstep(0.09 + i * 0.09, 0.64 + i * 0.09, _entrance)
+		mark.modulate.a = fade
+		mark.position = mark.origin + Vector2(0, (1.0 - fade) * 16)
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or _preview or _entrance == 0.0:
+		return
+	_time += delta
+	for mark in _landmarks:
+		var active := mark.is_hovered() or mark.has_focus(true)
+		var value := move_toward(mark.highlight, 1.0 if active else 0.0, delta * 6.0)
+		if mark.highlight != value:
+			mark.highlight = value
+			mark.queue_redraw()
+	_air.queue_redraw()
+
+func _draw_air() -> void:
+	var center := size * Vector2(0.50, 0.49)
+	var radius := 148.0 * maxf(size.x / 1280.0, size.y / 720.0) * cover.scale.x
+	for i in 38:
+		var uv := Vector2(fposmod(0.618 * i + _time * 0.008 + 0.02 * sin(i + _time * 0.5), 1.0),
+			fposmod(i * 0.411 + _time * (0.013 + i % 6 * 0.003), 1.0))
+		var r := 0.7 + i % 4 * 0.5
+		_air.draw_circle(uv * size, r * 1.55, Color(0.34, 0.52, 0.97, 0.13), true, -1, true)
+		_air.draw_circle(uv * size, r, Color(Color.WHITE, 0.83), true, -1, true)
+	for i in 4:
+		var start := _time * 0.045 + i * PI * 0.5
+		_air.draw_arc(center, radius, start, start + 1.34, 54, Color(BLUE, 0.26), 1.0, true)
+		for j in 6:
+			var axis := Vector2.from_angle(start + j * 0.042)
+			var pulse := 0.51 + 0.27 * sin(_time * 1.8 - j * 0.42)
+			_air.draw_line(center + axis * (radius + 2), center + axis * (radius + (10 if j == 0 else 5)),
+				Color(BLUE, pulse), 1.0, true)
+	for mark in _landmarks:
+		if mark.highlight > 0.0:
+			var target := mark.position + mark.size * 0.5 + mark.lift()
+			var direction := (target - center).normalized()
+			var half := mark.size * 0.5 + Vector2(10, 10)
+			var distance := 1.0 / maxf(absf(direction.x) / half.x, absf(direction.y) / half.y)
+			var node := center.lerp(target - direction * distance, smoothstep(0.0, 1.0, mark.highlight))
+			var ink := Color(BLUE, mark.highlight * 0.86)
+			_air.draw_line(center, node, ink, 1.15, true)
+			_air.draw_circle(node, 6.0, ink, false, 1.3, true)
+			_air.draw_circle(node, 2.8, ink, true, -1, true)

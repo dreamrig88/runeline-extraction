@@ -36,13 +36,16 @@ static func seen() -> bool:
 	return bool(_preferences().get("tutorial_seen", false))
 
 static func mark_seen() -> void:
+	merge_preferences({"tutorial_seen": true})
+
+static func merge_preferences(changes: Dictionary) -> void:
 	var prefs := _preferences()
-	prefs["tutorial_seen"] = true
+	prefs.merge(changes, true)
 	var file := FileAccess.open(PREFS, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(prefs))
 	else:
-		push_warning("无法保存教学偏好")
+		push_warning("无法保存界面偏好")
 
 func _ready() -> void:
 	hide()

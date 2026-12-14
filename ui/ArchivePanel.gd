@@ -1,0 +1,79 @@
+class_name ArchivePanel
+extends HomePanel
+
+signal reset_confirmed
+
+const METRICS := ["下潜次数", "撤离成功", "城门失守", "最高波次", "归档奇物", "当前灵髓", "核心刻蚀", "已解封阵眼"]
+var _storage: Label
+var _timestamp: Label
+var _values: Array[Label] = []
+var _slots: Array[Label] = []
+var _hash: Label
+var _reset: Button
+var _armed := false
+
+func _init() -> void:
+	super("档案回溯", "ARCHIVE LOG", 712)
+	var info := VBoxContainer.new()
+	body.add_child(info)
+	_storage = label(info, "", 14, INK)
+	_timestamp = label(info, "", 13)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	body.add_child(grid)
+	for title in METRICS:
+		var tile := card(grid, 11)
+		label(tile, title, 13)
+		var value := label(tile, "", 20, BLUE)
+		ThemeFactory.heading(value, 20)
+		_values.append(value)
+	label(body, "阵眼蓝图    //    BLUEPRINTS", 14, INK)
+	var slots := HBoxContainer.new()
+	slots.add_theme_constant_override("separation", 8)
+	body.add_child(slots)
+	for i in 3:
+		_slots.append(label(card(slots, 10), "", 13))
+	var footer := HBoxContainer.new()
+	body.add_child(footer)
+	_hash = label(footer, "", 13, SLATE)
+	_hash.size_flags_horizontal = SIZE_EXPAND_FILL
+	_reset = action(footer, "重置档案")
+	_reset.add_theme_color_override("font_color", Color("9c2947"))
+	_reset.add_theme_color_override("font_focus_color", Color("9c2947"))
+	_reset.pressed.connect(_request_reset)
+	visibility_changed.connect(_disarm)
+
+func _disarm() -> void:
+	_armed = false
+	_reset.text = "重置档案"
+
+func _request_reset() -> void:
+	if _armed:
+		_disarm()
+		reset_confirmed.emit()
+	else:
+		_armed = true
+		_reset.text = "再次点击确认清档"
+
+func inspect(snapshot: Dictionary) -> void:
+	var saved := PlatformAdapter.load_state_dict()
+	var time := int(saved.get("updated_unix", 0))
+	var stamp := "尚无记录"
+	if time > 0:
+		stamp = Time.get_datetime_string_from_unix_time(time, true) + " UTC"
+	_storage.text = "%s    /    %s    /    SaveV%d" % [
+		PlatformAdapter.get_platform_tag(), PlatformAdapter.SAVE_PATH, int(saved.get("save_version", 2))]
+	_timestamp.text = "上次归档    " + stamp
+	var stats: Dictionary = snapshot.stats
+	var values := [stats.runs_started, stats.runs_extracted, stats.runs_failed, stats.highest_wave_cleared,
+		stats.relics_extracted_total, snapshot.currency_essence, "Lv.%d" % int(snapshot.get("meta_level", 0)),
+		"%d 格" % snapshot.unlocked_cells.size()]
+	for i in _values.size():
+		_values[i].text = str(values[i])
+	for i in _slots.size():
+		var count: int = snapshot.blueprints[i].size()
+		_slots[i].text = "槽位 %d    /    %s" % [i + 1, "已归档 %d 件模块" % count if count else "空槽"]
+	_hash.text = "STATE HASH    /    " + str(snapshot.state_hash)
+	present()

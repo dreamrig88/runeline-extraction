@@ -10,7 +10,7 @@ config/name="灵纹产线：深渊撤离"
 config/description="8x6 魔导共鸣网格 × 奇物占格精炼 × 贪婪撤离单机微构筑"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-boot_splash/bg_color=Color(0.925, 0.922, 0.902, 1)
+boot_splash/bg_color=Color(0.976, 0.980, 0.992, 1)
 boot_splash/show_image=false
 config/icon="res://icon.svg"
 
