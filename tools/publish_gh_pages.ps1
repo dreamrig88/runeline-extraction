@@ -69,7 +69,7 @@ try {
     if ($NoPush) {
         Write-Output 'Temporary Pages commit verified. No push requested.'
     } else {
-        git -C $stage push --quiet $url "HEAD:$ref"
+        git -C $stage -c http.version=HTTP/1.1 -c http.postBuffer=524288000 -c http.lowSpeedLimit=0 -c http.lowSpeedTime=999999 push --quiet $url "HEAD:$ref"
         if ($LASTEXITCODE -ne 0) { throw 'Pages push failed.' }
         Write-Output "Published to $Remote/$Branch."
     }
