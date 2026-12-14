@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f9fc">
+  <title>$GODOT_PROJECT_NAME</title>
+  <style>
+    :root { --snow: #f8f9fc; --blue: #0e2eff; background: var(--snow); color: #192039; }
+    body { margin: 0; overflow: hidden; }
+    #canvas, #status {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      background: var(--snow); touch-action: none;
+    }
+    #canvas { display: block; outline: none; }
+    #status { display: grid; place-items: center; overflow: auto; }
+    main { width: min(82vw, 31rem); padding: 1rem 0; }
+    small, output { font: 12px/1.7 Consolas, monospace; color: #556078; }
+    small { letter-spacing: .15em; }
+    h1 { margin: 1.5rem 0 2.5rem; font: 500 clamp(16px, 4vw, 23px)/1.3 "Songti SC", SimSun, serif; letter-spacing: .16em; }
+    em { display: block; margin: 0 0 .8rem -.04em; font: italic clamp(48px, 15vw, 96px)/1 Georgia, serif; letter-spacing: -.06em; }
+    #track { height: 2px; background: #dde2ed; margin-bottom: .8rem; }
+    #fill { height: 100%; background: var(--blue); transform-origin: left; transform: scaleX(0); transition: transform .18s linear; }
+    #error { padding: 1rem; background: #fff; border: 1px solid #b51b40; color: #941736; white-space: pre-line; overflow-wrap: anywhere; font: 14px/1.6 sans-serif; }
+    @media (prefers-reduced-motion: reduce) { #fill { transition: none; } }
+  </style>
+  $GODOT_HEAD_INCLUDE
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="RuneLine">请启用 HTML5 Canvas。</canvas>
+  <div id="status">
+    <main>
+      <small>TERMINAL // RUNELINE-09</small>
+      <h1><em>RuneLine</em>灵纹产线：深渊撤离</h1>
+      <div id="loading">
+        <div id="track"><div id="fill"></div></div>
+        <output id="telemetry" aria-live="off">正在接入雪原终端 · 连接中…</output>
+      </div>
+      <div id="error" role="alert" hidden></div>
+      <noscript>请启用 JavaScript 后刷新页面。</noscript>
+    </main>
+  </div>
+  <script src="$GODOT_URL"></script>
+  <script>
+    const GODOT_CONFIG = $GODOT_CONFIG;
+    const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+    (async function () {
+      const byId = id => document.getElementById(id);
+      const mb = bytes => (bytes / 1000000).toFixed(1) + ' MB';
+      const expected = Object.values(GODOT_CONFIG.fileSizes || {}).reduce((a, b) => a + b, 0);
+      function onProgress(current, total) {
+        const size = total > 0 ? total : expected;
+        const ratio = size ? Math.min(1, current / size) : 0;
+        byId('fill').style.transform = 'scaleX(' + ratio + ')';
+        byId('telemetry').textContent = '正在接入雪原终端 · ' + mb(current) +
+          (size ? ' / ' + mb(size) + ' (' + Math.floor(ratio * 100) + '%)' : '');
+      }
+      try {
+        onProgress(0, expected);
+        const engine = new Engine(GODOT_CONFIG);
+        const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+        if (missing.length) {
+          throw new Error('请使用支持 WebGL 2 的浏览器并开启硬件加速。\n' + missing.join('\n'));
+        }
+        await engine.startGame({ onProgress });
+        // Keep the opaque plate through the first rendering frame.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          byId('status').remove();
+          byId('canvas').focus();
+        }));
+      } catch (error) {
+        byId('loading').hidden = true;
+        byId('error').textContent = '终端连接失败 · Unable to start\n' + (error.message || error);
+        byId('error').hidden = false;
+      }
+    })();
+  </script>
+</body>
+</html>
