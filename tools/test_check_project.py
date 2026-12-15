@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/check_project.py (governance, drift, asset & line-limit guard)."""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import check_project  # noqa: E402
+
+
+def _write(path: Path, content: str | bytes, newline: str | None = None) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        with path.open("w", encoding="utf-8", newline=newline) as fh:
+            fh.write(content)
+    return path
+
+
+def make_valid_repo(tmp: Path) -> Path:
+    """Create a minimal repository fixture that passes all 6 quick governance checks."""
+    repo = tmp / "repo"
+    repo.mkdir(parents=True, exist_ok=True)
+
+    _write(
+        repo / "AGENTS.md",
+        "<!-- governance-meta: project_phase=Phase 2A; contract_version=2.0.0; "
+        "data_version=2.0.0; save_version=2; godot_version=4.7.2 -->\n\n"
+        "# AGENTS\n",
+    )
+    _write(repo / "CLAUDE.md", "# CLAUDE\nSee AGENTS.md as the sole source of truth.\n")
+
+    for rule_name in (
+        "01_sim_and_contracts.md",
+        "02_ui_and_architecture.md",
+        "03_art_and_audio_bible.md",
+        "04_workflow_and_release.md",
+    ):
+        _write(repo / "docs" / "rules" / rule_name, f"# {rule_name}\n")
+
+    _write(repo / "data" / "rules.json", json.dumps({"data_version": "2.0.0"}))
+    _write(
+        repo / "contracts" / "commands.schema.json",
+        json.dumps({"contract_version": "2.0.0"}),
+    )
+    _write(
+        repo / "contracts" / "save_v1.schema.json",
+        json.dumps({"save_version": 2}),
+    )
+
+    _write(
+        repo / "tools" / "validate_data.py",
+        "import sys\nprint('PASS: stub validate_data')\nsys.exit(0)\n",
+    )
+    for gen in (
+        "gen_title_calligraphy.py",
+        "gen_icons_editorial.py",
+        "gen_enemies_plp.py",
+        "gen_audio.py",
+    ):
+        _write(repo / "tools" / gen, "# active generator\n")
+
+    _write(repo / "tools" / "_legacy_archive" / "gen_icons_v2a.py", "# archived\n")
+
+    home_bytes = b"BESPOKE_HOME_WORLD_PNG_BYTES"
+    home_sha = hashlib.sha256(home_bytes).hexdigest()
+    _write(repo / "assets" / "art" / "home_world.png", home_bytes)
+    _write(repo / "assets" / "art" / "title_runeline_italic.png", b"TITLE_PNG")
+    _write(repo / "assets" / "art" / "cover_workshop.png", b"LEGACY_COVER")
+    _write(repo / "assets" / "art" / "agent_01_neutral.png", b"LEGACY_AGENT")
+    _write(repo / "assets" / "enemies" / "enemy_400001.svg", "<svg/>")
+    _write(repo / "assets" / "shaders" / "bar.gdshader", "shader_type canvas_item;\n")
+    _write(repo / "assets" / "shaders" / "bar.gdshader.uid", "uid://shaderbar\n")
+
+    manifest = {
+        "manifest_version": "1.0.0",
+        "style_era": "klein-editorial-snow-v3",
+        "active_generators": {
+            "tools/gen_title_calligraphy.py": {"outputs": ["assets/art/title_runeline_italic.png"]},
+            "tools/gen_icons_editorial.py": {"outputs": ["assets/icons/*.svg"]},
+            "tools/gen_enemies_plp.py": {"outputs": ["assets/enemies/enemy_*.svg"]},
+            "tools/gen_audio.py": {"outputs": ["assets/audio/*.wav"]},
+        },
+        "archived_generators": [
+            {
+                "path": "tools/_legacy_archive/gen_icons_v2a.py",
+                "original_name": "gen_icons_v2a.py",
+                "era": "Era 1",
+                "reason": "superseded",
+            }
+        ],
+        "protected_bespoke_assets": [
+            {
+                "path": "assets/art/home_world.png",
+                "sha256": home_sha,
+                "provenance_commit": "dd63425",
+                "description": "home world",
+            }
+        ],
+        "active_assets": {
+            "calligraphy": ["assets/art/title_runeline_italic.png"],
+            "enemies": ["assets/enemies/enemy_*.svg"],
+            "shaders": ["assets/shaders/bar.gdshader"],
+        },
+        "legacy_assets": [
+            {
+                "path": "assets/art/cover_workshop.png",
+                "status": "legacy_unreferenced",
+                "allowed_refs": [],
+                "cleanup_stage": "later",
+            },
+            {
+                "path": "assets/art/agent_01_neutral.png",
+                "status": "legacy_hidden_ref",
+                "allowed_refs": ["scenes/Main.gd"],
+                "cleanup_stage": "stage2",
+            },
+        ],
+    }
+    _write(repo / "assets" / "ASSET_MANIFEST.json", json.dumps(manifest, indent=2))
+
+    _write(
+        repo / "sim" / "sim_world.gd",
+        "class_name SimWorld\nextends RefCounted\n\n"
+        "# Comments mentioning Node, SceneTree, float(1), randf() must be ignored.\n"
+        "const TAG := \"get_tree float Node2D\"\n\n"
+        "static func _normalize_json(value: Variant) -> Variant:\n"
+        "\tmatch typeof(value):\n"
+        "\t\tTYPE_FLOAT:\n"
+        "\t\t\tif is_finite(value) and absf(value) <= 9007199254740991 and value == int(value):\n"
+        "\t\t\t\treturn int(value)\n"
+        "\treturn value\n",
+    )
+    _write(repo / "sim" / "sim_world.gd.uid", "uid://simworld\n")
+
+    _write(
+        repo / "scenes" / "Main.gd",
+        "extends Control\n"
+        "const WORLD := preload(\"res://assets/art/home_world.png\")\n"
+        "const AGENT := preload(\"res://assets/art/agent_01_neutral.png\")\n",
+    )
+    _write(repo / "scenes" / "Main.gd.uid", "uid://main\n")
+
+    _write(
+        repo / "ui" / "Foo.gd",
+        "extends Control\n"
+        "func enemy_path(eid: int) -> String:\n"
+        "\treturn \"res://assets/enemies/enemy_%d.svg\" % eid\n",
+    )
+    _write(repo / "ui" / "Foo.gd.uid", "uid://foo\n")
+    return repo
+
+
+class CheckProjectTests(unittest.TestCase):
+    def test_valid_fixture_passes_all_quick_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+            results = check_project.run_quick_checks(repo)
+            self.assertEqual(len(results), 6)
+            for name, errs in results:
+                self.assertEqual(errs, [], f"{name} failed unexpectedly: {errs}")
+
+    def test_docs_guard_catches_missing_meta_version_drift_and_line_bloat(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+
+            # 1) Missing governance-meta block
+            _write(repo / "AGENTS.md", "# AGENTS without meta\n")
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("governance-meta" in e for e in errs), errs)
+
+            # 2) Version drift: data_version=1.0.0 vs data/rules.json 2.0.0
+            _write(
+                repo / "AGENTS.md",
+                "<!-- governance-meta: project_phase=Phase 2A; contract_version=2.0.0; "
+                "data_version=1.0.0; save_version=2; godot_version=4.7.2 -->\n",
+            )
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("data_version" in e for e in errs), errs)
+
+            # 3) Line bloat: 151 lines (> 150)
+            _write(
+                repo / "AGENTS.md",
+                "<!-- governance-meta: project_phase=Phase 2A; contract_version=2.0.0; "
+                "data_version=2.0.0; save_version=2; godot_version=4.7.2 -->\n"
+                + ("line\n" * 150),
+            )
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("150" in e for e in errs), errs)
+
+            # 4) Missing CLAUDE.md and domain rule file
+            (repo / "CLAUDE.md").unlink()
+            (repo / "docs" / "rules" / "03_art_and_audio_bible.md").unlink()
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("CLAUDE.md" in e for e in errs), errs)
+            self.assertTrue(any("03_art_and_audio_bible.md" in e for e in errs), errs)
+
+    def test_uid_guard_catches_missing_uid_for_gd_and_gdshader(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+            (repo / "ui" / "Foo.gd.uid").unlink()
+            (repo / "assets" / "shaders" / "bar.gdshader.uid").unlink()
+            errs = check_project.check_uid_pairs(repo)
+            self.assertEqual(len(errs), 2, errs)
+            self.assertTrue(any("ui/Foo.gd" in e for e in errs), errs)
+            self.assertTrue(any("assets/shaders/bar.gdshader" in e for e in errs), errs)
+
+    def test_sim_isolation_allows_comments_strings_and_normalize_json_but_blocks_real_violations(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+            self.assertEqual(check_project.check_sim_isolation(repo), [])
+
+            _write(
+                repo / "sim" / "bad_sim.gd",
+                "extends Node\n"
+                "var x: float = 1\n"
+                "func f(v: int) -> float:\n"
+                "\tvar t = get_tree()\n"
+                "\tvar r = randf()\n"
+                "\treturn float(v)\n",
+            )
+            _write(repo / "sim" / "bad_sim.gd.uid", "uid://badsim\n")
+            errs = check_project.check_sim_isolation(repo)
+            joined = "\n".join(errs)
+            for needle in ("extends Node", "float", "get_tree", "randf"):
+                self.assertIn(needle, joined, f"Expected violation for {needle}, got:\n{joined}")
+            self.assertGreaterEqual(len(errs), 6, errs)
+
+    def test_assets_guard_catches_sha_tamper_unregistered_asset_and_rogue_generator(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+            # 1) Mutate 1 byte of protected bespoke art
+            _write(repo / "assets" / "art" / "home_world.png", b"BESPOKE_HOME_WORLD_PNG_BYTE!")
+            # 2) Drop unregistered stray asset
+            _write(repo / "assets" / "art" / "stray.png", b"STRAY")
+            # 3) Drop unregistered generator in tools/
+            _write(repo / "tools" / "gen_rogue.py", "# rogue\n")
+            # 4) Copy archived generator back to tools/ root
+            _write(repo / "tools" / "gen_icons_v2a.py", "# resurrected legacy\n")
+
+            errs = check_project.check_assets_and_generators(repo)
+            joined = "\n".join(errs)
+            self.assertIn("home_world.png", joined)
+            self.assertIn("sha256", joined.lower())
+            self.assertIn("stray.png", joined)
+            self.assertIn("gen_rogue.py", joined)
+            self.assertIn("gen_icons_v2a.py", joined)
+
+    def test_asset_refs_ignore_format_templates_but_block_missing_and_unauthorized_legacy(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+            # Valid repo has format template in ui/Foo.gd and allowed legacy ref in scenes/Main.gd
+            self.assertEqual(check_project.check_assets_and_generators(repo), [])
+
+            # Add missing literal ref, legacy_unreferenced ref, and unauthorized legacy_hidden_ref in ui/Foo.gd
+            _write(
+                repo / "ui" / "Foo.gd",
+                "extends Control\n"
+                "const A := \"res://assets/enemies/enemy_%d.svg\"\n"
+                "const B := preload(\"res://assets/art/does_not_exist.png\")\n"
+                "const C := preload(\"res://assets/art/cover_workshop.png\")\n"
+                "const D := preload(\"res://assets/art/agent_01_neutral.png\")\n",
+            )
+            errs = check_project.check_assets_and_generators(repo)
+            joined = "\n".join(errs)
+            self.assertNotIn("enemy_%d.svg", joined)
+            self.assertIn("does_not_exist.png", joined)
+            self.assertIn("cover_workshop.png", joined)
+            self.assertIn("agent_01_neutral.png", joined)
+
+    def test_line_limits_crlf_and_missing_godot_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+
+            # CRLF 450 lines passes; 451 lines fails
+            _write(repo / "ui" / "Foo.gd", "pass\n" * 450, newline="\r\n")
+            self.assertEqual(check_project.check_gd_line_limits(repo), [])
+            _write(repo / "ui" / "Foo.gd", "pass\n" * 451, newline="\r\n")
+            errs = check_project.check_gd_line_limits(repo)
+            self.assertTrue(any("ui/Foo.gd" in e and "450" in e for e in errs), errs)
+
+            # Restore Foo.gd; test exempt scenes/Main.gd 1550 passes, 1551 fails
+            _write(repo / "ui" / "Foo.gd", "pass\n", newline="\n")
+            _write(repo / "scenes" / "Main.gd", "pass\n" * 1550, newline="\r\n")
+            self.assertEqual(check_project.check_gd_line_limits(repo), [])
+            _write(repo / "scenes" / "Main.gd", "pass\n" * 1551, newline="\r\n")
+            errs = check_project.check_gd_line_limits(repo)
+            self.assertTrue(any("scenes/Main.gd" in e and "1550" in e for e in errs), errs)
+
+            # Restore Main.gd to valid fixture content; verify missing explicit --godot fails clearly
+            _write(
+                repo / "scenes" / "Main.gd",
+                "extends Control\n"
+                "const WORLD := preload(\"res://assets/art/home_world.png\")\n"
+                "const AGENT := preload(\"res://assets/art/agent_01_neutral.png\")\n",
+            )
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                rc = check_project.main(
+                    ["--root", str(repo), "--godot", str(repo / "nonexistent_godot.exe")]
+                )
+            self.assertNotEqual(rc, 0)
+            self.assertIn("GODOT_BIN", buf.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
