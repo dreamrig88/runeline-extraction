@@ -1,0 +1,51 @@
+# 领域规则 03：美术与音频圣经（防混用铁律）
+
+> 适用目录：`assets/`、`tools/gen_*`、`tools/_legacy_archive/`（Antigravity 独占）。核心目标：锁死现行统一美学，彻底杜绝历史三代风格混用或脚本误覆盖精修原画。
+
+## 1. 现行唯一视觉与音频基调（`klein-editorial-snow-v3`）
+
+本项目历经 3 轮美术大改，**现行且唯一允许延续的美学标准**如下：
+
+1. **三段式雪原开场**：纯雪白封面 + 金属寒霜英式 Copperplate 花斜体字（`title_runeline_italic.png`）+ 2.50 秒变速积雪消融着色器（`snow_submersion.gdshader`）自然过渡到开阔雪原主界面。
+2. **主界面与战斗场景**：**克莱因蓝 × 档案纸白 × 版画网点（Risograph / Halftone）× 拉丝钛金属**（搭配 `film_grain_overlay.gdshader` 与 `metallic_plaque.gdshader`），以建筑几何巨构与档案杂志排版为核心，**严禁引入写实/二次元人物立绘**。
+3. **图标与敌人矢量规范**：
+   - 模块 / 奇物 / 保险锁图标：256×256 实体物理机械、科学仪器与古物图鉴版画手绘墨线 SVG（粗黑外轮廓 + 机械排线 + 纸白立体面 + 克莱因蓝/冷金/朱红点缀），**严禁紫金卡通厚涂风或泛光 AI 味**。
+   - 敌人模型：256×256 高对比度机械墨影矢量 SVG（深墨黑主体 + 冷银钢甲切面 + 极细白边 + 少量绯红核心点，统一朝右冲向城门）。
+4. **物理建模音频规范（21 条资产：2 BGM + 19 SFX）**：
+   - 统一由 `tools/gen_audio.py` 生成 44.1kHz 立体声物理建模风雪声景与机械拟音（金属棘轮、齿轮卡扣、晶体共振、低频风压）。
+   - **绝对红线：严禁使用廉价正弦波/方波电子哔哔声（electronic beeps）**。
+
+## 2. 资产分级与防混用边界（以 `assets/ASSET_MANIFEST.json` 为准）
+
+### A. 受 SHA-256 锁定的 4 张精修原画（严禁任何脚本自动覆盖）
+| 资产路径 | 来源提交 | 用途 |
+| :--- | :---: | :--- |
+| `assets/art/home_world.png` | `dd63425` | 开阔雪原 × 拉丝钛金属 × 克莱因蓝主界面精修原画 |
+| `assets/art/bg_corridor.png` | `140bfd6` | W1–W3 战斗场景大师级 Risograph 精修原画 |
+| `assets/art/bg_furnace.png` | `140bfd6` | W4–W7 战斗场景大师级 Risograph 精修原画 |
+| `assets/art/bg_vault.png` | `140bfd6` | W8–W10+ 战斗场景大师级 Risograph 精修原画 |
+
+*`tools/check_project.py --quick` 每次都会校验这 4 张图的 SHA-256，任何意外覆盖会立刻报错拦停。*
+
+### B. 现行唯一允许使用的 4 个生成器（位于 `tools/` 根目录）
+| 生成器脚本 | 负责产出范围 |
+| :--- | :--- |
+| `tools/gen_title_calligraphy.py` | `assets/art/title_runeline_italic.png`、`assets/art/home_title_emblem.png` |
+| `tools/gen_icons_editorial.py` | `assets/icons/mod_*.svg`、`relic_*.svg`、`vault_lock.svg`（25 枚） |
+| `tools/gen_enemies_plp.py` | `assets/enemies/enemy_*.svg`（10 枚） |
+| `tools/gen_audio.py` | `assets/audio/bgm_*.wav`、`sfx_*.wav`（21 条） |
+
+### C. 已物理隔离的 6 个淘汰脚本（严禁运行）
+全部已移入 `tools/_legacy_archive/`：`comfy_art_pipeline.py`、`gen_art_2a_pack.py`、`gen_icons_v2a.py`、`gen_art_plp_scenes.py`、`gen_icons_plp.py`、`gen_art_klein_scenes.py`。
+- **绝不允许**将它们移回 `tools/` 根目录、在 `tools/` 根目录新建未登记的 `gen_*.py`，或直接执行归档区脚本。
+
+### D. 历史残留贴图（禁止新代码引用）
+- `assets/art/cover_workshop.png`、`assets/art/cover_monolith.png`：状态 `legacy_unreferenced`，仅作历史留档，**严禁任何代码或场景引用**。
+- `assets/art/agent_01_neutral.png`：状态 `legacy_hidden_ref`，目前仅在 `scenes/Main.gd:431` 隐藏节点保留，**严禁其他文件引用**，将在阶段二拆分 `Main.gd` 时随死代码一并删除。
+
+## 3. 新增或替换美术/音频资产的标准 4 步 SOP
+
+1. **风格对齐**：确认新资产严格符合第 1 节现行美学基调（严禁混入 Era 1 暗黑鎏金人物或 Era 2 纯灰蓝图）。
+2. **正确产出**：图标/敌人/标题/音效仅修改并运行对应的 4 个现行生成器；精修原画须经制作人视觉确认后再落盘。
+3. **同步登记台账**：在 `assets/ASSET_MANIFEST.json` 中登记新增文件或更新对应模式；若制作人明确批准替换 4 张精修原画之一，必须同步更新其 `sha256`、`provenance_commit` 并在 commit message 说明视觉变更理由。
+4. **导入与门禁**：运行 `python tools/check_project.py`（含 Godot `--import` 生成 `.import` 缓存与清单全检），确认 0 未登记资产、0 悬空引用、0 哈希冲突后再提交。
