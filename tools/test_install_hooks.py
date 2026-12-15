@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -101,6 +103,22 @@ class InstallHooksTests(unittest.TestCase):
             hook = common_git / "hooks" / "pre-commit"
             self.assertTrue(hook.is_file())
             self.assertNotIn(b"\r\n", hook.read_bytes())
+
+    def test_cli_handles_cp1252_stdout_without_unicode_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "repo"
+            (repo / ".git" / "hooks").mkdir(parents=True)
+            env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+            proc = subprocess.run(
+                [sys.executable, str(TOOLS_DIR / "install_hooks.py"), "--repo", str(repo)],
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertNotIn("UnicodeEncodeError", proc.stderr)
 
 
 if __name__ == "__main__":

@@ -68,8 +68,25 @@ _SIM_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Engine.get_frames*", re.compile(r"\bEngine\.get_frames")),
     ("non-deterministic RNG", re.compile(r"\b(?:randf|randf_range|randi|randi_range|randomize)\s*\(")),
     ("wall-clock/OS query", re.compile(r"\b(?:Time|OS)\.get_")),
-    ("float type annotation or cast", re.compile(r"(?::\s*float\b|->\s*float\b|\bfloat\s*\()")),
+    ("float type annotation, cast, or literal", re.compile(r"(?::\s*float\b|->\s*float\b|\bas\s+float\b|\[\s*float\s*\]|\bfloat\s*\(|\b\d+\.\d+\b)")),
 )
+
+_SIM_BOUNDARY_ONLY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("TYPE_FLOAT outside _normalize_json", re.compile(r"\bTYPE_FLOAT\b")),
+    ("absf() outside _normalize_json", re.compile(r"\babsf\s*\(")),
+)
+
+_TOP_LEVEL_FUNC_RE = re.compile(r"^(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(")
+_TOP_LEVEL_DECL_RE = re.compile(r"^(?:class|const|var|enum|signal|@)")
+
+
+def _ensure_utf8_streams() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
 
 
 def _iter_repo_files(root: Path, subdirs: tuple[str, ...] | None = None) -> list[Path]:
@@ -112,9 +129,11 @@ def check_data_and_contracts(root: Path) -> list[str]:
     validator = root / "tools" / "validate_data.py"
     if not validator.is_file():
         return ["缺少校验脚本: tools/validate_data.py"]
+    child_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     proc = subprocess.run(
         [sys.executable, str(validator)],
         cwd=str(root),
+        env=child_env,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -276,12 +295,25 @@ def check_sim_isolation(root: Path) -> list[str]:
     for gd_path in sorted(sim_dir.rglob("*.gd")):
         rel = _rel_posix(gd_path, root)
         stripped_lines = _strip_gd_strings_and_comments(gd_path.read_text(encoding="utf-8"))
+        in_normalize_json = False
         for lineno, line in enumerate(stripped_lines, start=1):
+            func_match = _TOP_LEVEL_FUNC_RE.match(line)
+            if func_match:
+                in_normalize_json = func_match.group(1) == "_normalize_json"
+            elif _TOP_LEVEL_DECL_RE.match(line):
+                in_normalize_json = False
+
             for label, pattern in _SIM_FORBIDDEN_PATTERNS:
                 if pattern.search(line):
                     errors.append(
                         f"sim 物理隔离违规 ({label}): {rel}:{lineno} -> {line.strip()}"
                     )
+            if not in_normalize_json:
+                for label, pattern in _SIM_BOUNDARY_ONLY_PATTERNS:
+                    if pattern.search(line):
+                        errors.append(
+                            f"sim 物理隔离违规 ({label}): {rel}:{lineno} -> {line.strip()}"
+                        )
     return errors
 
 
@@ -338,13 +370,16 @@ def check_assets_and_generators(root: Path) -> list[str]:
         rel = entry.get("path", "")
         legacy_map[rel] = set(entry.get("allowed_refs", []))
 
-    # 3. Active asset patterns
+    # 3. Active asset patterns (and disk existence for exact non-glob entries)
     active_patterns: list[str] = []
     active_assets_obj = manifest.get("active_assets", {})
     if isinstance(active_assets_obj, dict):
         for pats in active_assets_obj.values():
             if isinstance(pats, list):
-                active_patterns.extend(pats)
+                for pat in pats:
+                    active_patterns.append(pat)
+                    if not any(ch in pat for ch in "*?[") and not (root / pat).is_file():
+                        errors.append(f"ASSET_MANIFEST.json 登记的现行资产缺失: {pat}")
 
     # 4. Scan assets/ for unregistered stray files
     assets_dir = root / "assets"
@@ -382,18 +417,29 @@ def check_assets_and_generators(root: Path) -> list[str]:
 
     # 6. Guard tools/ root generators and archive isolation
     active_gens = set(manifest.get("active_generators", {}).keys())
+    for gen_rel in sorted(active_gens):
+        if not (root / gen_rel).is_file():
+            errors.append(f"ASSET_MANIFEST.json 登记的现行生成器缺失: {gen_rel}")
+
+    archived_entries = manifest.get("archived_generators", [])
+    archived_orig_names = {
+        a.get("original_name", "") for a in archived_entries if isinstance(a, dict) and a.get("original_name")
+    }
+
     tools_dir = root / "tools"
     if tools_dir.is_dir():
         for py_file in sorted(tools_dir.glob("*.py")):
             name = py_file.name
             rel = f"tools/{name}"
+            if name in archived_orig_names:
+                continue
             if name.startswith("gen_") or "art_pipeline" in name:
                 if rel not in active_gens:
                     errors.append(
                         f"tools/ 根目录存在未登记的生成脚本: {rel}（须移入 tools/_legacy_archive/ 或登记至 active_generators）"
                     )
 
-    for archived in manifest.get("archived_generators", []):
+    for archived in archived_entries:
         arch_path = archived.get("path", "")
         orig_name = archived.get("original_name", "")
         if orig_name and (root / "tools" / orig_name).exists():
@@ -497,6 +543,7 @@ def _run_godot_step(label: str, cmd: list[str], cwd: Path) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_streams()
     parser = argparse.ArgumentParser(description="《灵纹产线：深渊撤离》一键验收与防漂移守卫")
     parser.add_argument(
         "--root",

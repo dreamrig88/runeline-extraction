@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import os
 import stat
+import sys
 from pathlib import Path
 
 HOOK_MARKER: str = "# managed-by: runeline-install-hooks"
@@ -111,7 +112,17 @@ def uninstall_pre_commit(repo_root: Path) -> tuple[bool, str]:
     return True, f"已卸载受控 pre-commit 钩子: {hook_path}"
 
 
+def _ensure_utf8_streams() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_streams()
     parser = argparse.ArgumentParser(description="安装/卸载《灵纹产线：深渊撤离》本地 pre-commit 钩子")
     parser.add_argument(
         "--repo",

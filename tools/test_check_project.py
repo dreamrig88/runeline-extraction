@@ -7,6 +7,8 @@ import contextlib
 import hashlib
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -313,6 +315,76 @@ class CheckProjectTests(unittest.TestCase):
                 )
             self.assertNotEqual(rc, 0)
             self.assertIn("GODOT_BIN", buf.getvalue())
+
+    def test_utf8_cli_and_subprocess_encoding_under_cp1252_locale(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+            env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+            script = str(TOOLS_DIR / "check_project.py")
+
+            proc_ok = subprocess.run(
+                [sys.executable, script, "--root", str(repo), "--quick"],
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(proc_ok.returncode, 0, proc_ok.stdout + proc_ok.stderr)
+            self.assertNotIn("UnicodeEncodeError", proc_ok.stderr)
+
+            # Force validate_data.py to emit a Chinese failure message; child must run in UTF-8 (no mojibake)
+            _write(
+                repo / "tools" / "validate_data.py",
+                "import sys\nprint('禁止浮点数值：rules.json.x = 1.5')\nsys.exit(1)\n",
+            )
+            proc_fail = subprocess.run(
+                [sys.executable, script, "--root", str(repo), "--quick"],
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertNotEqual(proc_fail.returncode, 0)
+            self.assertIn("禁止浮点数值", proc_fail.stdout)
+            self.assertNotIn("\ufffd", proc_fail.stdout)
+
+    def test_sim_isolation_scopes_type_float_and_absf_to_normalize_json_and_blocks_float_literals(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+            self.assertEqual(check_project.check_sim_isolation(repo), [])
+
+            _write(
+                repo / "sim" / "sneaky_float.gd",
+                "extends RefCounted\n"
+                "func compute_damage(v: Variant) -> int:\n"
+                "\tvar a = absf(1.5)\n"
+                "\tvar b = v as float\n"
+                "\tvar c: Array[float] = []\n"
+                "\tif typeof(v) == TYPE_FLOAT:\n"
+                "\t\treturn 1\n"
+                "\treturn int(a) + int(b) + c.size()\n",
+            )
+            _write(repo / "sim" / "sneaky_float.gd.uid", "uid://sneaky\n")
+            errs = check_project.check_sim_isolation(repo)
+            joined = "\n".join(errs)
+            for needle in ("absf", "1.5", "as float", "Array[float]", "TYPE_FLOAT"):
+                self.assertIn(needle, joined, f"Expected violation for {needle}, got:\n{joined}")
+
+    def test_assets_guard_checks_active_generator_and_exact_asset_existence_without_duplicates(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+            (repo / "tools" / "gen_audio.py").unlink()
+            (repo / "assets" / "art" / "title_runeline_italic.png").unlink()
+            _write(repo / "tools" / "gen_icons_v2a.py", "# resurrected\n")
+
+            errs = check_project.check_assets_and_generators(repo)
+            joined = "\n".join(errs)
+            self.assertIn("tools/gen_audio.py", joined)
+            self.assertIn("assets/art/title_runeline_italic.png", joined)
+            gen_v2a_errs = [e for e in errs if "gen_icons_v2a.py" in e]
+            self.assertEqual(len(gen_v2a_errs), 1, f"Expected single error for resurrected archive, got: {gen_v2a_errs}")
 
 
 if __name__ == "__main__":
