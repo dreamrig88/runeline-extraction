@@ -1,0 +1,150 @@
+{
+  "manifest_version": "1.0.0",
+  "style_era": "klein-editorial-snow-v3",
+  "active_generators": {
+    "tools/gen_title_calligraphy.py": {
+      "outputs": [
+        "assets/art/title_runeline_italic.png",
+        "assets/art/home_title_emblem.png"
+      ],
+      "description": "金属寒霜英式 Copperplate 花斜体封面标题与主页徽标生成器"
+    },
+    "tools/gen_icons_editorial.py": {
+      "outputs": [
+        "assets/icons/mod_*.svg",
+        "assets/icons/relic_*.svg",
+        "assets/icons/vault_lock.svg"
+      ],
+      "description": "25 枚实体物理机械/古物图鉴版画 SVG 图标生成器"
+    },
+    "tools/gen_enemies_plp.py": {
+      "outputs": [
+        "assets/enemies/enemy_*.svg"
+      ],
+      "description": "10 种高对比度机械墨影敌人矢量 SVG 生成器"
+    },
+    "tools/gen_audio.py": {
+      "outputs": [
+        "assets/audio/bgm_*.wav",
+        "assets/audio/sfx_*.wav"
+      ],
+      "description": "44.1kHz 立体声物理建模极地风雪与机械拟音生成器（严禁电子哔哔音）"
+    }
+  },
+  "archived_generators": [
+    {
+      "path": "tools/_legacy_archive/comfy_art_pipeline.py",
+      "original_name": "comfy_art_pipeline.py",
+      "era": "Era 1 (暗黑厚涂 ComfyUI)",
+      "reason": "旧世代暗黑厚涂与人物立绘 ComfyUI 管线，已全面替换为极地风雪×克莱因蓝版画体系"
+    },
+    {
+      "path": "tools/_legacy_archive/gen_art_2a_pack.py",
+      "original_name": "gen_art_2a_pack.py",
+      "era": "Era 1 (暗黑鎏金新中式)",
+      "reason": "旧世代暗黑鎏金场景与 agent_01_neutral.png 人物立绘裁切脚本，现行主页已去人物化"
+    },
+    {
+      "path": "tools/_legacy_archive/gen_icons_v2a.py",
+      "original_name": "gen_icons_v2a.py",
+      "era": "Era 1 (暗黑鎏金新中式)",
+      "reason": "旧版暗黑鎏金图标生成器，已被 tools/gen_icons_editorial.py 取代"
+    },
+    {
+      "path": "tools/_legacy_archive/gen_art_plp_scenes.py",
+      "original_name": "gen_art_plp_scenes.py",
+      "era": "Era 2 (点·线·面黑白银灰)",
+      "reason": "过渡期黑白银灰场景与 cover_monolith.png 生成脚本，已被精修 Risograph 原画取代"
+    },
+    {
+      "path": "tools/_legacy_archive/gen_icons_plp.py",
+      "original_name": "gen_icons_plp.py",
+      "era": "Era 2 (点·线·面工业蓝图)",
+      "reason": "过渡期工业蓝图图标生成器，已被 tools/gen_icons_editorial.py 取代"
+    },
+    {
+      "path": "tools/_legacy_archive/gen_art_klein_scenes.py",
+      "original_name": "gen_art_klein_scenes.py",
+      "era": "Era 2.5 (程序生成克莱因蓝场景)",
+      "reason": "其输出的 bg_corridor/bg_furnace/bg_vault.png 已被 140bfd6 精修 Risograph 原画取代，误跑会覆盖精修原画"
+    }
+  ],
+  "protected_bespoke_assets": [
+    {
+      "path": "assets/art/home_world.png",
+      "sha256": "8350c88b8693d71daf90cdf96487e90b0c09ee1d2d726c0db7b4c394b30cebc5",
+      "provenance_commit": "dd63425",
+      "description": "现行主界面开阔雪原 × 拉丝钛金属 × 克莱因蓝版画精修原画（严禁任何脚本覆盖）"
+    },
+    {
+      "path": "assets/art/bg_corridor.png",
+      "sha256": "b8507401719bfb4e7f89944bf53f24e238e70bb1b87c874b2b14b7d8a8ae625d",
+      "provenance_commit": "140bfd6",
+      "description": "W1-W3 战斗场景大师级 Risograph 版画精修原画（严禁任何脚本覆盖）"
+    },
+    {
+      "path": "assets/art/bg_furnace.png",
+      "sha256": "970e0bcb502a8353f122203fbd77456f290ddd813b62d933f1d07813e3f46f21",
+      "provenance_commit": "140bfd6",
+      "description": "W4-W7 战斗场景大师级 Risograph 版画精修原画（严禁任何脚本覆盖）"
+    },
+    {
+      "path": "assets/art/bg_vault.png",
+      "sha256": "8a38bd82da5526bdd500cbb2064c8c3e68255338c38c56aca0d938802f367c78",
+      "provenance_commit": "140bfd6",
+      "description": "W8-W10+ 战斗场景大师级 Risograph 版画精修原画（严禁任何脚本覆盖）"
+    }
+  ],
+  "active_assets": {
+    "calligraphy": [
+      "assets/art/title_runeline_italic.png",
+      "assets/art/home_title_emblem.png"
+    ],
+    "icons": [
+      "assets/icons/mod_*.svg",
+      "assets/icons/relic_*.svg",
+      "assets/icons/vault_lock.svg"
+    ],
+    "enemies": [
+      "assets/enemies/enemy_*.svg"
+    ],
+    "audio": [
+      "assets/audio/bgm_*.wav",
+      "assets/audio/sfx_*.wav"
+    ],
+    "shaders": [
+      "assets/shaders/abyss_corridor.gdshader",
+      "assets/shaders/abyss_vignette.gdshader",
+      "assets/shaders/energy_link.gdshader",
+      "assets/shaders/film_grain_overlay.gdshader",
+      "assets/shaders/metallic_plaque.gdshader",
+      "assets/shaders/snow_submersion.gdshader"
+    ],
+    "fonts": [
+      "assets/fonts/DeskSansSC.ttf",
+      "assets/fonts/OFL.txt"
+    ]
+  },
+  "legacy_assets": [
+    {
+      "path": "assets/art/cover_workshop.png",
+      "status": "legacy_unreferenced",
+      "allowed_refs": [],
+      "cleanup_stage": "retain_or_prune_on_producer_approval"
+    },
+    {
+      "path": "assets/art/cover_monolith.png",
+      "status": "legacy_unreferenced",
+      "allowed_refs": [],
+      "cleanup_stage": "retain_or_prune_on_producer_approval"
+    },
+    {
+      "path": "assets/art/agent_01_neutral.png",
+      "status": "legacy_hidden_ref",
+      "allowed_refs": [
+        "scenes/Main.gd"
+      ],
+      "cleanup_stage": "stage2_main_gd_refactor"
+    }
+  ]
+}
