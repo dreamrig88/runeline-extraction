@@ -11,7 +11,7 @@ build/
 *.pck
 *.wasm
 
-# OS / IDE / Python / Temp
+# OS / IDE / Python / Temp / Local Worktrees
 .DS_Store
 Thumbs.db
 __pycache__/
@@ -20,3 +20,5 @@ __pycache__/
 .idea/
 tmp/
 *.log
+.worktrees/
+.superpowers/
