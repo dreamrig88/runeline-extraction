@@ -1,0 +1,222 @@
+class_name BattleOverlays
+extends RefCounted
+## Reward, Run Summary, and Field Manual overlays extracted from scenes/Main.gd (M1-3).
+
+var reward_overlay: ColorRect
+var summary_overlay: ColorRect
+var help_overlay: ColorRect
+
+var _reward_sub_lbl: Label
+var _reward_cards_box: VBoxContainer
+var _summary_title_lbl: Label
+var _summary_body_lbl: Label
+var _summary_hash_lbl: Label
+
+func build(parent: Control, rules: Dictionary, on_confirm_summary: Callable) -> void:
+	_build_reward(parent)
+	_build_summary(parent, on_confirm_summary)
+	_build_help(parent, rules)
+
+func _build_reward(parent: Control) -> void:
+	reward_overlay = ColorRect.new()
+	reward_overlay.visible = false
+	TransitionDirector.setup_blur_backdrop(reward_overlay, Color(0.05, 0.08, 0.16, 0.58))
+	reward_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(reward_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	reward_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(720, 0)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 20, 7))
+	center.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+
+	var ttl := Label.new()
+	ttl.text = "波次肃清    /    W A V E    C L E A R"
+	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ttl.add_theme_font_size_override("font_size", 20)
+	ttl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
+	ttl.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_KLEIN, ThemeFactory.COL_INK, 0, 1, 8))
+	vb.add_child(ttl)
+
+	_reward_sub_lbl = Label.new()
+	_reward_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_reward_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reward_sub_lbl.add_theme_font_size_override("font_size", 14)
+	_reward_sub_lbl.add_theme_color_override("font_color", Color("5c4b14"))
+	vb.add_child(_reward_sub_lbl)
+
+	_reward_cards_box = VBoxContainer.new()
+	_reward_cards_box.add_theme_constant_override("separation", 12)
+	vb.add_child(_reward_cards_box)
+
+func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
+	summary_overlay = ColorRect.new()
+	summary_overlay.visible = false
+	TransitionDirector.setup_blur_backdrop(summary_overlay, Color(0.05, 0.08, 0.16, 0.60))
+	summary_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(summary_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	summary_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(580, 0)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 24, 7))
+	center.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	panel.add_child(vb)
+
+	_summary_title_lbl = Label.new()
+	_summary_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_summary_title_lbl.add_theme_font_size_override("font_size", 24)
+	vb.add_child(_summary_title_lbl)
+
+	_summary_body_lbl = Label.new()
+	_summary_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_summary_body_lbl.add_theme_font_size_override("font_size", 16)
+	_summary_body_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK)
+	vb.add_child(_summary_body_lbl)
+
+	_summary_hash_lbl = Label.new()
+	_summary_hash_lbl.add_theme_font_size_override("font_size", 11)
+	_summary_hash_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
+	vb.add_child(_summary_hash_lbl)
+
+	var ok_btn := Button.new()
+	ok_btn.custom_minimum_size = Vector2(0, 50)
+	ok_btn.text = "CONFIRM  //  收拢灵髓返回档案工坊"
+	ok_btn.add_theme_font_size_override("font_size", 17)
+	ThemeFactory.style_klein_cta(ok_btn)
+	ok_btn.pressed.connect(func() -> void:
+		if on_confirm_summary.is_valid():
+			on_confirm_summary.call()
+	)
+	vb.add_child(ok_btn)
+
+func _build_help(parent: Control, rules: Dictionary) -> void:
+	help_overlay = ColorRect.new()
+	help_overlay.visible = false
+	TransitionDirector.setup_blur_backdrop(help_overlay, Color(0.05, 0.08, 0.16, 0.60))
+	help_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(help_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	help_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(720, 0)
+	panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 22, 7))
+	center.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+
+	var t := Label.new()
+	t.text = "FIELD MANUAL  //  灵纹产线档案手册"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 20)
+	t.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
+	t.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 1, 8))
+	vb.add_child(t)
+
+	var body := Label.new()
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 14)
+	body.add_theme_color_override("font_color", ThemeFactory.COL_INK)
+	var mults: Dictionary = rules.get("extract_multipliers_milli", {})
+	var m1 := float(int(mults.get("1", 700))) / 1000.0
+	var m2 := float(int(mults.get("2", 1700))) / 1000.0
+	var m3 := float(int(mults.get("3", 3200))) / 1000.0
+	var m10 := float(int(mults.get("10", 20000))) / 1000.0
+	body.text = "\n\n".join([
+		"01 // 城门后方阵眼产线：右侧阵眼网格通过克莱因蓝能量导管向城门电磁巨炮供能。【产源 → 催化/精炼 → 炮台/奇物】呈严格无环传导；悬停拖放即时 0 延迟预览 DPS 与精炼价差（右键快速卸回）。",
+		"02 // 16 种差异化实体组件：星跃中继核(跨2格通电)、血祭魔炉(献祭8HP换+35%伤)、破甲蚀刻仪(专克重甲)、暴伤共鸣核、霜纹凝滞仪、猩红熔炉(+2层精炼但加速敌人)、雷链天枢(4链闪电)、寒渊冰棱、诛魔破城弩(斩首最高血)、噬魂重炮(击杀成长)。",
+		"03 // 8 种高危文物奇物：易碎琉璃盏(掉血碎裂折半)、贪婪血玉(吞噬四邻炮台-20%伤)、招灾铜铃(敌+18%HP)、青铜镇魂印(开波回6HP)、虚空星核(禁上保险最高5.0x)、双生灵璧(相邻奇物+40%溢价)、龙渊金印(Boss天价重宝)。",
+		"04 // 10 波战役与无尽深渊：W1 早撤 %.1fx → W2 %.1fx → W3 %.1fx → W10 %.1fx；过第 10 波可凯旋撤离或直闯无尽深渊 W11+！工坊【阵眼解封】可扩展 3×3 → 5×3 → 7×4 → 8×6，并支持 3 槽一键蓝图。" % [m1, m2, m3, m10],
+	])
+	vb.add_child(body)
+
+	var close_btn := Button.new()
+	close_btn.custom_minimum_size = Vector2(0, 44)
+	close_btn.text = "CLOSE  //  合上档案"
+	ThemeFactory.style_klein_cta(close_btn)
+	close_btn.pressed.connect(close_help)
+	help_overlay.set_meta(&"_td_focus", close_btn)
+	vb.add_child(close_btn)
+
+func open_help() -> void:
+	TransitionDirector.set_modal_open(help_overlay, true, null, null, false, true)
+
+func close_help() -> void:
+	TransitionDirector.set_modal_open(help_overlay, false, null, null, false, true)
+
+func hide_battle_modals_instant() -> void:
+	TransitionDirector.set_modal_open(reward_overlay, false, null, null, true)
+	TransitionDirector.set_modal_open(summary_overlay, false, null, null, true)
+
+func refresh_reward(
+		reward_event: Dictionary, snapshot: Dictionary,
+		module_map: Dictionary, relic_map: Dictionary,
+		icon_provider: Callable, on_pick_offer: Callable) -> void:
+	for child in _reward_cards_box.get_children():
+		child.queue_free()
+
+	var dropped: Array = reward_event.get("dropped_relic_templates", snapshot.get("pending_relic_templates", []))
+	var offers: Array = reward_event.get("module_offers", snapshot.get("pending_offers", []))
+	var drop_names := PackedStringArray()
+	for rid in dropped:
+		drop_names.append("【%s】" % str(relic_map.get(int(rid), {}).get("name", "奇物")))
+	_reward_sub_lbl.text = "本波捕获奇物：%s  //  任选 1 件实体组件入库" % ("、".join(drop_names) if not drop_names.is_empty() else "无")
+
+	for i in range(offers.size()):
+		var mid := int(offers[i])
+		var btn := BenchTrayPanel.make_specimen_card({"kind": "MODULE", "template_id": mid}, i, false, module_map, relic_map, icon_provider)
+		var offer_idx := i
+		btn.pressed.connect(func() -> void:
+			if on_pick_offer.is_valid():
+				on_pick_offer.call(offer_idx)
+		)
+		_reward_cards_box.add_child(btn)
+
+func refresh_summary(summary_event: Dictionary, snapshot: Dictionary) -> void:
+	var src: Dictionary = summary_event if not summary_event.is_empty() else snapshot.get("summary", {})
+	var out := str(src.get("outcome", "EXTRACTED_EARLY"))
+	var cw := int(src.get("completed_waves", 0))
+	var mult := float(int(src.get("multiplier_milli", 1000))) / 1000.0
+	var raw_sec: Variant = src.get("relics_secured", 0)
+	var raw_lost: Variant = src.get("relics_lost", 0)
+	var sec: int = (raw_sec as Array).size() if typeof(raw_sec) == TYPE_ARRAY else int(raw_sec)
+	var lost: int = (raw_lost as Array).size() if typeof(raw_lost) == TYPE_ARRAY else int(raw_lost)
+	var earn := int(src.get("earned_currency", 0))
+	var h := str(src.get("state_hash", ""))
+
+	match out:
+		"EXTRACTED_FULL":
+			_summary_title_lbl.text = "ARCHIVE COMPLETE // 深渊征服凯旋"
+			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_KLEIN)
+		"EXTRACTED_EARLY":
+			_summary_title_lbl.text = ("EXTRACTED // 无尽撤离 (W%d)" % cw) if cw >= 10 else "EXTRACTED // 安全撤离"
+			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK)
+		_:
+			_summary_title_lbl.text = "BREACHED // 城门失守 · 保险箱抢救"
+			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
+
+	_summary_body_lbl.text = "\n".join([
+		"肃清波次：第 %d 波%s" % [cw, "（无尽深渊）" if cw > 10 else ""],
+		"结算贪婪倍率：×%.1f" % mult,
+		"带出奇物：%d 件   /   深渊遗失：%d 件" % [sec, lost],
+		"本局实得灵髓：+%d" % earn,
+	])
+	_summary_hash_lbl.text = "DETERMINISTIC HASH // %s" % h
