@@ -67,6 +67,10 @@ func _exercise_ui() -> bool:
 		return false
 	if not _assert_ok(main._hub_cover_tex != null and main._hub_cover_tex.texture != null, "HUB cover texture missing"):
 		return false
+	if not _assert_ok(main._hub_view.stage != null and main._hub_view.stage.get_layer_textures().size() == 4, "HomeParallaxStage 4 layers missing"):
+		return false
+	if not _assert_ok(main._transition != null, "TransitionDirector missing"):
+		return false
 	if not _assert_ok(main._combat_stage._bg_textures.size() == 3, "Expected 3 combat stage biome textures"):
 		return false
 	if not _assert_ok(main._grid_board._icons.size() >= 24, "Expected >= 24 SVG icons loaded"):
@@ -130,6 +134,11 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "PREP", "Expected PREP after start run"):
 		return false
 	if not _assert_ok(main._battle_view.visible and not main._hub_view.visible, "Battle view should be visible in PREP"):
+		return false
+	for p in [0.0, 0.22, 0.45, 0.72, 1.0]:
+		main._transition.set_preview_portal(float(p), 0)
+		await process_frame
+	if not _assert_ok(not main._transition.visible, "TransitionDirector should hide at portal progress 1.0"):
 		return false
 
 	# 5. Blueprint save + W1 Combat -> REWARD_PICK -> pick -> EXTRACT -> RUN_SUMMARY -> HUB

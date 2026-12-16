@@ -9,11 +9,12 @@ const RULE := Color("b3c2da")
 var body := VBoxContainer.new()
 var _paper := PanelContainer.new()
 var _close: Button
+var _blur_mat: ShaderMaterial
 
 func _init(title: String, code: String, width: int) -> void:
 	name = code.replace(" ", "")
 	hide()
-	color = Color("0b183a80")
+	_blur_mat = TransitionDirector.setup_blur_backdrop(self, Color("0b183a88"))
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	mouse_force_pass_scroll_events = false
@@ -65,15 +66,21 @@ func _init(title: String, code: String, width: int) -> void:
 	content.add_child(body)
 
 func present() -> void:
-	if not visible:
+	var is_open := bool(get_meta(&"_td_open")) if has_meta(&"_td_open") else visible
+	if not is_open:
 		AudioManager.play_ui_open()
-	show()
+	TransitionDirector.set_modal_open(self, true, _paper, _blur_mat)
 	_close.grab_focus()
 
 func dismiss() -> void:
-	if visible:
+	var is_open := bool(get_meta(&"_td_open")) if has_meta(&"_td_open") else visible
+	if visible and is_open:
 		AudioManager.play_ui_close()
-	hide()
+	TransitionDirector.set_modal_open(self, false, _paper, _blur_mat)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		set_meta(&"_td_open", false)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

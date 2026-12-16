@@ -139,7 +139,9 @@
       "assets/shaders/energy_link.gdshader",
       "assets/shaders/film_grain_overlay.gdshader",
       "assets/shaders/metallic_plaque.gdshader",
-      "assets/shaders/snow_submersion.gdshader"
+      "assets/shaders/portal_match_cut.gdshader",
+      "assets/shaders/snow_submersion.gdshader",
+      "assets/shaders/ui_blur_backdrop.gdshader"
     ],
     "fonts": [
       "assets/fonts/DeskSansSC.ttf",

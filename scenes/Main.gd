@@ -43,6 +43,7 @@ var _first_relic_card: Button
 # UI Views
 var _hub_view: HomeScreen
 var _title_intro: TitleIntroOverlay
+var _transition: TransitionDirector
 var _workshop_overlay: HomePanel
 var _archive_overlay: ArchivePanel
 var _settings_overlay: HomePanel
@@ -336,11 +337,13 @@ func _build_ui_tree() -> void:
 	_tutorial.advance.connect(_advance_tutorial)
 	_tutorial.skip.connect(_finish_tutorial)
 	_tutorial_pending = DisplayServer.get_name() != "headless" and not TutorialOverlay.seen()
+	_transition = TransitionDirector.new()
+	add_child(_transition)
 	_title_intro = TitleIntroOverlay.new()
 	add_child(_title_intro)
 	_title_intro.progress_changed.connect(play_home_entrance)
 	_title_intro.home_lock_changed.connect(_sync_home_input)
-	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial, _title_intro]:
+	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial, _transition, _title_intro]:
 		overlay.visibility_changed.connect(_sync_home_input)
 
 func _tutorial_button() -> Button:
@@ -441,7 +444,7 @@ func _build_hub_view() -> void:
 	_hub_view.tutorial.pressed.connect(_replay_tutorial)
 	_hub_view.manual.pressed.connect(func() -> void:
 		AudioManager.play_ui_open()
-		_help_overlay.show()
+		TransitionDirector.set_modal_open(_help_overlay, true)
 	)
 	_hub_view.mute.pressed.connect(_on_toggle_mute)
 	_hub_view.launch.pressed.connect(_on_start_run_pressed)
@@ -455,7 +458,7 @@ func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
 
 func _sync_home_input() -> void:
 	var blocked := _workshop_overlay.visible or _archive_overlay.visible or _settings_overlay.visible \
-		or _help_overlay.visible or _tutorial.visible or _title_intro.blocks_home()
+		or _help_overlay.visible or _tutorial.visible or _title_intro.blocks_home() or _transition.is_busy()
 	_hub_view.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if blocked else FOCUS_BEHAVIOR_INHERITED
 	_hub_view.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if blocked else MOUSE_BEHAVIOR_INHERITED
 	$AtmosphereVignette.visible = not (_hub_view.visible or _title_intro.visible)
@@ -634,7 +637,7 @@ func _build_battle_view() -> void:
 	hbtn.add_theme_font_size_override("font_size", 13)
 	hbtn.pressed.connect(func() -> void:
 		AudioManager.play_ui_open()
-		_help_overlay.visible = true
+		TransitionDirector.set_modal_open(_help_overlay, true)
 	)
 	hud.add_child(hbtn)
 
@@ -839,7 +842,7 @@ func _build_battle_view() -> void:
 func _build_reward_overlay() -> void:
 	_reward_overlay = ColorRect.new()
 	_reward_overlay.visible = false
-	_reward_overlay.color = Color(0.05, 0.06, 0.09, 0.62)
+	TransitionDirector.setup_blur_backdrop(_reward_overlay, Color(0.05, 0.08, 0.16, 0.58))
 	_reward_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_reward_overlay)
 
@@ -878,7 +881,7 @@ func _build_reward_overlay() -> void:
 func _build_summary_overlay() -> void:
 	_summary_overlay = ColorRect.new()
 	_summary_overlay.visible = false
-	_summary_overlay.color = Color(0.05, 0.06, 0.09, 0.65)
+	TransitionDirector.setup_blur_backdrop(_summary_overlay, Color(0.05, 0.08, 0.16, 0.60))
 	_summary_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_summary_overlay)
 
@@ -918,14 +921,14 @@ func _build_summary_overlay() -> void:
 	ThemeFactory.style_klein_cta(ok_btn)
 	ok_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
-		_dispatch_write("CMD_CONFIRM_SUMMARY", {})
+		_transition.play_return_home(func() -> void: _dispatch_write("CMD_CONFIRM_SUMMARY", {}))
 	)
 	vb.add_child(ok_btn)
 
 func _build_help_overlay() -> void:
 	_help_overlay = ColorRect.new()
 	_help_overlay.visible = false
-	_help_overlay.color = Color(0.05, 0.06, 0.09, 0.65)
+	TransitionDirector.setup_blur_backdrop(_help_overlay, Color(0.05, 0.08, 0.16, 0.60))
 	_help_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_help_overlay)
 
@@ -973,7 +976,7 @@ func _build_help_overlay() -> void:
 	ThemeFactory.style_klein_cta(close_btn)
 	close_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_close()
-		_help_overlay.visible = false
+		TransitionDirector.set_modal_open(_help_overlay, false)
 	)
 	vb.add_child(close_btn)
 
@@ -989,8 +992,8 @@ func _refresh_all_views() -> void:
 	$AtmosphereVignette.visible = not show_home and not _title_intro.visible
 	$CorridorBackdrop.visible = not show_home
 	_battle_view.visible = not show_home
-	_reward_overlay.visible = (not show_home) and (phase == "REWARD_PICK")
-	_summary_overlay.visible = (not show_home) and (phase == "RUN_SUMMARY")
+	TransitionDirector.set_modal_open(_reward_overlay, (not show_home) and (phase == "REWARD_PICK"), null, null, show_home)
+	TransitionDirector.set_modal_open(_summary_overlay, (not show_home) and (phase == "RUN_SUMMARY"), null, null, show_home)
 
 	if show_home:
 		_refresh_hub_view()
@@ -1477,21 +1480,25 @@ func _item_name(kind: String, tid: int) -> String:
 	return str(_module_map.get(tid, {}).get("name", "模块"))
 
 func _on_start_run_pressed() -> void:
-	AudioManager.play_ui_launch()
-	_home_portal = false
-	if str(_last_snapshot.get("phase", "HUB")) != "HUB":
-		_refresh_all_views()
+	if _transition.is_busy():
 		return
-	var seed_val := int(Time.get_ticks_usec()) ^ int(Time.get_unix_time_from_system())
-	if seed_val <= 0:
-		seed_val = 2026121301
-	_combat_stage.reset_stage()
-	_first_combat_elapsed = 0.0
-	_selected_bench_id = -1
-	_selected_grid_cell = -1
-	_bench_render_key = ""
-	_grid_board.clear_selection()
-	_dispatch_write("CMD_START_RUN", {"run_seed": seed_val})
+	AudioManager.play_ui_launch()
+	_transition.play_enter_abyss(func() -> void:
+		_home_portal = false
+		if str(_last_snapshot.get("phase", "HUB")) != "HUB":
+			_refresh_all_views()
+			return
+		var seed_val := int(Time.get_ticks_usec()) ^ int(Time.get_unix_time_from_system())
+		if seed_val <= 0:
+			seed_val = 2026121301
+		_combat_stage.reset_stage()
+		_first_combat_elapsed = 0.0
+		_selected_bench_id = -1
+		_selected_grid_cell = -1
+		_bench_render_key = ""
+		_grid_board.clear_selection()
+		_dispatch_write("CMD_START_RUN", {"run_seed": seed_val})
+	)
 
 func _on_toggle_mute() -> void:
 	AudioManager.set_muted(not AudioManager.muted)
@@ -1511,7 +1518,7 @@ func _on_android_back() -> void:
 		_finish_tutorial()
 	elif _help_overlay.visible:
 		AudioManager.play_ui_close()
-		_help_overlay.visible = false
+		TransitionDirector.set_modal_open(_help_overlay, false)
 	elif _workshop_overlay.visible:
 		_workshop_overlay.dismiss()
 	elif _archive_overlay.visible:
