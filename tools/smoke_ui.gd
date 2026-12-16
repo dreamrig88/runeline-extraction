@@ -1,0 +1,164 @@
+extends SceneTree
+## M1-1 无头 UI 冒烟安全网（Antigravity 独占区 tools/）
+## 验证 Main.tscn 实例化、封面预览、主页四大弹窗、开局布阵、交火、奖励与撤离结算零报错。
+
+const SAVE_PATH := "user://save_v1.json"
+const PREFS_PATH := "user://ui_prefs.json"
+
+func _initialize() -> void:
+	_run_smoke.call_deferred()
+
+func _backup_file(path: String) -> Dictionary:
+	var existed := FileAccess.file_exists(path)
+	var content := FileAccess.get_file_as_string(path) if existed else ""
+	if existed:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return {"existed": existed, "content": content}
+
+func _restore_file(path: String, state: Dictionary) -> void:
+	if bool(state.get("existed", false)):
+		var wf := FileAccess.open(path, FileAccess.WRITE)
+		if wf != null:
+			wf.store_string(str(state.get("content", "")))
+			wf.close()
+	elif FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func _assert_ok(cond: bool, msg: String) -> bool:
+	if not cond:
+		printerr("[SMOKE_UI FAIL] " + msg)
+		return false
+	return true
+
+func _run_smoke() -> void:
+	for player in root.find_children("*", "AudioStreamPlayer", true, false):
+		(player as AudioStreamPlayer).stop()
+
+	var save_bak := _backup_file(SAVE_PATH)
+	var prefs_bak := _backup_file(PREFS_PATH)
+
+	var ok := await _exercise_ui()
+
+	_restore_file(SAVE_PATH, save_bak)
+	_restore_file(PREFS_PATH, prefs_bak)
+
+	if not ok:
+		quit(1)
+		return
+	print("[SMOKE_UI PASS] Main.tscn, Title/Home/Modals, Prep, Combat, Reward, Summary verified.")
+	quit(0)
+
+func _exercise_ui() -> bool:
+	var packed: PackedScene = load("res://scenes/Main.tscn")
+	if not _assert_ok(packed != null, "Failed to load res://scenes/Main.tscn"):
+		return false
+
+	var main: Control = packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	# 1. Core initialization & loaded presentation resources
+	if not _assert_ok(main._sim != null, "SimWorld not initialized"):
+		return false
+	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "HUB", "Expected initial HUB phase"):
+		return false
+	if not _assert_ok(main._hub_view != null and main._hub_view.visible, "Expected HomeScreen visible in HUB"):
+		return false
+	if not _assert_ok(main._hub_cover_tex != null and main._hub_cover_tex.texture != null, "HUB cover texture missing"):
+		return false
+	if not _assert_ok(main._combat_stage._bg_textures.size() == 3, "Expected 3 combat stage biome textures"):
+		return false
+	if not _assert_ok(main._grid_board._icons.size() >= 24, "Expected >= 24 SVG icons loaded"):
+		return false
+
+	# 2. Title Intro deterministic preview beats + headless dismiss
+	if not _assert_ok(main._title_intro != null, "TitleIntroOverlay missing"):
+		return false
+	for beat in [0.0, 0.28, 0.62, 1.0, 1.38, 1.72, 2.0]:
+		main._title_intro.set_preview_state(float(beat))
+		await process_frame
+	if not _assert_ok(not main._title_intro.visible, "TitleIntroOverlay should hide at progress 2.0"):
+		return false
+
+	# 3. Home modals open/close & back-action dismissal
+	main._workshop_overlay.present()
+	await process_frame
+	if not _assert_ok(main._workshop_overlay.visible, "Workshop modal failed to open"):
+		return false
+	main._on_android_back()
+	await process_frame
+	if not _assert_ok(not main._workshop_overlay.visible, "Workshop modal failed to close via back"):
+		return false
+
+	main._archive_overlay.inspect(main._last_snapshot)
+	await process_frame
+	if not _assert_ok(main._archive_overlay.visible, "Archive modal failed to open"):
+		return false
+	main._on_android_back()
+	await process_frame
+	if not _assert_ok(not main._archive_overlay.visible, "Archive modal failed to close via back"):
+		return false
+
+	main._settings_overlay.present()
+	await process_frame
+	if not _assert_ok(main._settings_overlay.visible, "Settings modal failed to open"):
+		return false
+	main._on_android_back()
+	await process_frame
+	if not _assert_ok(not main._settings_overlay.visible, "Settings modal failed to close via back"):
+		return false
+
+	main._help_overlay.visible = true
+	await process_frame
+	main._on_android_back()
+	await process_frame
+	if not _assert_ok(not main._help_overlay.visible, "Help overlay failed to close via back"):
+		return false
+
+	# 4. Meta upgrade + start run into PREP
+	main._sim.currency_essence = 800
+	main._last_snapshot = main._sim.get_snapshot()
+	main._refresh_all_views()
+	main._dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": 500001})
+	main._dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": 500002})
+	if not _assert_ok((main._last_snapshot.get("unlocked_cells", []) as Array).size() == 15, "Grid Lv.1 expected 15 cells"):
+		return false
+
+	main._on_start_run_pressed()
+	await process_frame
+	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "PREP", "Expected PREP after start run"):
+		return false
+	if not _assert_ok(main._battle_view.visible and not main._hub_view.visible, "Battle view should be visible in PREP"):
+		return false
+
+	# 5. Blueprint save + W1 Combat -> REWARD_PICK -> pick -> EXTRACT -> RUN_SUMMARY -> HUB
+	main._dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": 0})
+	main._dispatch_write("CMD_START_WAVE", {})
+	var ticks := 0
+	while str(main._last_snapshot.get("phase", "")) == "COMBAT" and ticks < 1200:
+		main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
+		ticks += 1
+	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "REWARD_PICK", "Expected REWARD_PICK after W1"):
+		return false
+	if not _assert_ok(main._reward_overlay.visible, "Reward overlay should be visible in REWARD_PICK"):
+		return false
+
+	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
+	await process_frame
+	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "PREP" and not main._reward_overlay.visible, "Expected return to PREP after picking reward"):
+		return false
+
+	main._dispatch_write("CMD_EXTRACT", {})
+	await process_frame
+	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "RUN_SUMMARY" and main._summary_overlay.visible, "Summary overlay should be visible in RUN_SUMMARY"):
+		return false
+
+	main._dispatch_write("CMD_CONFIRM_SUMMARY", {})
+	await process_frame
+	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "HUB" and main._hub_view.visible, "Expected return to HUB after summary confirm"):
+		return false
+
+	main.queue_free()
+	await process_frame
+	return true

@@ -719,6 +719,15 @@ def main(argv: list[str] | None = None) -> int:
     ):
         return 1
 
+    smoke_ui = root / "tools" / "smoke_ui.gd"
+    if smoke_ui.is_file():
+        if not _run_godot_step(
+            "9. Godot 无头 UI 冒烟 (tools/smoke_ui.gd)",
+            [str(godot_bin), "--headless", "--path", ".", "-s", "res://tools/smoke_ui.gd"],
+            root,
+        ):
+            return 1
+
     print("RESULT: PASS (全部静态守卫 + Godot 无头回归通过)")
     return 0
 
