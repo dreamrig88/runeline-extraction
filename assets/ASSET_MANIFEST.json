@@ -29,6 +29,17 @@
         "assets/audio/sfx_*.wav"
       ],
       "description": "44.1kHz 立体声物理建模极地风雪与机械拟音生成器（严禁电子哔哔音）"
+    },
+    "tools/gen_comfy_textures.py": {
+      "outputs": [
+        "assets/textures/snow_flow_tile.png",
+        "assets/textures/snow_dissolve_mask.png",
+        "assets/art/home_layers/layer_0_paper.png",
+        "assets/art/home_layers/layer_1_horizon.png",
+        "assets/art/home_layers/layer_2_core.png",
+        "assets/art/home_layers/layer_3_orbits.png"
+      ],
+      "description": "现行 ComfyUI 管线（NoobAI-XL + GameArtTile + FolioPlate/FolioImpose/FolioPrint #0E2EFF + BiRefNet），产出四方无缝风雪流场贴图与 4 层 2.5D 主页透明视差层（严禁覆盖锁定原画）"
     }
   },
   "archived_generators": [
@@ -99,6 +110,16 @@
     "calligraphy": [
       "assets/art/title_runeline_italic.png",
       "assets/art/home_title_emblem.png"
+    ],
+    "home_layers": [
+      "assets/art/home_layers/layer_0_paper.png",
+      "assets/art/home_layers/layer_1_horizon.png",
+      "assets/art/home_layers/layer_2_core.png",
+      "assets/art/home_layers/layer_3_orbits.png"
+    ],
+    "textures": [
+      "assets/textures/snow_flow_tile.png",
+      "assets/textures/snow_dissolve_mask.png"
     ],
     "icons": [
       "assets/icons/mod_*.svg",
