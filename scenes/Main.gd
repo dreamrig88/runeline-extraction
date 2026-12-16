@@ -29,14 +29,7 @@ var _selected_grid_cell: int = -1
 var _bench_render_key: String = ""
 var _toast_timer: float = 0.0
 var _home_portal: bool = false
-var _tutorial: TutorialOverlay
-var _tutorial_paused := false
-var _tutorial_step := 0
-var _tutorial_replay := false
-var _tutorial_pending := false
-var _first_combat_elapsed := 0.0
-var _prep_explained := false
-var _combat_explained := false
+var _tutorial_ctrl: TutorialController
 var _bench_scroll: ScrollContainer
 var _first_relic_card: Button
 
@@ -289,18 +282,17 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0 and _toast_lbl:
 			_toast_lbl.visible = false
 
-	if _sim == null or _tutorial_paused or _home_portal:
+	if _sim == null or _tutorial_ctrl.paused or _home_portal:
 		return
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
-		if _tutorial_pending and not _combat_explained:
-			_first_combat_elapsed += delta
+		_tutorial_ctrl.tick_combat(delta)
 		_tick_accum += delta * float(_combat_speed)
 		var steps := 0
 		while _tick_accum >= TICK_DURATION and steps < 4:
 			_tick_accum -= TICK_DURATION
 			steps += 1
 			_dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
-			if _tutorial_paused:
+			if _tutorial_ctrl.paused:
 				break
 			if str(_last_snapshot.get("phase", "")) != "COMBAT":
 				_tick_accum = 0.0
@@ -332,98 +324,23 @@ func _build_ui_tree() -> void:
 	_toast_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(ThemeFactory.COL_INK, ThemeFactory.COL_KLEIN, 1, 8, 3))
 	add_child(_toast_lbl)
 
-	_tutorial = TutorialOverlay.new()
-	add_child(_tutorial)
-	_tutorial.advance.connect(_advance_tutorial)
-	_tutorial.skip.connect(_finish_tutorial)
-	_tutorial_pending = DisplayServer.get_name() != "headless" and not TutorialOverlay.seen()
+	_tutorial_ctrl = TutorialController.new()
+	add_child(_tutorial_ctrl.overlay)
 	_transition = TransitionDirector.new()
 	add_child(_transition)
-	_transition.transition_finished.connect(func() -> void: _check_tutorial(str(_last_snapshot.get("phase", ""))))
+	_transition.transition_finished.connect(func() -> void: _tutorial_ctrl.check_phase(str(_last_snapshot.get("phase", ""))))
+	_tutorial_ctrl.configure({
+		"battle_view": _battle_view, "combat_stage": _combat_stage, "grid_board": _grid_board,
+		"bench_scroll": _bench_scroll, "telemetry_lbl": _telemetry_lbl, "top_hp_lbl": _top_hp_lbl,
+		"speed_btn": _speed_btn, "extract_btn": _extract_btn, "help_overlay": _help_overlay,
+		"transition": _transition, "settings_overlay": _settings_overlay, "rules": _data.rules,
+	}, func() -> Dictionary: return _last_snapshot, func() -> Button: return _first_relic_card)
 	_title_intro = TitleIntroOverlay.new()
 	add_child(_title_intro)
 	_title_intro.progress_changed.connect(play_home_entrance)
 	_title_intro.home_lock_changed.connect(_sync_home_input)
-	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial, _transition, _title_intro]:
+	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial_ctrl.overlay, _transition, _title_intro]:
 		overlay.visibility_changed.connect(_sync_home_input)
-
-func _tutorial_button() -> Button:
-	var btn := Button.new()
-	btn.text = "玩法教学"
-	btn.custom_minimum_size = Vector2(78, 30)
-	btn.add_theme_font_size_override("font_size", 13)
-	ThemeFactory.style_primary_button(btn, ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, ThemeFactory.COL_KLEIN_DEEP)
-	btn.pressed.connect(_replay_tutorial)
-	return btn
-
-func _replay_tutorial() -> void:
-	_settings_overlay.hide()
-	_tutorial_replay = true
-	_show_tutorial(1)
-
-func _check_tutorial(phase: String) -> void:
-	if not _tutorial_pending or _tutorial.visible or _help_overlay.visible or _transition.is_busy():
-		return
-	var wave := int(_last_snapshot.get("wave", 0))
-	if phase == "PREP" and wave == 1 and not _prep_explained:
-		_prep_explained = true
-		_show_tutorial(1)
-	elif phase == "COMBAT" and wave == 1 and not _combat_explained:
-		if _first_combat_elapsed >= 1.0 and not _last_snapshot.get("enemies", []).is_empty():
-			_combat_explained = true
-			_show_tutorial(4)
-	elif phase == "PREP" and wave == 2:
-		_show_tutorial(5)
-
-func _show_tutorial(step: int) -> void:
-	_tutorial_step = step
-	var fighting := str(_last_snapshot.get("phase", "")) == "COMBAT"
-	_tutorial_paused = fighting and DisplayServer.get_name() != "headless"
-	_combat_stage.set_process(not _tutorial_paused)
-	var targets: Array[Control] = []
-	var anchor: Control = null
-	if _battle_view.visible:
-		anchor = _grid_board if step == 4 else _combat_stage
-		match step:
-			1, 3: targets = [_grid_board]
-			2: targets = [_bench_scroll, _grid_board, _telemetry_lbl]
-			4: targets = [_combat_stage, _top_hp_lbl, _speed_btn]
-			5:
-				targets = [_grid_board, _extract_btn]
-				if is_instance_valid(_first_relic_card):
-					_bench_scroll.scroll_horizontal = 0
-					targets.append(_first_relic_card)
-				else:
-					targets.append(_bench_scroll)
-	var action := "下一步"
-	if not _tutorial_replay and step == 3:
-		action = "开始整备"
-	elif not _tutorial_replay and step == 4:
-		action = "继续交火"
-	elif step == 5:
-		action = "继续交火" if fighting else "完成教学"
-	_tutorial.present(step, targets, anchor, _grid_board, _data.rules, action)
-
-func _advance_tutorial() -> void:
-	if _tutorial_step == 5:
-		_finish_tutorial()
-	elif _tutorial_replay or _tutorial_step < 3:
-		_show_tutorial(_tutorial_step + 1)
-	else:
-		_close_tutorial()
-
-func _close_tutorial() -> void:
-	_tutorial.hide()
-	_tutorial_paused = false
-	_combat_stage.set_process(true)
-	_tutorial_replay = false
-	_tutorial_step = 0
-
-func _finish_tutorial() -> void:
-	_close_tutorial()
-	if _tutorial_pending:
-		_tutorial_pending = false
-		TutorialOverlay.mark_seen()
 
 func _build_hub_view() -> void:
 	_hub_view = HomeScreen.new()
@@ -442,7 +359,7 @@ func _build_hub_view() -> void:
 	add_child(_archive_overlay)
 	_archive_overlay.reset_confirmed.connect(_reset_archive)
 	_hub_view.replay.pressed.connect(_return_to_title)
-	_hub_view.tutorial.pressed.connect(_replay_tutorial)
+	_hub_view.tutorial.pressed.connect(func() -> void: _tutorial_ctrl.replay())
 	_hub_view.manual.pressed.connect(func() -> void: TransitionDirector.set_modal_open(_help_overlay, true, null, null, false, true))
 	_hub_view.mute.pressed.connect(_on_toggle_mute)
 	_hub_view.launch.pressed.connect(_on_start_run_pressed)
@@ -456,7 +373,7 @@ func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
 
 func _sync_home_input() -> void:
 	var blocked := _workshop_overlay.visible or _archive_overlay.visible or _settings_overlay.visible \
-		or _help_overlay.visible or _tutorial.visible or _title_intro.blocks_home() or _transition.is_busy()
+		or _help_overlay.visible or _tutorial_ctrl.is_visible() or _title_intro.blocks_home() or _transition.is_busy()
 	_hub_view.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if blocked else FOCUS_BEHAVIOR_INHERITED
 	_hub_view.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if blocked else MOUSE_BEHAVIOR_INHERITED
 	$AtmosphereVignette.visible = not (_hub_view.visible or _title_intro.visible)
@@ -512,7 +429,7 @@ func _build_settings() -> void:
 	_settings_display = panel.option("显示模式")
 	_settings_display.disabled = OS.has_feature("web")
 	_settings_display.pressed.connect(_toggle_fullscreen)
-	panel.action(panel.body, "重新演练 5 步玩法教学").pressed.connect(_replay_tutorial)
+	panel.action(panel.body, "重新演练 5 步玩法教学").pressed.connect(func() -> void: _tutorial_ctrl.replay())
 	panel.action(panel.body, "重播雪原开场动画", true).pressed.connect(_return_to_title)
 
 func _load_preferences() -> void:
@@ -627,7 +544,13 @@ func _build_battle_view() -> void:
 	_mute_btn.add_theme_font_size_override("font_size", 12)
 	_mute_btn.pressed.connect(_on_toggle_mute)
 	hud.add_child(_mute_btn)
-	hud.add_child(_tutorial_button())
+	var tut_btn := Button.new()
+	tut_btn.text = "玩法教学"
+	tut_btn.custom_minimum_size = Vector2(78, 30)
+	tut_btn.add_theme_font_size_override("font_size", 13)
+	ThemeFactory.style_primary_button(tut_btn, ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, ThemeFactory.COL_KLEIN_DEEP)
+	tut_btn.pressed.connect(func() -> void: _tutorial_ctrl.replay())
+	hud.add_child(tut_btn)
 
 	var hbtn := Button.new()
 	hbtn.text = "?"
@@ -999,7 +922,7 @@ func _refresh_all_views() -> void:
 			_refresh_summary_overlay()
 		TransitionDirector.set_modal_open(_reward_overlay, phase == "REWARD_PICK")
 		TransitionDirector.set_modal_open(_summary_overlay, phase == "RUN_SUMMARY")
-		_check_tutorial(phase)
+		_tutorial_ctrl.check_phase(phase)
 
 func _refresh_hub_view() -> void:
 	var essence := int(_last_snapshot.get("currency_essence", 0))
@@ -1489,7 +1412,7 @@ func _on_start_run_pressed() -> void:
 		if seed_val <= 0:
 			seed_val = 2026121301
 		_combat_stage.reset_stage()
-		_first_combat_elapsed = 0.0
+		_tutorial_ctrl.reset_run()
 		_selected_bench_id = -1
 		_selected_grid_cell = -1
 		_bench_render_key = ""
@@ -1512,9 +1435,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_android_back() -> void:
 	if _transition.is_busy():
 		return
-	if _tutorial.visible:
+	if _tutorial_ctrl.is_visible():
 		AudioManager.play_ui_close()
-		_finish_tutorial()
+		_tutorial_ctrl.finish()
 	elif TransitionDirector.is_modal_open(_help_overlay):
 		TransitionDirector.set_modal_open(_help_overlay, false, null, null, false, true)
 	elif TransitionDirector.is_modal_open(_workshop_overlay):
