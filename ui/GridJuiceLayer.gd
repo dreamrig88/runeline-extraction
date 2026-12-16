@@ -1,0 +1,242 @@
+class_name GridJuiceLayer
+extends Control
+## Tactile grid feedback overlay (M2): placement/swap spring bounce, DAG power-wave ripples,
+## magnetic hover brackets, invalid-cell micro-shake, and relic refine/crack pulses.
+
+var _board: RuneGridBoard
+var _springs: Dictionary = {}   # cell -> {"t": float, "dur": float, "col": Color}
+var _shakes: Dictionary = {}    # cell -> {"t": float, "dur": float}
+var _pulses: Array[Dictionary] = []   # expanding cell highlight frames
+var _waves: Array[Dictionary] = []    # traveling DAG conduit light pulses
+var _prev_link_sig: String = ""
+var _prev_active: Dictionary = {}
+var _hover_time: float = 0.0
+
+func bind_board(board: RuneGridBoard) -> void:
+	_board = board
+	name = "GridJuiceLayer"
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	set_process(false)
+
+func _ensure_active() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	set_process(true)
+	queue_redraw()
+
+func trigger_snap(cell: int, col := ThemeFactory.COL_KLEIN) -> void:
+	if cell < 0:
+		return
+	_springs[cell] = {"t": 0.0, "dur": 0.22, "col": col}
+	_pulses.append({"cell": cell, "t": 0.0, "dur": 0.28, "col": col, "kind": "snap"})
+	_ensure_active()
+
+func trigger_invalid(cell: int) -> void:
+	if cell < 0:
+		return
+	_shakes[cell] = {"t": 0.0, "dur": 0.20}
+	_pulses.append({"cell": cell, "t": 0.0, "dur": 0.26, "col": ThemeFactory.COL_CRIMSON, "kind": "invalid"})
+	_ensure_active()
+
+func on_snapshot_updated(grid_map: Dictionary, links: Array) -> void:
+	var parts := PackedStringArray()
+	for lk in links:
+		parts.append("%d>%d:%s" % [int(lk.get("from_cell", -1)), int(lk.get("to_cell", -1)), str(lk.get("kind", ""))])
+	parts.sort()
+	var sig := "|".join(parts)
+
+	var next_active := {}
+	for c in grid_map:
+		var item: Dictionary = grid_map[c]
+		if bool(item.get("active", false)):
+			next_active[int(c)] = true
+
+	if sig != _prev_link_sig and not links.is_empty():
+		var is_first := _prev_link_sig.is_empty()
+		_prev_link_sig = sig
+		if not is_first:
+			_spawn_power_wave(links, grid_map)
+			for c in next_active:
+				if not _prev_active.has(c):
+					_pulses.append({"cell": c, "t": 0.0, "dur": 0.34, "col": ThemeFactory.COL_KLEIN, "kind": "power"})
+			_ensure_active()
+	else:
+		_prev_link_sig = sig
+	_prev_active = next_active
+
+func _spawn_power_wave(links: Array, grid_map: Dictionary) -> void:
+	var incoming := {}
+	for lk in links:
+		incoming[int(lk.get("to_cell", -1))] = true
+	var depth := {}
+	var queue: Array[int] = []
+	for lk in links:
+		var fc := int(lk.get("from_cell", -1))
+		if not incoming.has(fc) and not depth.has(fc):
+			depth[fc] = 0
+			queue.append(fc)
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		var d: int = int(depth[cur])
+		for lk in links:
+			if int(lk.get("from_cell", -1)) == cur:
+				var tc := int(lk.get("to_cell", -1))
+				if not depth.has(tc):
+					depth[tc] = d + 1
+					queue.append(tc)
+	for lk in links:
+		var fc := int(lk.get("from_cell", -1))
+		var tc := int(lk.get("to_cell", -1))
+		var hop := int(depth.get(fc, 0))
+		var kind := str(lk.get("kind", ""))
+		var col := ThemeFactory.COL_OCHRE if kind == "REFINE_RELIC" else (ThemeFactory.COL_CRIMSON if kind == "CURSE_TURRET" else ThemeFactory.COL_KLEIN)
+		_waves.append({
+			"from": fc, "to": tc, "delay": float(hop) * 0.075,
+			"t": 0.0, "dur": 0.28, "col": col, "lit": false,
+		})
+	if grid_map.is_empty():
+		_waves.clear()
+
+func apply_events(events: Array) -> void:
+	for evt in events:
+		var etype := str(evt.get("type", ""))
+		var p: Dictionary = evt.get("payload", {})
+		match etype:
+			"EVT_RELIC_REFINED":
+				var c := int(p.get("cell", -1))
+				if c >= 0:
+					_springs[c] = {"t": 0.0, "dur": 0.26, "col": ThemeFactory.COL_OCHRE}
+					_pulses.append({"cell": c, "t": 0.0, "dur": 0.52, "col": ThemeFactory.COL_OCHRE, "kind": "refine"})
+					_ensure_active()
+			"EVT_RELIC_CRACKED":
+				var c := int(p.get("cell", -1))
+				if c >= 0:
+					_shakes[c] = {"t": 0.0, "dur": 0.28}
+					_pulses.append({"cell": c, "t": 0.0, "dur": 0.56, "col": ThemeFactory.COL_CRIMSON, "kind": "crack"})
+					_ensure_active()
+			"EVT_BLUEPRINT_APPLIED":
+				if _board != null:
+					for c in _board._grid_map:
+						trigger_snap(int(c), ThemeFactory.COL_KLEIN)
+			"EVT_COMMAND_REJECTED":
+				var code := str(p.get("code", ""))
+				if code in ["CELL_LOCKED", "INVALID_CELL", "RELIC_NOT_INSURABLE", "VAULT_FULL"] and _board != null:
+					var target := _board._selected_cell if _board._selected_cell >= 0 else _board._last_hover_cell
+					if target >= 0:
+						trigger_invalid(target)
+
+func cell_visual(cell: int) -> Dictionary:
+	var sc := 1.0
+	var off := Vector2.ZERO
+	if _springs.has(cell):
+		var sp: Dictionary = _springs[cell]
+		var u := clampf(float(sp["t"]) / float(sp["dur"]), 0.0, 1.0)
+		# Crisp damped spring overshoot: 0.85 -> 1.075 -> 1.00
+		sc = 1.0 - 0.15 * exp(-10.5 * u) * cos(u * PI * 2.5)
+	if _shakes.has(cell):
+		var sh: Dictionary = _shakes[cell]
+		var u := clampf(float(sh["t"]) / float(sh["dur"]), 0.0, 1.0)
+		off.x = sin(u * TAU * 3.5) * 5.2 * (1.0 - u)
+	return {"scale": sc, "offset": off}
+
+func has_active_cell_fx() -> bool:
+	return not _springs.is_empty() or not _shakes.is_empty()
+
+func _process(delta: float) -> void:
+	_hover_time += delta
+	var changed_cell := false
+	for c in _springs.keys():
+		var sp: Dictionary = _springs[c]
+		sp["t"] = float(sp["t"]) + delta
+		changed_cell = true
+		if float(sp["t"]) >= float(sp["dur"]):
+			_springs.erase(c)
+	for c in _shakes.keys():
+		var sh: Dictionary = _shakes[c]
+		sh["t"] = float(sh["t"]) + delta
+		changed_cell = true
+		if float(sh["t"]) >= float(sh["dur"]):
+			_shakes.erase(c)
+	for i in range(_pulses.size() - 1, -1, -1):
+		var pl: Dictionary = _pulses[i]
+		pl["t"] = float(pl["t"]) + delta
+		if float(pl["t"]) >= float(pl["dur"]):
+			_pulses.remove_at(i)
+	for i in range(_waves.size() - 1, -1, -1):
+		var wv: Dictionary = _waves[i]
+		if float(wv["delay"]) > 0.0:
+			wv["delay"] = float(wv["delay"]) - delta
+			continue
+		wv["t"] = float(wv["t"]) + delta
+		if not bool(wv["lit"]) and float(wv["t"]) >= float(wv["dur"]) * 0.85:
+			wv["lit"] = true
+			_pulses.append({"cell": int(wv["to"]), "t": 0.0, "dur": 0.24, "col": wv["col"], "kind": "power"})
+		if float(wv["t"]) >= float(wv["dur"]):
+			_waves.remove_at(i)
+
+	if changed_cell and _board != null:
+		_board.queue_redraw()
+	queue_redraw()
+	if _springs.is_empty() and _shakes.is_empty() and _pulses.is_empty() and _waves.is_empty():
+		set_process(false)
+
+func _draw() -> void:
+	if _board == null:
+		return
+	for wv in _waves:
+		if float(wv["delay"]) > 0.0:
+			continue
+		var fc := int(wv["from"])
+		var tc := int(wv["to"])
+		if not (_board._unlocked_set.has(fc) and _board._unlocked_set.has(tc)):
+			continue
+		var u := clampf(float(wv["t"]) / float(wv["dur"]), 0.0, 1.0)
+		var ease_u := 1.0 - pow(1.0 - u, 2.2)
+		var p1 := _board._cell_rect(fc).get_center()
+		var p2 := _board._cell_rect(tc).get_center()
+		var col: Color = wv["col"]
+		var head_pt := p1.lerp(p2, ease_u)
+		var tail_pt := p1.lerp(p2, maxf(0.0, ease_u - 0.35))
+		var alpha := sin(u * PI)
+		draw_line(tail_pt, head_pt, Color(col, alpha * 0.85), 4.2, true)
+		draw_line(tail_pt, head_pt, Color(Color.WHITE, alpha * 0.95), 1.8, true)
+		draw_circle(head_pt, 4.2 * alpha, Color(Color.WHITE, alpha))
+
+	for pl in _pulses:
+		var c := int(pl["cell"])
+		if not _board._unlocked_set.has(c):
+			continue
+		var u := clampf(float(pl["t"]) / float(pl["dur"]), 0.0, 1.0)
+		var a := 1.0 - u
+		var col: Color = pl["col"]
+		var kind := str(pl["kind"])
+		var rect := _board._cell_rect(c)
+		if kind == "crack":
+			draw_rect(rect, Color(col, a * 0.30), true)
+			draw_line(rect.position + Vector2(6, 6), rect.end - Vector2(6, 6), Color(col, a), 2.5)
+			draw_line(Vector2(rect.end.x - 6, rect.position.y + 6), Vector2(rect.position.x + 6, rect.end.y - 6), Color(col, a * 0.8), 1.8)
+		elif kind == "refine":
+			var grow_r := rect.grow(u * 12.0)
+			draw_rect(grow_r, Color(col, a * 0.85), false, 2.2)
+			draw_arc(rect.get_center(), rect.size.x * (0.28 + 0.38 * u), 0.0, TAU, 28, Color(ThemeFactory.COL_KLEIN, a * 0.8), 1.8)
+		else:
+			var expand := u * (7.0 if kind == "snap" else 5.0)
+			draw_rect(rect.grow(expand), Color(col, a * 0.78), false, 2.0)
+			draw_rect(rect, Color(col, a * (0.22 if kind == "invalid" else 0.14)), true)
+
+static func draw_corner_brackets(canvas: Control, r: Rect2, arm: float, col: Color, w: float) -> void:
+	var x0 := r.position.x
+	var y0 := r.position.y
+	var x1 := r.end.x
+	var y1 := r.end.y
+	canvas.draw_line(Vector2(x0, y0), Vector2(x0 + arm, y0), col, w)
+	canvas.draw_line(Vector2(x0, y0), Vector2(x0, y0 + arm), col, w)
+	canvas.draw_line(Vector2(x1, y0), Vector2(x1 - arm, y0), col, w)
+	canvas.draw_line(Vector2(x1, y0), Vector2(x1, y0 + arm), col, w)
+	canvas.draw_line(Vector2(x0, y1), Vector2(x0 + arm, y1), col, w)
+	canvas.draw_line(Vector2(x0, y1), Vector2(x0, y1 - arm), col, w)
+	canvas.draw_line(Vector2(x1, y1), Vector2(x1 - arm, y1), col, w)
+	canvas.draw_line(Vector2(x1, y1), Vector2(x1, y1 - arm), col, w)

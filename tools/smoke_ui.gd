@@ -71,6 +71,10 @@ func _exercise_ui() -> bool:
 		return false
 	if not _assert_ok(main._transition != null, "TransitionDirector missing"):
 		return false
+	if not _assert_ok(main._tutorial_ctrl != null and main._overlays != null and main._bench_tray != null and main._hub != null, "M1 extracted controllers missing"):
+		return false
+	if not _assert_ok(main._combat_stage._vfx != null and main._grid_board._juice != null, "CombatVfxSystem or GridJuiceLayer missing"):
+		return false
 	if not _assert_ok(main._combat_stage._bg_textures.size() == 3, "Expected 3 combat stage biome textures"):
 		return false
 	if not _assert_ok(main._grid_board._icons.size() >= 24, "Expected >= 24 SVG icons loaded"):
@@ -149,7 +153,9 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(not main._transition.visible, "TransitionDirector should hide at portal progress 1.0"):
 		return false
 
-	# 5. Blueprint save + W1 Combat -> REWARD_PICK -> pick -> EXTRACT -> RUN_SUMMARY -> HUB
+	# 5. Blueprint save + GridJuiceLayer tactile check + W1 Combat -> REWARD_PICK -> pick -> EXTRACT -> RUN_SUMMARY -> HUB
+	main._grid_board._juice.trigger_snap(19)
+	main._grid_board._juice.trigger_invalid(10)
 	main._dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": 0})
 	main._dispatch_write("CMD_START_WAVE", {})
 	var ticks := 0

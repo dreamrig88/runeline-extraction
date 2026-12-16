@@ -14,6 +14,43 @@ var dissipate_particles: Array[Dictionary] = []
 var popups: Array[Dictionary] = []
 var ambient_motes: Array[Dictionary] = []
 
+var _kick_offset: Vector2 = Vector2.ZERO
+var _kick_vel: Vector2 = Vector2.ZERO
+var _tremor_timer: float = 0.0
+var _tremor_max: float = 0.20
+var _tremor_amp: float = 0.0
+
+func add_kick(impulse: Vector2, tremor_amp: float = 0.0, tremor_dur: float = 0.18) -> void:
+	_kick_vel += impulse
+	if _kick_vel.length() > 140.0:
+		_kick_vel = _kick_vel.normalized() * 140.0
+	if tremor_amp > _tremor_amp or _tremor_timer <= 0.02:
+		_tremor_amp = minf(9.0, tremor_amp)
+		_tremor_max = maxf(0.05, tremor_dur)
+		_tremor_timer = maxf(_tremor_timer, tremor_dur)
+
+func reset_shake() -> void:
+	_kick_offset = Vector2.ZERO
+	_kick_vel = Vector2.ZERO
+	_tremor_timer = 0.0
+	_tremor_amp = 0.0
+
+func step_shake(delta: float) -> Vector2:
+	var accel := -_kick_offset * 340.0 - _kick_vel * 24.0
+	_kick_vel += accel * delta
+	_kick_offset += _kick_vel * delta
+	if _kick_offset.length() < 0.04 and _kick_vel.length() < 0.2:
+		_kick_offset = Vector2.ZERO
+		_kick_vel = Vector2.ZERO
+	var tremor := Vector2.ZERO
+	if _tremor_timer > 0.0:
+		_tremor_timer = maxf(0.0, _tremor_timer - delta)
+		var decay := _tremor_timer / maxf(0.05, _tremor_max)
+		tremor = Vector2(randf_range(-1.0, 1.0), randf_range(-0.72, 0.72)) * (_tremor_amp * decay * decay)
+		if _tremor_timer <= 0.0:
+			_tremor_amp = 0.0
+	return (_kick_offset + tremor).limit_length(9.0)
+
 func init_ambient_motes() -> void:
 	ambient_motes.clear()
 	for _i in range(28):
@@ -36,6 +73,7 @@ func clear() -> void:
 	aperture_rings.clear()
 	dissipate_particles.clear()
 	popups.clear()
+	reset_shake()
 
 func _push_particle(p: Dictionary) -> void:
 	if dissipate_particles.size() >= MAX_PARTICLES:
@@ -121,8 +159,8 @@ func add_ring(pos: Vector2, col: Color, max_radius: float, ttl: float = 0.28, ri
 func add_slash(pos: Vector2, length: float, col: Color, ttl: float = 0.26) -> void:
 	slashes.append({"pos": pos, "len": length, "ang": randf_range(-0.28, 0.28), "color": col, "ttl": ttl, "max_ttl": ttl})
 
-func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_val: float = 1.0) -> void:
-	popups.append({"pos": pos, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val})
+func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_val: float = 1.0, is_badge: bool = false) -> void:
+	popups.append({"pos": pos, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge})
 
 func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: float, hp_ratio: float) -> void:
 	for m in ambient_motes:
@@ -189,9 +227,12 @@ func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: 
 			dissipate_particles.remove_at(i)
 
 	for i in range(popups.size() - 1, -1, -1):
-		popups[i]["ttl"] = float(popups[i]["ttl"]) - delta
-		popups[i]["pos"] = Vector2(popups[i]["pos"]) + Vector2(0.0, -34.0 * delta)
-		if float(popups[i]["ttl"]) <= 0.0:
+		var pop: Dictionary = popups[i]
+		pop["ttl"] = float(pop["ttl"]) - delta
+		var frac := 1.0 - clampf(float(pop["ttl"]) / maxf(0.01, float(pop["max_ttl"])), 0.0, 1.0)
+		var rise := lerpf(56.0, 14.0, clampf(frac * 1.4, 0.0, 1.0))
+		pop["pos"] = Vector2(pop["pos"]) + Vector2(0.0, -rise * delta)
+		if float(pop["ttl"]) <= 0.0:
 			popups.remove_at(i)
 
 	if hp_ratio < 0.68 and randf() < delta * (4.5 if hp_ratio < 0.35 else 1.8):
@@ -254,9 +295,13 @@ func draw_fx(canvas: Control) -> void:
 		var a := clampf(float(rg["ttl"]) / float(rg["max_ttl"]), 0.0, 1.0)
 		var col: Color = rg["color"]
 		var rw := float(rg.get("width", 2.2))
-		canvas.draw_arc(rg["pos"], float(rg["radius"]), 0.0, TAU, 36, col * Color(1, 1, 1, a * 0.9), rw)
+		var r := float(rg["radius"])
+		var pos: Vector2 = rg["pos"]
+		canvas.draw_arc(pos, r, 0.0, TAU, 36, col * Color(1, 1, 1, a * 0.9), rw)
 		if bool(rg.get("double", false)):
-			canvas.draw_arc(rg["pos"], float(rg["radius"]) * 0.72, 0.0, TAU, 28, Color(Color.WHITE, a * 0.78), maxf(1.2, rw * 0.55))
+			canvas.draw_arc(pos, r * 0.72, 0.0, TAU, 28, Color(Color.WHITE, a * 0.80), maxf(1.2, rw * 0.55))
+			for dir in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+				canvas.draw_line(pos + dir * (r - 3.0), pos + dir * (r + 5.0), Color(col, a * 0.88), 1.5)
 
 	for b in beams:
 		var a := clampf(float(b["ttl"]) / float(b["max_ttl"]), 0.0, 1.0)
@@ -304,9 +349,21 @@ static func draw_cross_flare(canvas: Control, pos: Vector2, rx: float, ry: float
 
 func draw_popups(canvas: Control, font: Font) -> void:
 	for pop in popups:
-		var a := clampf(float(pop["ttl"]) / float(pop["max_ttl"]), 0.0, 1.0)
+		var max_ttl := maxf(0.01, float(pop["max_ttl"]))
+		var a := clampf(float(pop["ttl"]) / max_ttl, 0.0, 1.0)
+		var age := 1.0 - a
+		var punch := 1.0 + 0.30 * maxf(0.0, 1.0 - age * 6.5)
 		var col: Color = pop["color"]
-		var fsz := int(round(15.0 * float(pop["scale"])))
-		for off in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
-			canvas.draw_string(font, Vector2(pop["pos"]) + off, str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, Color(0.96, 0.96, 0.94, a * 0.92))
-		canvas.draw_string(font, pop["pos"], str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, col * Color(1, 1, 1, a))
+		var fsz := int(round(15.0 * float(pop["scale"]) * punch))
+		var txt := str(pop["text"])
+		var pos: Vector2 = pop["pos"]
+		if bool(pop.get("badge", false)):
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x + 12.0
+			var box := Rect2(pos.x - 5.0, pos.y - float(fsz) + 1.0, tw, float(fsz) + 6.0)
+			canvas.draw_rect(box, Color(ThemeFactory.COL_INK, a * 0.90), true)
+			canvas.draw_rect(Rect2(box.position, Vector2(3.0, box.size.y)), Color(col, a), true)
+			canvas.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, Color(Color.WHITE, a))
+		else:
+			for off in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
+				canvas.draw_string(font, pos + off, txt, HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, Color(0.96, 0.96, 0.94, a * 0.92))
+			canvas.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, col * Color(1, 1, 1, a))

@@ -180,6 +180,7 @@ func _handle_events(events: Array) -> void:
 			_combat_stage.reset_stage()
 			break
 	_combat_stage.apply_events(events)
+	_grid_board.notify_sim_events(events)
 	var need_persist := false
 	for evt in events:
 		var etype: String = str(evt.get("type", ""))

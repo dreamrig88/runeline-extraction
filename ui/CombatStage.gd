@@ -21,7 +21,8 @@ var _wall_hold := 0.0
 var _hud_gauge: Control
 var _wall_flash: float = 0.0
 var _wall_heal_flash: float = 0.0
-var _shake_timer: float = 0.0
+var _hitstop_timer: float = 0.0
+var _hitstop_cooldown: float = 0.0
 var _current_shake: Vector2 = Vector2.ZERO
 var _anim_time: float = 0.0
 var _wave_banner: String = ""
@@ -82,7 +83,9 @@ func reset_stage() -> void:
 	_wall_hold = 0.0
 	_wall_flash = 0.0
 	_wall_heal_flash = 0.0
-	_shake_timer = 0.0
+	_hitstop_timer = 0.0
+	_hitstop_cooldown = 0.0
+	_current_shake = Vector2.ZERO
 	queue_redraw()
 
 func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
@@ -106,7 +109,7 @@ func _track_enemy(state: Dictionary) -> void:
 		"lane_pos_milli": int(state.get("lane_pos_milli", 0)),
 		"speed": int(spec.get("speed_milli_per_tick", 40)), "is_elite": elite,
 		"defense": int(state.get("defense", spec.get("defense", 0))),
-		"slow_milli": int(state.get("slow_milli", 0)), "hit_flash": 0.0,
+		"slow_milli": int(state.get("slow_milli", 0)), "hit_flash": 0.0, "hit_push": 0.0,
 		"y_lane": _pick_lane_y(eid, uid, elite), "phase": randf_range(0.0, TAU),
 	}
 
@@ -146,6 +149,12 @@ func _turret_tip(slot: int) -> Vector2:
 	var length: float = TURRET_LENGTHS[slot] - recoil
 	return piv + Vector2(-cos(ang), -sin(ang)) * length
 
+func _trigger_hitstop(dur: float, min_cd: float) -> void:
+	if DisplayServer.get_name() == "headless" or _hitstop_cooldown > 0.0:
+		return
+	_hitstop_timer = maxf(_hitstop_timer, dur)
+	_hitstop_cooldown = min_cd
+
 func apply_events(events: Array) -> void:
 	for evt in events:
 		var etype: String = str(evt.get("type", ""))
@@ -159,15 +168,18 @@ func apply_events(events: Array) -> void:
 				var kuid: int = int(p.get("enemy_uid", 0))
 				if _enemies.has(kuid):
 					var kpos := _enemy_screen_pos(_enemies[kuid])
-					var elite_kill := bool(_enemies[kuid]["is_elite"])
+					var boss_kill := int(_enemies[kuid]["enemy_id"]) == 400010
+					var elite_kill := bool(_enemies[kuid]["is_elite"]) or boss_kill
 					var kcol := ThemeFactory.COL_CRIMSON if elite_kill else ThemeFactory.COL_KLEIN
-					_vfx.add_slash(kpos, 106.0 if elite_kill else 62.0, kcol, 0.26)
-					_vfx.spawn_flare(kpos, kcol, 50.0 if elite_kill else 30.0, 38.0 if elite_kill else 22.0, 0.30)
-					_vfx.add_ring(kpos, kcol, 68.0 if elite_kill else 36.0, 0.32)
-					_vfx.spawn_burst_dissipation(kpos, ThemeFactory.COL_INK, 18 if elite_kill else 10, 165.0 if elite_kill else 115.0, "shard")
-					_vfx.spawn_burst_dissipation(kpos, kcol, 12 if elite_kill else 6, 145.0, "square")
-					if elite_kill:
-						_shake_timer = 0.20
+					_vfx.add_slash(kpos, 128.0 if boss_kill else (106.0 if elite_kill else 62.0), kcol, 0.28)
+					_vfx.spawn_flare(kpos, kcol, 62.0 if boss_kill else (50.0 if elite_kill else 30.0), 42.0 if elite_kill else 22.0, 0.32)
+					_vfx.add_ring(kpos, kcol, 98.0 if boss_kill else (68.0 if elite_kill else 38.0), 0.34, 2.8 if elite_kill else 2.2, true)
+					if boss_kill:
+						_vfx.add_ring(kpos, ThemeFactory.COL_KLEIN, 146.0, 0.44, 2.2, true)
+					_vfx.spawn_burst_dissipation(kpos, ThemeFactory.COL_INK, 24 if boss_kill else (18 if elite_kill else 10), 180.0 if elite_kill else 115.0, "shard")
+					_vfx.spawn_burst_dissipation(kpos, kcol, 16 if boss_kill else (12 if elite_kill else 6), 155.0, "square")
+					_vfx.add_kick(Vector2(-65.0 if boss_kill else (-38.0 if elite_kill else -16.0), -14.0), 8.2 if boss_kill else (4.2 if elite_kill else 1.8), 0.34 if boss_kill else (0.20 if elite_kill else 0.11))
+					_trigger_hitstop(0.072 if boss_kill else (0.048 if elite_kill else 0.026), 0.12)
 					_enemies.erase(kuid)
 			"EVT_WALL_DAMAGED":
 				var wuid: int = int(p.get("enemy_uid", 0))
@@ -175,12 +187,13 @@ func apply_events(events: Array) -> void:
 				_set_wall(int(p.get("wall_hp", _wall_hp)), int(p.get("wall_max_hp", _wall_max_hp)))
 				_enemies.erase(wuid)
 				_wall_flash = 0.32
-				_shake_timer = 0.26
+				_vfx.add_kick(Vector2(82.0, 16.0), 6.5, 0.26)
+				_trigger_hitstop(0.046, 0.15)
 				var ghit := Vector2(size.x * GATE_FACE_RATIO - 16.0, size.y * randf_range(0.56, 0.80))
-				_vfx.add_ring(ghit, ThemeFactory.COL_CRIMSON, 78.0, 0.32)
+				_vfx.add_ring(ghit, ThemeFactory.COL_CRIMSON, 84.0, 0.34, 2.8, true)
 				_vfx.spawn_flare(ghit, ThemeFactory.COL_CRIMSON, 46.0, 58.0, 0.26)
 				_vfx.spawn_burst_dissipation(ghit, ThemeFactory.COL_CRIMSON, 18, 175.0, "shard")
-				_vfx.add_popup(Vector2(size.x * GATE_FACE_RATIO - 92.0, size.y * 0.44), "-%d 城门受损" % wdmg, ThemeFactory.COL_CRIMSON, 0.92, 1.25)
+				_vfx.add_popup(Vector2(size.x * GATE_FACE_RATIO - 108.0, size.y * 0.44), "-%d 城门受损" % wdmg, ThemeFactory.COL_CRIMSON, 0.92, 1.25, true)
 			"EVT_WALL_HEALED":
 				var amt: int = int(p.get("amount", 0))
 				_set_wall(int(p.get("wall_hp", _wall_hp)), _wall_max_hp)
@@ -231,6 +244,10 @@ func _handle_turret_fired(p: Dictionary) -> void:
 	_vfx.spawn_aperture_rings(src, aim_dir, bcol)
 	_vfx.spawn_flare(src, bcol, 32.0 if slot == 1 else 22.0, 22.0, 0.20)
 	_vfx.spawn_burst_dissipation(src - aim_dir * 26.0, bcol, 5, 65.0, "square")
+	if slot == 1 or is_crit:
+		_vfx.add_kick(Vector2(28.0 if is_crit else 16.0, randf_range(-5.0, 5.0)), 2.8 if is_crit else 1.0, 0.14)
+	if is_crit:
+		_trigger_hitstop(0.022, 0.14)
 
 	for i in range(targets.size()):
 		var tuid: int = int(targets[i])
@@ -239,49 +256,58 @@ func _handle_turret_fired(p: Dictionary) -> void:
 			continue
 		var e: Dictionary = _enemies[tuid]
 		_set_enemy_hp(e, maxi(0, int(e["hp"]) - dmg))
-		e["hit_flash"] = 0.14
+		e["hit_flash"] = 0.16 if is_crit else 0.13
+		e["hit_push"] = -8.5 if is_crit else -4.0
 		var tpos := _enemy_screen_pos(e)
 		chain_pts.append(tpos)
 		if mid != 200203:
 			_vfx.add_beam(src, tpos, bcol, width, shape, 0.20)
 		_vfx.spawn_flare(tpos, ThemeFactory.COL_CRIMSON if is_crit else bcol, 36.0 if is_crit else 24.0, 28.0 if is_crit else 18.0, 0.26 if is_crit else 0.19)
-		if mid in [200202, 200204, 200205, 200206]:
-			_vfx.add_ring(tpos, bcol, 52.0, 0.28)
+		if is_crit or mid in [200202, 200204, 200205, 200206]:
+			_vfx.add_ring(tpos, ThemeFactory.COL_CRIMSON if is_crit else bcol, 58.0 if is_crit else 48.0, 0.30, 2.5 if is_crit else 2.0, is_crit)
 		_vfx.spawn_burst_dissipation(tpos, ThemeFactory.COL_CRIMSON if is_crit else bcol, 11 if is_crit else 6, 125.0 if is_crit else 80.0, shape)
-		_vfx.add_popup(tpos + Vector2(randf_range(-14.0, 14.0), -30.0), ("%d!" % dmg) if is_crit else str(dmg), ThemeFactory.COL_CRIMSON if is_crit else ThemeFactory.COL_INK, 0.62, 1.32 if is_crit else 1.0)
+		_vfx.add_popup(tpos + Vector2(randf_range(-14.0, 14.0), -30.0), ("CRIT %d!" % dmg) if is_crit else str(dmg), ThemeFactory.COL_CRIMSON if is_crit else ThemeFactory.COL_INK, 0.68 if is_crit else 0.60, 1.24 if is_crit else 1.0, is_crit)
 	if mid == 200203 and chain_pts.size() >= 2:
 		_vfx.add_chain(chain_pts, bcol, 0.20)
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	_anim_time += delta
+	if _hitstop_cooldown > 0.0:
+		_hitstop_cooldown = maxf(0.0, _hitstop_cooldown - delta)
+	var eff_delta := delta
+	if _hitstop_timer > 0.0:
+		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
+		eff_delta = delta * 0.08
+	_current_shake = _vfx.step_shake(delta)
+	_anim_time += eff_delta
 	if _wall_hold > 0:
-		_wall_hold -= delta
+		_wall_hold -= eff_delta
 	else:
-		_wall_trail = _drain(_wall_trail, _wall_ratio(), 1.0, delta)
+		_wall_trail = _drain(_wall_trail, _wall_ratio(), 1.0, eff_delta)
 	if _hud_gauge:
 		_hud_gauge.queue_redraw()
 
 	for s in range(3):
 		if _muzzle_recoil[s] > 0.0:
-			_muzzle_recoil[s] = maxf(0.0, _muzzle_recoil[s] - delta * 4.8)
-		_muzzle_charge[s] = minf(1.0, _muzzle_charge[s] + delta * 1.45)
+			_muzzle_recoil[s] = maxf(0.0, _muzzle_recoil[s] - eff_delta * 4.8)
+		_muzzle_charge[s] = minf(1.0, _muzzle_charge[s] + eff_delta * 1.45)
 
 	if _wall_flash > 0.0: _wall_flash = maxf(0.0, _wall_flash - delta)
-	if _wall_heal_flash > 0.0: _wall_heal_flash = maxf(0.0, _wall_heal_flash - delta)
-	if _shake_timer > 0.0: _shake_timer = maxf(0.0, _shake_timer - delta)
+	if _wall_heal_flash > 0.0: _wall_heal_flash = maxf(0.0, _wall_heal_flash - eff_delta)
 
 	for uid in _enemies:
 		var e: Dictionary = _enemies[uid]
 		if float(e.trail_hold) > 0.0:
-			e.trail_hold -= delta
+			e.trail_hold -= eff_delta
 		else:
-			e.prev_hp_visual = _drain(float(e.prev_hp_visual), float(e.hp), float(e.max_hp), delta)
+			e.prev_hp_visual = _drain(float(e.prev_hp_visual), float(e.hp), float(e.max_hp), eff_delta)
 		if float(e["hit_flash"]) > 0.0:
 			e["hit_flash"] = maxf(0.0, float(e["hit_flash"]) - delta)
+		if absf(float(e.get("hit_push", 0.0))) > 0.05:
+			e["hit_push"] = lerpf(float(e["hit_push"]), 0.0, 1.0 - exp(-eff_delta * 18.0))
 
-	_vfx.step(delta, _anim_time, size, GATE_FACE_RATIO, _wall_ratio())
+	_vfx.step(eff_delta, _anim_time, size, GATE_FACE_RATIO, _wall_ratio())
 	queue_redraw()
 
 func _drain(previous: float, current: float, capacity: float, delta: float) -> float:
@@ -323,9 +349,6 @@ func _model_size(e: Dictionary) -> float:
 	return 94.0 if e.is_elite else 68.0
 
 func _draw() -> void:
-	_current_shake = Vector2.ZERO
-	if _shake_timer > 0.0:
-		_current_shake = Vector2(randf_range(-4.5, 4.5), randf_range(-3.0, 3.0)) * (_shake_timer / 0.26)
 	draw_set_transform(_current_shake, 0.0, Vector2.ONE)
 
 	var plate: Texture2D = _bg_textures.get(_current_bg_theme)
@@ -381,7 +404,7 @@ func _draw_enemies() -> void:
 		var model_sz := _model_size(e)
 		var speed_fac := clampf(float(int(e.get("speed", 40))) / 36.0, 0.7, 2.2)
 		var bob := sin(_anim_time * 5.2 * speed_fac + float(e.get("phase", 0.0))) * (6.5 if is_flying else 2.8)
-		var pos := base_pos + Vector2(0.0, bob)
+		var pos := base_pos + Vector2(float(e.get("hit_push", 0.0)), bob)
 
 		var tex: Texture2D = _enemy_textures.get(eid, null)
 		var dst := Rect2(pos - Vector2(model_sz * 0.5, model_sz * 0.54), Vector2(model_sz, model_sz))
