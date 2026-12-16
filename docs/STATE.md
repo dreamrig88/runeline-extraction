@@ -14,15 +14,15 @@
 
 - **2026-12-16（`M1-1` + 第一波 ComfyUI 质感与转场升级，分支 `feat/m1-1-comfy-transitions`）**：
   1. 落地无头 UI 冒烟安全网 `tools/smoke_ui.gd` 并接入 `tools/check_project.py` 第 9 道门禁（验证 `Main.tscn`、Title 节拍、4 层 2.5D 视差、主页弹窗、传送门预览、开局/战斗/奖励/结算全链路零报错）。
-  2. 接入本地 `E:\ComfyUI` 现行管线 `tools/gen_comfy_textures.py`（`NoobAI-XL + GameArtTile + FolioPlate/FolioImpose/FolioPrint #0E2EFF + BiRefNet`），生成 2 张 512×512 四方无缝风雪/网点消融贴图与 4 层 2.5D 主页透明视差层，全部登记至 `assets/ASSET_MANIFEST.json`（4 张锁定原画 SHA-256 零触碰）。
+  2. 接入本地 ComfyUI 现行管线 `tools/gen_comfy_textures.py`（通过环境变量 `COMFY_URL` 调用 `NoobAI-XL + GameArtTile + FolioPlate/FolioImpose/FolioPrint #0E2EFF + BiRefNet`），生成 2 张 512×512 四方无缝风雪/网点消融贴图与 4 层 2.5D 主页透明视差层，全部登记至 `assets/ASSET_MANIFEST.json`（4 张锁定原画 SHA-256 零触碰）。
   3. 落地 `ui/HomeParallaxStage.gd`（浮点亚像素 4 层 2.5D 深度展开、空闲呼吸与鼠标微视差）并关闭 `2d/snap/snap_2d_transforms_to_pixel` 消除慢速缓出 1px 阶梯抖动；升级 `assets/shaders/snow_submersion.gdshader` 接入 ComfyUI 无缝风雪流场与 Risograph 网点暗亮对比边缘。
-  4. 落地 `ui/TransitionDirector.gd`（`AnimationPlayer` 音画对齐时间轴）+ `assets/shaders/ui_blur_backdrop.gdshader`（WebGL 2 轻量化 19-tap 三环高斯毛玻璃）+ `assets/shaders/portal_match_cut.gdshader`（二十面体多边形 Match-Cut 空间传送门与 0.36s 极速光晕失焦回主界面），并将 `HomePanel` 及奖励/结算/档案弹窗全部升级为 `0.22s` `TRANS_EXPO` 微转场。
+  4. 落地 `ui/TransitionDirector.gd`（`AnimationPlayer` 音画对齐时间轴 + `BackBufferCopy` 栈安全截取）+ `assets/shaders/ui_blur_backdrop.gdshader`（WebGL 2 轻量化 19-tap 三环高斯毛玻璃）+ `assets/shaders/portal_match_cut.gdshader`（二十面体多边形 Match-Cut 空间传送门与 0.36s 极速光晕失焦回主界面），并将 `HomePanel` 及奖励/结算/档案弹窗全部升级为 `0.22s` `TRANS_EXPO` 微转场。
 - **2026-12-16（阶段 1.5 规范升级）**：补齐第 0 步“提示词优化 + 6 栏任务卡重构”闸门（`.agents/skills/prompt-intake/SKILL.md` + `docs/templates/TASK_CARD_TEMPLATE.md`）、建立 `docs/ROADMAP.md` 与 `docs/STATE.md` 里程碑记忆账本、固化 Git 分支/子会话隔离/双层 DoD 规则，并接入 `tools/check_project.py` 里程碑防漂移强检。
 - **2026-12-15（阶段一规范底座 `e7affeb`）**：统一 `AGENTS.md`/`CLAUDE.md` 与 `docs/rules/01..04_*.md`，将 6 个历史淘汰美术脚本归档至 `tools/_legacy_archive/`，建立 `assets/ASSET_MANIFEST.json` 锁定 4 张精修原画 SHA-256，上线 `tools/check_project.py` 与本地 `.git/hooks/pre-commit`。
 
 ## 3. 下一步推荐开工入口（Next Up）
 
-1. **优先子项 `M1-2`（第二波开工入口）**：`M1-1` 已完成并接入自动化门禁。按 `docs/rules/02_ui_and_architecture.md` 拆分地图先拆出风险最低的 `ui/TutorialController.gd`，并同步下调 `tools/check_project.py` 中 `scenes/Main.gd` 的行数水位线，随后依次推进 `M1-3` ~ `M1-5`（拆出 `ui/ModalManager.gd`、`ui/BattleHudController.gd`、`ui/CombatVfxRenderer.gd`）。
+1. **优先子项 `M1-2`（第二波开工入口）**：`M1-1` 已完成并接入自动化门禁。严格按 `docs/ROADMAP.md` 与 `docs/rules/02_ui_and_architecture.md` 拆分地图先拆出风险最低的 `ui/TutorialController.gd`，并同步下调 `tools/check_project.py` 中 `scenes/Main.gd` 的行数水位线，随后依次推进 `M1-3`（`ui/BattleOverlays.gd`、`ui/BenchTrayPanel.gd`）、`M1-4`（`ui/HubCoordinator.gd` + 清理 `_hub_agent_tex`）、`M1-5`（`ui/CombatVfxSystem.gd`、`ui/CombatStageRenderer.gd`）。
 2. **`M1` 拆完后进 `M2` 战斗打击感与操作手感升级**：与 Codex 协作扩展 `sim/` 只读语义事件字段，落地顿帧（Hitstop）、方向性微震屏、受击/炮台冲击波与网格拖放吸附微弹+供能波纹。
 
 ## 4. 长期有效关键决议

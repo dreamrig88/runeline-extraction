@@ -66,17 +66,11 @@ func _init(title: String, code: String, width: int) -> void:
 	content.add_child(body)
 
 func present() -> void:
-	var is_open := bool(get_meta(&"_td_open")) if has_meta(&"_td_open") else visible
-	if not is_open:
-		AudioManager.play_ui_open()
-	TransitionDirector.set_modal_open(self, true, _paper, _blur_mat)
+	TransitionDirector.set_modal_open(self, true, _paper, _blur_mat, false, true)
 	_close.grab_focus()
 
 func dismiss() -> void:
-	var is_open := bool(get_meta(&"_td_open")) if has_meta(&"_td_open") else visible
-	if visible and is_open:
-		AudioManager.play_ui_close()
-	TransitionDirector.set_modal_open(self, false, _paper, _blur_mat)
+	TransitionDirector.set_modal_open(self, false, _paper, _blur_mat, false, true)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:

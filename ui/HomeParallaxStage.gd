@@ -67,7 +67,8 @@ func step_motion(delta: float, interactive: bool) -> void:
 		)
 	var damp := 1.0 - exp(-delta * 5.2)
 	_pointer = _pointer.lerp(target, damp)
-	_idle_weight = move_toward(_idle_weight, 1.0 if interactive else 0.35, delta * 2.4)
+	if _progress >= 2.0:
+		_idle_weight = move_toward(_idle_weight, 1.0 if interactive else 0.35, delta * 2.4)
 	_recompute_core_metrics()
 	queue_redraw()
 
@@ -107,9 +108,9 @@ func _draw() -> void:
 	var paper_scale := 1.016 + 0.040 * reveal_t
 	_draw_layer(LAYER_0_PAPER, pivot + paper_off, 0.0, paper_scale, local_rect)
 
-	# Layer 1: Mid-ground chrome shards, halftone ridge & telemetry grid.
+	# Layer 1: Mid-ground chrome shards, halftone ridge & telemetry grid (overscan prevents edge gap).
 	var horizon_off := (-_pointer * 4.8 + Vector2(0.0, sin(_time * 0.72) * 1.0)) * base_scale * w
-	var horizon_scale := 1.012 + 0.105 * reveal_t
+	var horizon_scale := 1.020 + 0.105 * reveal_t
 	_draw_layer(LAYER_1_HORIZON, pivot + horizon_off, 0.0, horizon_scale, local_rect)
 
 	# Layer 2: Hero centerpiece liquid-chrome icosahedron & Klein halftone burst.

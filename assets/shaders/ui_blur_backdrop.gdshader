@@ -63,7 +63,7 @@ void fragment() {
 
 	// Fine editorial paper micro-grain so frosted glass feels printed, not plastic.
 	float grain = (hash12(floor(FRAGCOORD.xy)) - 0.5) * 0.016 * b;
-	col += vec3(grain);
+	col = clamp(col + vec3(grain), 0.0, 1.0);
 
 	COLOR = vec4(col, smoothstep(0.0, 0.15, b) * COLOR.a);
 }

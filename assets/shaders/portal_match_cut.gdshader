@@ -81,8 +81,8 @@ void fragment() {
 			float klein_aura = (1.0 - smoothstep(0.0, 0.075, abs(outer_hex + 0.012))) * rim_glow;
 			float facet_echo = (1.0 - smoothstep(0.0, 0.008, abs(inner_hex))) * rim_glow * 0.48;
 
-			// Subtle refracted edge strip inside the opening polygon.
-			vec2 dir = normalize(p + vec2(0.0001));
+			// Subtle refracted edge strip inside the opening polygon (NaN-safe radial direction).
+			vec2 dir = p / max(dist_c, 0.0001);
 			vec2 refract_uv = clamp(SCREEN_UV - dir * SCREEN_PIXEL_SIZE * (14.0 * klein_aura), vec2(0.001), vec2(0.999));
 			vec3 refracted = texture(screen_tex, refract_uv).rgb;
 
@@ -96,7 +96,7 @@ void fragment() {
 			float veil_mask = outside * dim_amount;
 			float rim_mask = clamp(crisp_bevel + klein_aura * 0.72 + facet_echo, 0.0, 1.0);
 			float alpha = clamp(max(max(veil_mask, rim_mask), veil_alpha), 0.0, 1.0);
-			COLOR = vec4(col, alpha * COLOR.a);
+			COLOR = vec4(clamp(col, 0.0, 1.0), alpha * COLOR.a);
 		}
 	}
 }

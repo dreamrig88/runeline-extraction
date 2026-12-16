@@ -27,13 +27,14 @@
 
 *`tools/check_project.py --quick` 每次都会校验这 4 张图的 SHA-256，任何意外覆盖会立刻报错拦停。*
 
-### B. 现行唯一允许使用的 4 个生成器（位于 `tools/` 根目录）
+### B. 现行唯一允许使用的 5 个生成器（位于 `tools/` 根目录）
 | 生成器脚本 | 负责产出范围 |
 | :--- | :--- |
 | `tools/gen_title_calligraphy.py` | `assets/art/title_runeline_italic.png`、`assets/art/home_title_emblem.png` |
 | `tools/gen_icons_editorial.py` | `assets/icons/mod_*.svg`、`relic_*.svg`、`vault_lock.svg`（25 枚） |
 | `tools/gen_enemies_plp.py` | `assets/enemies/enemy_*.svg`（10 枚） |
 | `tools/gen_audio.py` | `assets/audio/bgm_*.wav`、`sfx_*.wav`（21 条） |
+| `tools/gen_comfy_textures.py` | `assets/textures/snow_*.png`（2 张无缝贴图）与 `assets/art/home_layers/layer_0..3.png`（4 层 2.5D 主页透明层） |
 
 ### C. 已物理隔离的 6 个淘汰脚本（严禁运行）
 全部已移入 `tools/_legacy_archive/`：`comfy_art_pipeline.py`、`gen_art_2a_pack.py`、`gen_icons_v2a.py`、`gen_art_plp_scenes.py`、`gen_icons_plp.py`、`gen_art_klein_scenes.py`。
@@ -46,6 +47,6 @@
 ## 3. 新增或替换美术/音频资产的标准 4 步 SOP
 
 1. **风格对齐**：确认新资产严格符合第 1 节现行美学基调（严禁混入 Era 1 暗黑鎏金人物或 Era 2 纯灰蓝图）。
-2. **正确产出**：图标/敌人/标题/音效仅修改并运行对应的 4 个现行生成器；精修原画须经制作人视觉确认后再落盘。
+2. **正确产出**：图标/敌人/标题/音效/ComfyUI 贴图仅修改并运行对应的 5 个现行生成器；精修原画须经制作人视觉确认后再落盘。
 3. **同步登记台账**：在 `assets/ASSET_MANIFEST.json` 中登记新增文件或更新对应模式；若制作人明确批准替换 4 张精修原画之一，必须同步更新其 `sha256`、`provenance_commit` 并在 commit message 说明视觉变更理由。
 4. **导入与门禁**：运行 `python tools/check_project.py`（含 Godot `--import` 生成 `.import` 缓存与清单全检），确认 0 未登记资产、0 悬空引用、0 哈希冲突后再提交。

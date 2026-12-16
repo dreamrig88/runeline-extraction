@@ -339,6 +339,7 @@ func _build_ui_tree() -> void:
 	_tutorial_pending = DisplayServer.get_name() != "headless" and not TutorialOverlay.seen()
 	_transition = TransitionDirector.new()
 	add_child(_transition)
+	_transition.transition_finished.connect(func() -> void: _check_tutorial(str(_last_snapshot.get("phase", ""))))
 	_title_intro = TitleIntroOverlay.new()
 	add_child(_title_intro)
 	_title_intro.progress_changed.connect(play_home_entrance)
@@ -361,7 +362,7 @@ func _replay_tutorial() -> void:
 	_show_tutorial(1)
 
 func _check_tutorial(phase: String) -> void:
-	if not _tutorial_pending or _tutorial.visible or _help_overlay.visible:
+	if not _tutorial_pending or _tutorial.visible or _help_overlay.visible or _transition.is_busy():
 		return
 	var wave := int(_last_snapshot.get("wave", 0))
 	if phase == "PREP" and wave == 1 and not _prep_explained:
@@ -442,10 +443,7 @@ func _build_hub_view() -> void:
 	_archive_overlay.reset_confirmed.connect(_reset_archive)
 	_hub_view.replay.pressed.connect(_return_to_title)
 	_hub_view.tutorial.pressed.connect(_replay_tutorial)
-	_hub_view.manual.pressed.connect(func() -> void:
-		AudioManager.play_ui_open()
-		TransitionDirector.set_modal_open(_help_overlay, true)
-	)
+	_hub_view.manual.pressed.connect(func() -> void: TransitionDirector.set_modal_open(_help_overlay, true, null, null, false, true))
 	_hub_view.mute.pressed.connect(_on_toggle_mute)
 	_hub_view.launch.pressed.connect(_on_start_run_pressed)
 	_hub_view.workshop.pressed.connect(_workshop_overlay.present)
@@ -635,10 +633,7 @@ func _build_battle_view() -> void:
 	hbtn.text = "?"
 	hbtn.custom_minimum_size = Vector2(30, 28)
 	hbtn.add_theme_font_size_override("font_size", 13)
-	hbtn.pressed.connect(func() -> void:
-		AudioManager.play_ui_open()
-		TransitionDirector.set_modal_open(_help_overlay, true)
-	)
+	hbtn.pressed.connect(func() -> void: TransitionDirector.set_modal_open(_help_overlay, true, null, null, false, true))
 	hud.add_child(hbtn)
 
 	# ==================== 2. HERO UNIFIED CROSS-SECTION: BATTLEFIELD (LEFT 59%) + GATE + BEHIND-GATE BLUEPRINT (RIGHT 41%) ====================
@@ -920,6 +915,8 @@ func _build_summary_overlay() -> void:
 	ok_btn.add_theme_font_size_override("font_size", 17)
 	ThemeFactory.style_klein_cta(ok_btn)
 	ok_btn.pressed.connect(func() -> void:
+		if _transition.is_busy():
+			return
 		AudioManager.play_ui_click()
 		_transition.play_return_home(func() -> void: _dispatch_write("CMD_CONFIRM_SUMMARY", {}))
 	)
@@ -974,10 +971,8 @@ func _build_help_overlay() -> void:
 	close_btn.custom_minimum_size = Vector2(0, 44)
 	close_btn.text = "CLOSE  //  合上档案"
 	ThemeFactory.style_klein_cta(close_btn)
-	close_btn.pressed.connect(func() -> void:
-		AudioManager.play_ui_close()
-		TransitionDirector.set_modal_open(_help_overlay, false)
-	)
+	close_btn.pressed.connect(func() -> void: TransitionDirector.set_modal_open(_help_overlay, false, null, null, false, true))
+	_help_overlay.set_meta(&"_td_focus", close_btn)
 	vb.add_child(close_btn)
 
 # =========================== VIEW REFRESH ===========================
@@ -992,10 +987,9 @@ func _refresh_all_views() -> void:
 	$AtmosphereVignette.visible = not show_home and not _title_intro.visible
 	$CorridorBackdrop.visible = not show_home
 	_battle_view.visible = not show_home
-	TransitionDirector.set_modal_open(_reward_overlay, (not show_home) and (phase == "REWARD_PICK"), null, null, show_home)
-	TransitionDirector.set_modal_open(_summary_overlay, (not show_home) and (phase == "RUN_SUMMARY"), null, null, show_home)
-
 	if show_home:
+		TransitionDirector.set_modal_open(_reward_overlay, false, null, null, true)
+		TransitionDirector.set_modal_open(_summary_overlay, false, null, null, true)
 		_refresh_hub_view()
 	else:
 		_refresh_battle_view(phase)
@@ -1003,6 +997,8 @@ func _refresh_all_views() -> void:
 			_refresh_reward_overlay()
 		elif phase == "RUN_SUMMARY":
 			_refresh_summary_overlay()
+		TransitionDirector.set_modal_open(_reward_overlay, phase == "REWARD_PICK")
+		TransitionDirector.set_modal_open(_summary_overlay, phase == "RUN_SUMMARY")
 		_check_tutorial(phase)
 
 func _refresh_hub_view() -> void:
@@ -1483,6 +1479,7 @@ func _on_start_run_pressed() -> void:
 	if _transition.is_busy():
 		return
 	AudioManager.play_ui_launch()
+	var core_uv := _hub_view.stage.get_core_center() / _hub_view.size if _hub_view.size.x > 1.0 and _hub_view.size.y > 1.0 else HomeParallaxStage.CORE
 	_transition.play_enter_abyss(func() -> void:
 		_home_portal = false
 		if str(_last_snapshot.get("phase", "HUB")) != "HUB":
@@ -1498,7 +1495,7 @@ func _on_start_run_pressed() -> void:
 		_bench_render_key = ""
 		_grid_board.clear_selection()
 		_dispatch_write("CMD_START_RUN", {"run_seed": seed_val})
-	)
+	, core_uv)
 
 func _on_toggle_mute() -> void:
 	AudioManager.set_muted(not AudioManager.muted)
@@ -1513,17 +1510,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _on_android_back() -> void:
+	if _transition.is_busy():
+		return
 	if _tutorial.visible:
 		AudioManager.play_ui_close()
 		_finish_tutorial()
-	elif _help_overlay.visible:
-		AudioManager.play_ui_close()
-		TransitionDirector.set_modal_open(_help_overlay, false)
-	elif _workshop_overlay.visible:
+	elif TransitionDirector.is_modal_open(_help_overlay):
+		TransitionDirector.set_modal_open(_help_overlay, false, null, null, false, true)
+	elif TransitionDirector.is_modal_open(_workshop_overlay):
 		_workshop_overlay.dismiss()
-	elif _archive_overlay.visible:
+	elif TransitionDirector.is_modal_open(_archive_overlay):
 		_archive_overlay.dismiss()
-	elif _settings_overlay.visible:
+	elif TransitionDirector.is_modal_open(_settings_overlay):
 		_settings_overlay.dismiss()
 	elif str(_last_snapshot.get("phase", "")) == "PREP":
 		_selected_bench_id = -1

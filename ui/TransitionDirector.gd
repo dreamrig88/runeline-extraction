@@ -3,6 +3,8 @@ extends Control
 ## Timeline-authored transition director (AnimationPlayer + WebGL2 frost-blur modal helpers).
 ## Beat-synced to sfx_ui_launch.wav for Enter Abyss polygon Match-Cut and fast Return Home defocus.
 
+signal transition_finished
+
 const PORTAL_SHADER := preload("res://assets/shaders/portal_match_cut.gdshader")
 const BLUR_SHADER := preload("res://assets/shaders/ui_blur_backdrop.gdshader")
 const DISSOLVE_TEX := preload("res://assets/textures/snow_dissolve_mask.png")
@@ -13,6 +15,7 @@ const MODAL_OPEN_SECONDS := 0.22
 const MODAL_CLOSE_SECONDS := 0.15
 
 var _mat := ShaderMaterial.new()
+var _bbc := BackBufferCopy.new()
 var _rect := ColorRect.new()
 var _anim := AnimationPlayer.new()
 var _busy := false
@@ -56,6 +59,11 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	z_index = 20
 
+	# Capture full rendered backbuffer (including blurred modals) before reading hint_screen_texture.
+	_bbc.name = "PortalBackBufferCopy"
+	_bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	add_child(_bbc)
+
 	_mat.shader = PORTAL_SHADER
 	_mat.set_shader_parameter(&"center", HomeParallaxStage.CORE)
 	_mat.set_shader_parameter(&"dissolve_tex", DISSOLVE_TEX)
@@ -71,6 +79,13 @@ func _ready() -> void:
 	_build_animations()
 	_anim.animation_finished.connect(_on_animation_finished)
 	hide()
+
+func _input(event: InputEvent) -> void:
+	if not _busy:
+		return
+	if event is InputEventKey or event is InputEventMouseButton \
+			or event is InputEventScreenTouch or event is InputEventJoypadButton:
+		get_viewport().set_input_as_handled()
 
 func _build_animations() -> void:
 	var lib := AnimationLibrary.new()
@@ -150,10 +165,12 @@ func _add_prop_track(a: Animation, path: String, keys: Array) -> void:
 func is_busy() -> bool:
 	return _busy
 
-func play_enter_abyss(on_midpoint: Callable) -> void:
+func play_enter_abyss(on_midpoint: Callable, center_uv := HomeParallaxStage.CORE) -> void:
+	_mat.set_shader_parameter(&"center", center_uv)
 	_play_timeline(&"enter_abyss", 0.0, on_midpoint)
 
 func play_return_home(on_midpoint: Callable) -> void:
+	_mat.set_shader_parameter(&"center", HomeParallaxStage.CORE)
 	_play_timeline(&"return_home", 1.0, on_midpoint)
 
 func _play_timeline(anim_name: StringName, mode_val: float, on_midpoint: Callable) -> void:
@@ -168,10 +185,20 @@ func _play_timeline(anim_name: StringName, mode_val: float, on_midpoint: Callabl
 	_midpoint_called = false
 	_midpoint = on_midpoint
 	portal_mode = mode_val
+	_reset_portal_uniforms()
+	_anim.stop()
+	_anim.assigned_animation = anim_name
+	_anim.seek(0.0, true, true)
 	mouse_filter = MOUSE_FILTER_STOP
 	show()
-	_anim.stop()
 	_anim.play(anim_name)
+
+func _reset_portal_uniforms() -> void:
+	portal_dim = 0.0
+	portal_radius = 0.0
+	portal_rim = 0.0
+	portal_veil = 0.0
+	portal_rot = 0.0
 
 func _fire_midpoint() -> void:
 	if _preview_mode or _midpoint_called:
@@ -188,19 +215,18 @@ func _on_animation_finished(_anim_name: StringName) -> void:
 	_busy = false
 	mouse_filter = MOUSE_FILTER_IGNORE
 	hide()
+	transition_finished.emit()
 
 func set_preview_portal(progress: float, mode_val := 0) -> void:
+	if _busy:
+		return
 	var p := clampf(progress, 0.0, 1.0)
 	_preview_mode = true
-	_busy = false
 	_anim.stop()
 	portal_mode = float(mode_val)
+	_mat.set_shader_parameter(&"center", HomeParallaxStage.CORE)
 	if p <= 0.0 or p >= 1.0:
-		portal_dim = 0.0
-		portal_radius = 0.0
-		portal_rim = 0.0
-		portal_veil = 0.0
-		portal_rot = 0.0
+		_reset_portal_uniforms()
 		mouse_filter = MOUSE_FILTER_IGNORE
 		hide()
 		return
@@ -220,10 +246,27 @@ static func setup_blur_backdrop(overlay: ColorRect, tint := Color(0.043, 0.094, 
 	overlay.material = mat
 	return mat
 
-static func set_modal_open(overlay: ColorRect, open: bool, panel: Control = null, mat: ShaderMaterial = null, instant := false) -> void:
+static func is_modal_open(overlay: Control) -> bool:
+	if overlay == null or not overlay.visible:
+		return false
+	return bool(overlay.get_meta(&"_td_open")) if overlay.has_meta(&"_td_open") else true
+
+static func set_modal_open(
+		overlay: ColorRect, open: bool, panel: Control = null,
+		mat: ShaderMaterial = null, instant := false, play_sfx := false) -> void:
 	if overlay == null:
 		return
 	var was_open := bool(overlay.get_meta(&"_td_open")) if overlay.has_meta(&"_td_open") else overlay.visible
+	var fast := instant or DisplayServer.get_name() == "headless" or not overlay.is_inside_tree()
+
+	# Check idempotency BEFORE cancelling any active tween to prevent mid-animation freezes.
+	if not fast:
+		if open and overlay.visible and was_open:
+			return
+		if not open and (not overlay.visible or not was_open):
+			overlay.set_meta(&"_td_open", false)
+			return
+
 	var center := overlay.get_child(0) as Control if overlay.get_child_count() > 0 else null
 	var card := panel if panel != null else (center.get_child(0) as Control if center != null and center.get_child_count() > 0 else null)
 	var shader_mat := mat if mat != null else (overlay.material as ShaderMaterial)
@@ -234,7 +277,22 @@ static func set_modal_open(overlay: ColorRect, open: bool, panel: Control = null
 			(old_tween as Tween).kill()
 		overlay.remove_meta(&"_td_tween")
 
-	var fast := instant or DisplayServer.get_name() == "headless" or not overlay.is_inside_tree()
+	if play_sfx and overlay.is_inside_tree():
+		var am: Node = overlay.get_tree().root.get_node_or_null(^"AudioManager")
+		if am != null:
+			if open and not (overlay.visible and was_open):
+				am.call(&"play_ui_open")
+			elif not open and overlay.visible and was_open:
+				am.call(&"play_ui_close")
+
+	if center != null:
+		center.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if open else Control.MOUSE_BEHAVIOR_DISABLED
+		center.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED if open else Control.FOCUS_BEHAVIOR_DISABLED
+	if not open and overlay.is_inside_tree():
+		var fo := overlay.get_viewport().gui_get_focus_owner()
+		if fo != null and overlay.is_ancestor_of(fo):
+			fo.release_focus()
+
 	if fast:
 		overlay.set_meta(&"_td_open", open)
 		overlay.visible = open
@@ -247,11 +305,13 @@ static func set_modal_open(overlay: ColorRect, open: bool, panel: Control = null
 		if card != null:
 			card.modulate.a = 1.0
 			card.scale = Vector2.ONE
+		if open and overlay.has_meta(&"_td_focus"):
+			var f: Variant = overlay.get_meta(&"_td_focus")
+			if f is Control and is_instance_valid(f):
+				(f as Control).grab_focus()
 		return
 
 	if open:
-		if overlay.visible and was_open:
-			return
 		overlay.set_meta(&"_td_open", true)
 		overlay.visible = true
 		overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -267,6 +327,10 @@ static func set_modal_open(overlay: ColorRect, open: bool, panel: Control = null
 			card.pivot_offset = sz * 0.5
 			card.modulate.a = 0.0
 			card.scale = Vector2(0.968, 0.968)
+		if overlay.has_meta(&"_td_focus"):
+			var f: Variant = overlay.get_meta(&"_td_focus")
+			if f is Control and is_instance_valid(f):
+				(f as Control).grab_focus()
 		var tw := overlay.create_tween().set_parallel(true)
 		tw.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		if shader_mat != null:
@@ -279,12 +343,13 @@ static func set_modal_open(overlay: ColorRect, open: bool, panel: Control = null
 			tw.tween_property(card, "scale", Vector2.ONE, MODAL_OPEN_SECONDS)
 		overlay.set_meta(&"_td_tween", tw)
 	else:
-		if not overlay.visible:
-			overlay.set_meta(&"_td_open", false)
-			return
 		overlay.set_meta(&"_td_open", false)
-		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var start_blur := float(shader_mat.get_shader_parameter(&"blur_amount")) if shader_mat != null else 1.0
+		overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+		var start_blur := 1.0
+		if shader_mat != null:
+			var raw_blur: Variant = shader_mat.get_shader_parameter(&"blur_amount")
+			if raw_blur is float or raw_blur is int:
+				start_blur = float(raw_blur)
 		var tw := overlay.create_tween().set_parallel(true)
 		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		if shader_mat != null:
@@ -300,6 +365,7 @@ static func set_modal_open(overlay: ColorRect, open: bool, panel: Control = null
 			var still_open := bool(overlay.get_meta(&"_td_open")) if overlay.has_meta(&"_td_open") else false
 			if not still_open:
 				overlay.visible = false
+				overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				if center != null:
 					center.offset_top = 0.0
 					center.offset_bottom = 0.0

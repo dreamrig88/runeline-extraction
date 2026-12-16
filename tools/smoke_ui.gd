@@ -113,8 +113,10 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(not main._settings_overlay.visible, "Settings modal failed to close via back"):
 		return false
 
-	main._help_overlay.visible = true
+	TransitionDirector.set_modal_open(main._help_overlay, true)
 	await process_frame
+	if not _assert_ok(TransitionDirector.is_modal_open(main._help_overlay), "Help overlay failed to open"):
+		return false
 	main._on_android_back()
 	await process_frame
 	if not _assert_ok(not main._help_overlay.visible, "Help overlay failed to close via back"):
@@ -137,6 +139,12 @@ func _exercise_ui() -> bool:
 		return false
 	for p in [0.0, 0.22, 0.45, 0.72, 1.0]:
 		main._transition.set_preview_portal(float(p), 0)
+		await process_frame
+		if is_equal_approx(float(p), 0.45):
+			if not _assert_ok(main._transition.portal_radius > 0.2, "Portal AnimationPlayer track failed to expand at p=0.45"):
+				return false
+	for p in [0.0, 0.55, 1.0]:
+		main._transition.set_preview_portal(float(p), 1)
 		await process_frame
 	if not _assert_ok(not main._transition.visible, "TransitionDirector should hide at portal progress 1.0"):
 		return false
