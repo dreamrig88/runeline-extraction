@@ -159,7 +159,7 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(main._grid_board._juice._pulses.is_empty() and main._grid_board._juice._waves.is_empty(), "GridJuiceLayer must not accumulate FX in headless mode"):
 		return false
 	main._combat_stage._vfx.add_kick(Vector2(82.0, 16.0), 6.5, 0.26)
-	var shake_sample := main._combat_stage._vfx.step_shake(0.5)
+	var shake_sample: Vector2 = main._combat_stage._vfx.step_shake(0.5)
 	if not _assert_ok(shake_sample.is_finite() and shake_sample.length() <= 9.01, "CombatVfxSystem shake spring diverged on large delta"):
 		return false
 	main._dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": 0})

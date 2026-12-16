@@ -23,6 +23,7 @@ var _wall_flash: float = 0.0
 var _wall_heal_flash: float = 0.0
 var _hitstop_timer: float = 0.0
 var _hitstop_cooldown: float = 0.0
+var _hitstop_peak: float = 0.0
 var _current_shake: Vector2 = Vector2.ZERO
 var _anim_time: float = 0.0
 var _wave_banner: String = ""
@@ -85,6 +86,7 @@ func reset_stage() -> void:
 	_wall_heal_flash = 0.0
 	_hitstop_timer = 0.0
 	_hitstop_cooldown = 0.0
+	_hitstop_peak = 0.0
 	_current_shake = Vector2.ZERO
 	queue_redraw()
 
@@ -152,13 +154,11 @@ func _turret_tip(slot: int) -> Vector2:
 func _trigger_hitstop(dur: float, min_cd: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	# Higher-tier impacts (Boss/Elite kill, wall hit) override weaker cooldowns cleanly.
-	if dur > _hitstop_timer:
-		_hitstop_timer = dur
+	# Strictly stronger impacts override the active cooldown window; equal/weaker impacts wait out cooldown.
+	if _hitstop_cooldown <= 0.0 or dur > _hitstop_peak:
+		_hitstop_timer = maxf(_hitstop_timer, dur)
+		_hitstop_peak = maxf(_hitstop_peak, dur)
 		_hitstop_cooldown = maxf(_hitstop_cooldown, min_cd)
-	elif _hitstop_cooldown <= 0.0:
-		_hitstop_timer = dur
-		_hitstop_cooldown = min_cd
 
 func apply_events(events: Array) -> void:
 	for evt in events:
@@ -280,6 +280,8 @@ func _process(delta: float) -> void:
 		return
 	if _hitstop_cooldown > 0.0:
 		_hitstop_cooldown = maxf(0.0, _hitstop_cooldown - delta)
+		if _hitstop_cooldown <= 0.0:
+			_hitstop_peak = 0.0
 	var eff_delta := delta
 	if _hitstop_timer > 0.0:
 		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
