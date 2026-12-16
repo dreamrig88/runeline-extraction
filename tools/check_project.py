@@ -191,7 +191,9 @@ def _check_skill_frontmatter(skill_path: Path, rel_label: str, expected_name: st
             if raw_desc in ("", ">", ">-", "|", "|-"):
                 in_desc_block = True
             else:
-                desc_parts.append(raw_desc.strip("\"'"))
+                cleaned = raw_desc.strip("\"'").strip()
+                if cleaned:
+                    desc_parts.append(cleaned)
 
     errs: list[str] = []
     if name_val != expected_name:

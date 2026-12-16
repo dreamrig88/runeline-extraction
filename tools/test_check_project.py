@@ -453,14 +453,49 @@ class CheckProjectTests(unittest.TestCase):
             errs = check_project.check_docs_and_versions(repo)
             self.assertTrue(any("TASK_CARD_TEMPLATE.md" in e for e in errs), errs)
 
-            # Restore template; 3) Invalid frontmatter in .agents/skills/prompt-intake/SKILL.md
+            # Restore template; 3) Invalid frontmatter cases in .agents/skills/prompt-intake/SKILL.md
             _write(repo / "docs" / "templates" / "TASK_CARD_TEMPLATE.md", "# TEMPLATE\n")
-            _write(
-                repo / ".agents" / "skills" / "prompt-intake" / "SKILL.md",
-                "---\nname: wrong-skill-name\n---\n# Broken\n",
-            )
+            skill_file = repo / ".agents" / "skills" / "prompt-intake" / "SKILL.md"
+
+            # 3a) Wrong name
+            _write(skill_file, "---\nname: wrong-skill-name\ndescription: ok\n---\n# Broken\n")
             errs = check_project.check_docs_and_versions(repo)
             self.assertTrue(any("prompt-intake/SKILL.md" in e for e in errs), errs)
+
+            # 3b) Empty / quoted-empty / whitespace-quoted description
+            for bad_desc in ("", '""', "''", '"   "'):
+                _write(skill_file, f"---\nname: prompt-intake\ndescription: {bad_desc}\n---\n# Empty desc\n")
+                errs = check_project.check_docs_and_versions(repo)
+                self.assertTrue(
+                    any("description" in e and "prompt-intake/SKILL.md" in e for e in errs),
+                    f"Expected empty description failure for {bad_desc!r}, got: {errs}",
+                )
+
+            # 3c) Missing opening/closing --- and missing SKILL.md
+            _write(skill_file, "name: prompt-intake\ndescription: ok\n")
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("frontmatter" in e and "prompt-intake/SKILL.md" in e for e in errs), errs)
+
+            _write(skill_file, "---\nname: prompt-intake\ndescription: ok\n")
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("frontmatter" in e and "prompt-intake/SKILL.md" in e for e in errs), errs)
+
+            skill_file.unlink()
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("prompt-intake/SKILL.md" in e for e in errs), errs)
+
+            # 4) Missing keys in state-meta and missing STATE.md
+            _write(
+                skill_file,
+                "---\nname: prompt-intake\ndescription: valid description\n---\n# OK\n",
+            )
+            _write(repo / "docs" / "STATE.md", "<!-- state-meta: current_milestone=M1 -->\n")
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("last_updated" in e for e in errs), errs)
+
+            (repo / "docs" / "STATE.md").unlink()
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("docs/STATE.md" in e for e in errs), errs)
 
 
 if __name__ == "__main__":
