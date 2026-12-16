@@ -1,0 +1,312 @@
+class_name CombatVfxSystem
+extends RefCounted
+## Combat particles, laser beams, lightning chains, impact rings, slashes, flares, and popups (M1-5).
+
+const MAX_PARTICLES := 380
+
+var beams: Array[Dictionary] = []
+var chains: Array[Dictionary] = []
+var flares: Array[Dictionary] = []
+var slashes: Array[Dictionary] = []
+var rings: Array[Dictionary] = []
+var aperture_rings: Array[Dictionary] = []
+var dissipate_particles: Array[Dictionary] = []
+var popups: Array[Dictionary] = []
+var ambient_motes: Array[Dictionary] = []
+
+func init_ambient_motes() -> void:
+	ambient_motes.clear()
+	for _i in range(28):
+		ambient_motes.append({
+			"u": randf(),
+			"v": randf(),
+			"vx": randf_range(0.010, 0.026),
+			"vy": randf_range(-0.014, -0.003),
+			"r": randf_range(1.2, 2.6),
+			"blue": randf() < 0.35,
+			"alpha": randf_range(0.22, 0.55),
+		})
+
+func clear() -> void:
+	beams.clear()
+	chains.clear()
+	flares.clear()
+	slashes.clear()
+	rings.clear()
+	aperture_rings.clear()
+	dissipate_particles.clear()
+	popups.clear()
+
+func _push_particle(p: Dictionary) -> void:
+	if dissipate_particles.size() >= MAX_PARTICLES:
+		dissipate_particles.pop_front()
+	dissipate_particles.append(p)
+
+func spawn_line_dissipation(p0: Vector2, p1: Vector2, col: Color, count: int, shape: String = "square") -> void:
+	var seg_dir := (p1 - p0).normalized()
+	var perp := Vector2(-seg_dir.y, seg_dir.x)
+	for i in range(count):
+		var frac := (float(i) + randf_range(0.0, 0.9)) / float(maxi(1, count))
+		var base_pos := p0.lerp(p1, frac) + perp * randf_range(-7.0, 7.0)
+		var drift := Vector2(randf_range(-24.0, 20.0), randf_range(-44.0, -8.0)) + perp * randf_range(-24.0, 24.0)
+		var life := randf_range(0.58, 1.12)
+		var pcol := col if randf() < 0.65 else (ThemeFactory.COL_INK if randf() < 0.55 else Color.WHITE)
+		_push_particle({
+			"pos": base_pos,
+			"vel": drift,
+			"drag": randf_range(1.6, 2.7),
+			"color": pcol,
+			"size": randf_range(2.2, 4.6),
+			"shape": shape,
+			"rot": randf_range(0.0, TAU),
+			"vrot": randf_range(-5.0, 5.0),
+			"ttl": life,
+			"max_ttl": life,
+		})
+
+func spawn_burst_dissipation(origin: Vector2, col: Color, count: int, speed_max: float = 145.0, shape: String = "shard") -> void:
+	for _i in range(count):
+		var ang := randf_range(0.0, TAU)
+		var spd := randf_range(24.0, speed_max)
+		var life := randf_range(0.48, 1.02)
+		var pcol := col if randf() < 0.68 else ThemeFactory.COL_INK
+		_push_particle({
+			"pos": origin + Vector2(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0)),
+			"vel": Vector2(cos(ang), sin(ang)) * spd + Vector2(-18.0, -24.0),
+			"drag": randf_range(1.8, 3.1),
+			"color": pcol,
+			"size": randf_range(2.2, 5.4),
+			"shape": shape,
+			"rot": randf_range(0.0, TAU),
+			"vrot": randf_range(-7.0, 7.0),
+			"ttl": life,
+			"max_ttl": life,
+		})
+
+func spawn_flare(pos: Vector2, col: Color, rx: float, ry: float, ttl: float = 0.24) -> void:
+	flares.append({"pos": pos, "color": col, "rx": rx, "ry": ry, "ttl": ttl, "max_ttl": ttl})
+
+func spawn_aperture_rings(src: Vector2, aim_dir: Vector2, col: Color) -> void:
+	for r_i in range(3):
+		aperture_rings.append({
+			"pos": src + aim_dir * (8.0 + float(r_i) * 14.0),
+			"dir": aim_dir,
+			"radius": 10.0 + float(r_i) * 6.0,
+			"color": col,
+			"ttl": 0.22,
+			"max_ttl": 0.22,
+		})
+
+func add_beam(from_pos: Vector2, to_pos: Vector2, col: Color, width: float, shape: String, ttl: float = 0.20) -> void:
+	beams.append({
+		"from_pos": from_pos,
+		"to_pos": to_pos,
+		"color": col,
+		"ttl": ttl,
+		"max_ttl": ttl,
+		"width": width,
+		"shape": shape,
+		"dissipated": false,
+	})
+
+func add_chain(pts: Array[Vector2], col: Color, ttl: float = 0.20) -> void:
+	chains.append({"pts": pts, "color": col, "ttl": ttl, "max_ttl": ttl, "dissipated": false})
+
+func add_ring(pos: Vector2, col: Color, max_radius: float, ttl: float = 0.28, ring_width: float = 2.2, double_ring: bool = false) -> void:
+	rings.append({
+		"pos": pos, "color": col, "radius": 8.0, "max_radius": max_radius,
+		"ttl": ttl, "max_ttl": ttl, "width": ring_width, "double": double_ring,
+	})
+
+func add_slash(pos: Vector2, length: float, col: Color, ttl: float = 0.26) -> void:
+	slashes.append({"pos": pos, "len": length, "ang": randf_range(-0.28, 0.28), "color": col, "ttl": ttl, "max_ttl": ttl})
+
+func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_val: float = 1.0) -> void:
+	popups.append({"pos": pos, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val})
+
+func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: float, hp_ratio: float) -> void:
+	for m in ambient_motes:
+		m["u"] = fposmod(float(m["u"]) + float(m["vx"]) * delta, 1.0)
+		m["v"] = fposmod(float(m["v"]) + float(m["vy"]) * delta, 1.0)
+
+	for i in range(beams.size() - 1, -1, -1):
+		var b: Dictionary = beams[i]
+		b["ttl"] = float(b["ttl"]) - delta
+		if not bool(b["dissipated"]) and float(b["ttl"]) <= float(b["max_ttl"]) * 0.45:
+			b["dissipated"] = true
+			spawn_line_dissipation(b["from_pos"], b["to_pos"], b["color"], 20, str(b["shape"]))
+		if float(b["ttl"]) <= 0.0:
+			beams.remove_at(i)
+
+	for i in range(chains.size() - 1, -1, -1):
+		var ch: Dictionary = chains[i]
+		ch["ttl"] = float(ch["ttl"]) - delta
+		if not bool(ch["dissipated"]) and float(ch["ttl"]) <= float(ch["max_ttl"]) * 0.45:
+			ch["dissipated"] = true
+			var pts: Array = ch["pts"]
+			for k in range(pts.size() - 1):
+				spawn_line_dissipation(pts[k], pts[k + 1], ch["color"], 12, "spark")
+		if float(ch["ttl"]) <= 0.0:
+			chains.remove_at(i)
+
+	for i in range(aperture_rings.size() - 1, -1, -1):
+		var ap: Dictionary = aperture_rings[i]
+		ap["ttl"] = float(ap["ttl"]) - delta
+		ap["pos"] = Vector2(ap["pos"]) + Vector2(ap["dir"]) * 48.0 * delta
+		ap["radius"] = float(ap["radius"]) + 24.0 * delta
+		if float(ap["ttl"]) <= 0.0:
+			aperture_rings.remove_at(i)
+
+	for i in range(flares.size() - 1, -1, -1):
+		flares[i]["ttl"] = float(flares[i]["ttl"]) - delta
+		if float(flares[i]["ttl"]) <= 0.0:
+			flares.remove_at(i)
+
+	for i in range(slashes.size() - 1, -1, -1):
+		slashes[i]["ttl"] = float(slashes[i]["ttl"]) - delta
+		if float(slashes[i]["ttl"]) <= 0.0:
+			slashes.remove_at(i)
+
+	for i in range(rings.size() - 1, -1, -1):
+		var rg: Dictionary = rings[i]
+		rg["ttl"] = float(rg["ttl"]) - delta
+		var frac := 1.0 - clampf(float(rg["ttl"]) / float(rg["max_ttl"]), 0.0, 1.0)
+		rg["radius"] = lerpf(8.0, float(rg["max_radius"]), 1.0 - pow(1.0 - frac, 2.0))
+		if float(rg["ttl"]) <= 0.0:
+			rings.remove_at(i)
+
+	for i in range(dissipate_particles.size() - 1, -1, -1):
+		var pt: Dictionary = dissipate_particles[i]
+		pt["ttl"] = float(pt["ttl"]) - delta
+		var vel: Vector2 = pt["vel"]
+		var drag: float = float(pt["drag"])
+		vel = vel * maxf(0.0, 1.0 - drag * delta)
+		vel += Vector2(6.0 * sin(anim_time * 3.0 + float(i)), -16.0) * delta
+		pt["vel"] = vel
+		pt["pos"] = Vector2(pt["pos"]) + vel * delta
+		pt["rot"] = float(pt["rot"]) + float(pt["vrot"]) * delta
+		if float(pt["ttl"]) <= 0.0:
+			dissipate_particles.remove_at(i)
+
+	for i in range(popups.size() - 1, -1, -1):
+		popups[i]["ttl"] = float(popups[i]["ttl"]) - delta
+		popups[i]["pos"] = Vector2(popups[i]["pos"]) + Vector2(0.0, -34.0 * delta)
+		if float(popups[i]["ttl"]) <= 0.0:
+			popups.remove_at(i)
+
+	if hp_ratio < 0.68 and randf() < delta * (4.5 if hp_ratio < 0.35 else 1.8):
+		var spos := Vector2(stage_size.x * gate_face_ratio + randf_range(-10.0, 12.0), stage_size.y * randf_range(0.32, 0.84))
+		spawn_burst_dissipation(spos, ThemeFactory.COL_CRIMSON if hp_ratio < 0.35 else ThemeFactory.COL_KLEIN, 2, 55.0, "square")
+
+func draw_dust(canvas: Control, stage_size: Vector2, gate_face_ratio: float) -> void:
+	for m in ambient_motes:
+		var pos := Vector2(float(m.u) * stage_size.x * (gate_face_ratio - 0.04), float(m.v) * stage_size.y)
+		var col := ThemeFactory.COL_KLEIN if bool(m.blue) else ThemeFactory.COL_INK
+		var opacity := float(m.alpha) * sin(float(m.v) * PI)
+		canvas.draw_circle(pos, float(m.r) * 0.75, Color(col, opacity))
+		if float(m.r) > 2.0:
+			canvas.draw_circle(pos + Vector2(4, -4), 0.9, Color(col, opacity * 0.6))
+
+func draw_fx(canvas: Control) -> void:
+	for pt in dissipate_particles:
+		var a := clampf(float(pt["ttl"]) / float(pt["max_ttl"]), 0.0, 1.0)
+		var col: Color = pt["color"]
+		var sz: float = float(pt["size"]) * (0.35 + 0.65 * a)
+		var p: Vector2 = pt["pos"]
+		var shape := str(pt["shape"])
+		var c := col * Color(1, 1, 1, a * 0.94)
+		if shape == "shard":
+			var r: float = float(pt["rot"])
+			var pts := PackedVector2Array([
+				p + Vector2(cos(r), sin(r)) * sz * 1.5,
+				p + Vector2(cos(r + 2.2), sin(r + 2.2)) * sz * 0.7,
+				p + Vector2(cos(r + 4.3), sin(r + 4.3)) * sz * 1.1,
+			])
+			canvas.draw_colored_polygon(pts, c)
+		elif shape == "diamond":
+			var pts := PackedVector2Array([
+				p + Vector2(0, -sz), p + Vector2(sz * 0.85, 0),
+				p + Vector2(0, sz), p + Vector2(-sz * 0.85, 0),
+			])
+			canvas.draw_colored_polygon(pts, c)
+		elif shape == "spark":
+			var v: Vector2 = Vector2(pt["vel"]).normalized() * (sz * 2.4)
+			canvas.draw_line(p - v, p + v, c, 1.8)
+		elif shape == "square":
+			canvas.draw_rect(Rect2(p - Vector2(sz * 0.6, sz * 0.6), Vector2(sz * 1.2, sz * 1.2)), c, true)
+		else:
+			canvas.draw_circle(p, sz * 0.72, c)
+
+	for ap in aperture_rings:
+		var a := clampf(float(ap["ttl"]) / float(ap["max_ttl"]), 0.0, 1.0)
+		var p: Vector2 = ap["pos"]
+		var dir: Vector2 = ap["dir"]
+		var perp := Vector2(-dir.y, dir.x)
+		var r: float = float(ap["radius"])
+		var col: Color = ap["color"]
+		var pts := PackedVector2Array()
+		for k in range(17):
+			var ang := float(k) * (TAU / 16.0)
+			pts.append(p + perp * (cos(ang) * r) + dir * (sin(ang) * r * 0.28))
+		canvas.draw_polyline(pts, col * Color(1, 1, 1, a * 0.9), 2.0)
+
+	for rg in rings:
+		var a := clampf(float(rg["ttl"]) / float(rg["max_ttl"]), 0.0, 1.0)
+		var col: Color = rg["color"]
+		var rw := float(rg.get("width", 2.2))
+		canvas.draw_arc(rg["pos"], float(rg["radius"]), 0.0, TAU, 36, col * Color(1, 1, 1, a * 0.9), rw)
+		if bool(rg.get("double", false)):
+			canvas.draw_arc(rg["pos"], float(rg["radius"]) * 0.72, 0.0, TAU, 28, Color(Color.WHITE, a * 0.78), maxf(1.2, rw * 0.55))
+
+	for b in beams:
+		var a := clampf(float(b["ttl"]) / float(b["max_ttl"]), 0.0, 1.0)
+		var col: Color = b["color"]
+		var w: float = float(b["width"])
+		canvas.draw_line(b["from_pos"], b["to_pos"], col * Color(1, 1, 1, a * 0.34), w * 3.6)
+		canvas.draw_line(b["from_pos"], b["to_pos"], col * Color(1, 1, 1, a * 0.92), w * 1.55)
+		canvas.draw_line(b["from_pos"], b["to_pos"], Color.WHITE * Color(1, 1, 1, a), maxf(1.5, w * 0.65))
+
+	for ch in chains:
+		var a := clampf(float(ch["ttl"]) / float(ch["max_ttl"]), 0.0, 1.0)
+		var pts: Array = ch["pts"]
+		var col: Color = ch["color"]
+		for k in range(pts.size() - 1):
+			var p0: Vector2 = pts[k]
+			var p1: Vector2 = pts[k + 1]
+			var seg := PackedVector2Array([p0])
+			for s in range(1, 5):
+				var t := float(s) / 5.0
+				var mid := p0.lerp(p1, t) + Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
+				seg.append(mid)
+			seg.append(p1)
+			canvas.draw_polyline(seg, col * Color(1, 1, 1, a * 0.85), 4.2)
+			canvas.draw_polyline(seg, Color.WHITE * Color(1, 1, 1, a), 1.6)
+
+	for sl in slashes:
+		var a := clampf(float(sl["ttl"]) / float(sl["max_ttl"]), 0.0, 1.0)
+		var p: Vector2 = sl["pos"]
+		var dir := Vector2(cos(float(sl["ang"])), sin(float(sl["ang"])))
+		var half := float(sl["len"]) * (0.65 + 0.55 * (1.0 - a))
+		canvas.draw_line(p - dir * half, p + dir * half, Color(sl["color"]) * Color(1, 1, 1, a * 0.78), 4.6 * a)
+		canvas.draw_line(p - dir * half, p + dir * half, Color.WHITE * Color(1, 1, 1, a), 1.8)
+
+	for fl in flares:
+		var a := clampf(float(fl["ttl"]) / float(fl["max_ttl"]), 0.0, 1.0)
+		var s := 0.5 + 0.5 * a
+		draw_cross_flare(canvas, fl["pos"], float(fl["rx"]) * s, float(fl["ry"]) * s, Color(fl["color"]) * Color(1, 1, 1, a))
+
+static func draw_cross_flare(canvas: Control, pos: Vector2, rx: float, ry: float, col: Color) -> void:
+	canvas.draw_line(pos - Vector2(rx, 0), pos + Vector2(rx, 0), col * Color(1, 1, 1, 0.72), 3.6)
+	canvas.draw_line(pos - Vector2(0, ry), pos + Vector2(0, ry), col * Color(1, 1, 1, 0.72), 3.6)
+	canvas.draw_line(pos - Vector2(rx, 0), pos + Vector2(rx, 0), Color.WHITE * Color(1, 1, 1, col.a), 1.4)
+	canvas.draw_line(pos - Vector2(0, ry), pos + Vector2(0, ry), Color.WHITE * Color(1, 1, 1, col.a), 1.4)
+	canvas.draw_circle(pos, 3.0, Color.WHITE * Color(1, 1, 1, col.a))
+
+func draw_popups(canvas: Control, font: Font) -> void:
+	for pop in popups:
+		var a := clampf(float(pop["ttl"]) / float(pop["max_ttl"]), 0.0, 1.0)
+		var col: Color = pop["color"]
+		var fsz := int(round(15.0 * float(pop["scale"])))
+		for off in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
+			canvas.draw_string(font, Vector2(pop["pos"]) + off, str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, Color(0.96, 0.96, 0.94, a * 0.92))
+		canvas.draw_string(font, pop["pos"], str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, col * Color(1, 1, 1, a))
