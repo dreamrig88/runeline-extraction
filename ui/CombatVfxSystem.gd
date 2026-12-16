@@ -160,7 +160,16 @@ func add_slash(pos: Vector2, length: float, col: Color, ttl: float = 0.26) -> vo
 	slashes.append({"pos": pos, "len": length, "ang": randf_range(-0.28, 0.28), "color": col, "ttl": ttl, "max_ttl": ttl})
 
 func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_val: float = 1.0, is_badge: bool = false) -> void:
-	popups.append({"pos": pos, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge})
+	var adj := pos
+	var bumps := 0
+	for existing in popups:
+		if float(existing["ttl"]) > float(existing["max_ttl"]) * 0.55 and Vector2(existing["pos"]).distance_to(adj) < 28.0:
+			bumps += 1
+			adj.y -= 19.0
+			adj.x += 12.0 if (bumps % 2 == 1) else -10.0
+			if bumps >= 3:
+				break
+	popups.append({"pos": adj, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge})
 
 func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: float, hp_ratio: float) -> void:
 	for m in ambient_motes:

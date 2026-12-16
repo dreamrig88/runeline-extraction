@@ -1,10 +1,10 @@
-<!-- governance-meta: project_phase=Phase 2A; active_milestone=M1; contract_version=2.0.0; data_version=2.0.0; save_version=2; godot_version=4.7.2 -->
+<!-- governance-meta: project_phase=Phase 2A; active_milestone=M2; contract_version=2.0.0; data_version=2.0.0; save_version=2; godot_version=4.7.2 -->
 
 # 《灵纹产线：深渊撤离》AI 编程规范总纲（AGENTS.md）
 
 本文件是本仓库唯一的顶层研发规范与路由总纲（`CLAUDE.md` 仅指向本文件，不重复维护）。任何 AI 编程代理进入本仓库后，**必须先读本文件与 `docs/STATE.md`**，再执行第 0 步提示词重构并按需加载 `docs/rules/` 细则。
 
-## 1. 当前项目现实快照（v2.0.0 · 当前里程碑 M1）
+## 1. 当前项目现实快照（v2.0.0 · 当前里程碑 M2）
 
 - **定位**：Godot 4.7.2（`GL Compatibility` / WebGL 2）双端策略塔防 × 奇物占格精炼 × 撤离游戏（Windows PC + 单线程 Web H5，后续适配移动端/TapTap）。
 - **现行版本**：**Phase 2A / v2.0.0**（已全面超越旧 Phase 1 最小闭环限制）：
