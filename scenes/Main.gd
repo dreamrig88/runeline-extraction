@@ -31,6 +31,7 @@ var _home_portal: bool = false
 var _tutorial_ctrl: TutorialController
 var _overlays: BattleOverlays
 var _bench_tray: BenchTrayPanel
+var _hub: HubCoordinator
 var _bench_scroll: ScrollContainer
 
 # UI Views
@@ -40,26 +41,13 @@ var _transition: TransitionDirector
 var _workshop_overlay: HomePanel
 var _archive_overlay: ArchivePanel
 var _settings_overlay: HomePanel
-var _workshop_balance: Label
-var _settings_audio: Button
-var _settings_speed: Button
-var _settings_display: Button
 var _battle_view: VBoxContainer
 var _reward_overlay: ColorRect
 var _summary_overlay: ColorRect
 var _help_overlay: ColorRect
 
-# HUB widgets
+# HUB compatibility refs
 var _hub_cover_tex: TextureRect
-var _hub_agent_tex: TextureRect
-var _hub_currency_lbl: Label
-var _hub_stats_lbl: Label
-var _hub_dmg_title: Label
-var _hub_dmg_desc: Label
-var _hub_dmg_btn: Button
-var _hub_grid_title: Label
-var _hub_grid_desc: Label
-var _hub_grid_btn: Button
 
 # Battle widgets
 var _top_wave_lbl: Label
@@ -345,30 +333,25 @@ func _build_ui_tree() -> void:
 		overlay.visibility_changed.connect(_sync_home_input)
 
 func _build_hub_view() -> void:
-	_hub_view = HomeScreen.new()
-	add_child(_hub_view)
+	_hub = HubCoordinator.new()
+	_hub.build(self, {
+		"buy_upgrade": func(uid: int) -> void: _dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": uid}),
+		"reset_archive": _reset_archive,
+		"return_to_title": _return_to_title,
+		"replay_tutorial": func() -> void: _tutorial_ctrl.replay(),
+		"open_help": func() -> void: _overlays.open_help(),
+		"toggle_mute": _on_toggle_mute,
+		"start_run": _on_start_run_pressed,
+		"open_archive": func() -> void: _archive_overlay.inspect(_last_snapshot),
+		"save_and_exit": _save_and_exit,
+		"cycle_speed": _cycle_speed,
+		"toggle_fullscreen": _toggle_fullscreen,
+	})
+	_hub_view = _hub.hub_view
 	_hub_cover_tex = _hub_view.cover
-	_hub_currency_lbl = _hub_view.currency
-	_hub_stats_lbl = _hub_view.stats
-	_hub_agent_tex = TextureRect.new()
-	_hub_agent_tex.texture = preload("res://assets/art/agent_01_neutral.png")
-	_hub_agent_tex.hide()
-	_hub_view.add_child(_hub_agent_tex)
-
-	_build_workshop()
-	_build_settings()
-	_archive_overlay = ArchivePanel.new()
-	add_child(_archive_overlay)
-	_archive_overlay.reset_confirmed.connect(_reset_archive)
-	_hub_view.replay.pressed.connect(_return_to_title)
-	_hub_view.tutorial.pressed.connect(func() -> void: _tutorial_ctrl.replay())
-	_hub_view.manual.pressed.connect(func() -> void: TransitionDirector.set_modal_open(_help_overlay, true, null, null, false, true))
-	_hub_view.mute.pressed.connect(_on_toggle_mute)
-	_hub_view.launch.pressed.connect(_on_start_run_pressed)
-	_hub_view.workshop.pressed.connect(_workshop_overlay.present)
-	_hub_view.archive.pressed.connect(func() -> void: _archive_overlay.inspect(_last_snapshot))
-	_hub_view.settings.pressed.connect(_settings_overlay.present)
-	_hub_view.leave.pressed.connect(_save_and_exit)
+	_workshop_overlay = _hub.workshop_overlay
+	_archive_overlay = _hub.archive_overlay
+	_settings_overlay = _hub.settings_overlay
 
 func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
 	_hub_view.set_reveal(progress, preview)
@@ -383,24 +366,6 @@ func _sync_home_input() -> void:
 func _return_to_title() -> void:
 	_settings_overlay.hide()
 	_title_intro.show_title(true)
-
-func _build_workshop() -> void:
-	_workshop_overlay = HomePanel.new("核心改装", "CORE WORKSHOP", 640)
-	add_child(_workshop_overlay)
-	var panel := _workshop_overlay
-	_workshop_balance = panel.label(panel.body, "", 15, HomePanel.BLUE)
-	var damage := panel.card(panel.body)
-	panel.label(damage, "500001   /   CORE ETCHING", 11, HomePanel.BLUE)
-	_hub_dmg_title = panel.label(damage, "", 18, HomePanel.INK)
-	_hub_dmg_desc = panel.label(damage, "")
-	_hub_dmg_btn = panel.action(damage, "", true)
-	_hub_dmg_btn.pressed.connect(func() -> void: _dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": 500001}))
-	var grid := panel.card(panel.body)
-	panel.label(grid, "500002   /   GRID EXPANSION", 11, HomePanel.BLUE)
-	_hub_grid_title = panel.label(grid, "", 18, HomePanel.INK)
-	_hub_grid_desc = panel.label(grid, "")
-	_hub_grid_btn = panel.action(grid, "", true)
-	_hub_grid_btn.pressed.connect(func() -> void: _dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": 500002}))
 
 func _reset_archive() -> void:
 	if not _archive_overlay.visible or not _hub_view.visible:
@@ -420,37 +385,12 @@ func _reset_archive() -> void:
 	_refresh_all_views()
 	_show_toast("档案已重置 · 雪原终端已重新接入")
 
-func _build_settings() -> void:
-	_settings_overlay = HomePanel.new("终端校准", "SYSTEM CONFIG", 540)
-	add_child(_settings_overlay)
-	var panel := _settings_overlay
-	_settings_audio = panel.option("音效与环境音")
-	_settings_audio.pressed.connect(_on_toggle_mute)
-	_settings_speed = panel.option("默认战斗倍速")
-	_settings_speed.pressed.connect(_cycle_speed)
-	_settings_display = panel.option("显示模式")
-	_settings_display.disabled = OS.has_feature("web")
-	_settings_display.pressed.connect(_toggle_fullscreen)
-	panel.action(panel.body, "重新演练 5 步玩法教学").pressed.connect(func() -> void: _tutorial_ctrl.replay())
-	panel.action(panel.body, "重播雪原开场动画", true).pressed.connect(_return_to_title)
-
 func _load_preferences() -> void:
-	var prefs := TutorialOverlay._preferences()
-	AudioManager.set_muted(bool(prefs.get("muted", false)))
-	_combat_speed = clampi(int(prefs.get("combat_speed", 1)), 1, 3)
-	if not OS.has_feature("web") and DisplayServer.get_name() != "headless" and prefs.has("fullscreen"):
-		get_window().mode = Window.MODE_FULLSCREEN if prefs.fullscreen else Window.MODE_WINDOWED
+	_combat_speed = _hub.load_preferences(get_window())
 	_sync_preferences()
 
 func _sync_preferences() -> void:
-	_mute_btn.text = "已静音" if AudioManager.muted else "音效开"
-	_hub_view.mute.text = _mute_btn.text
-	_settings_audio.text = "已静音" if AudioManager.muted else "开启"
-	_speed_btn.text = "%dx" % _combat_speed
-	_settings_speed.text = _speed_btn.text
-	_settings_display.text = "全屏" if get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else "窗口化"
-	if OS.has_feature("web"):
-		_settings_display.text = "由浏览器管理"
+	_hub.sync_preferences(_mute_btn, _speed_btn, _combat_speed, get_window())
 
 func _cycle_speed() -> void:
 	AudioManager.play_ui_click()
@@ -459,11 +399,7 @@ func _cycle_speed() -> void:
 	_sync_preferences()
 
 func _toggle_fullscreen() -> void:
-	if OS.has_feature("web"):
-		return
-	var fullscreen := get_window().mode not in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
-	get_window().mode = Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
-	TutorialOverlay.merge_preferences({"fullscreen": fullscreen})
+	_hub.toggle_fullscreen(get_window())
 	_sync_preferences()
 
 func _save_and_exit() -> void:
@@ -773,7 +709,7 @@ func _refresh_all_views() -> void:
 	_battle_view.visible = not show_home
 	if show_home:
 		_overlays.hide_battle_modals_instant()
-		_refresh_hub_view()
+		_hub.refresh(_last_snapshot, _sim, _upgrade_dmg_def, _upgrade_grid_def, _module_map)
 	else:
 		_refresh_battle_view(phase)
 		var icon_fn := func(tid: int) -> Texture2D: return _grid_board.get_icon_for_template(tid)
@@ -787,76 +723,6 @@ func _refresh_all_views() -> void:
 		TransitionDirector.set_modal_open(_reward_overlay, phase == "REWARD_PICK")
 		TransitionDirector.set_modal_open(_summary_overlay, phase == "RUN_SUMMARY")
 		_tutorial_ctrl.check_phase(phase)
-
-func _refresh_hub_view() -> void:
-	var essence := int(_last_snapshot.get("currency_essence", 0))
-	var dmg_lv := int(_last_snapshot.get("meta_level", 0))
-	var grid_lv := int(_last_snapshot.get("meta_grid_level", 0))
-	var stats: Dictionary = _last_snapshot.get("stats", {})
-	if stats.is_empty() and _sim != null and _sim.has_method("export_save_v1"):
-		stats = _sim.export_save_v1(0).get("meta", {}).get("stats", {})
-
-	_hub_currency_lbl.text = "灵髓储备  %d" % essence
-	_hub_stats_lbl.text = "下潜 %d  /  撤离 %d  /  失守 %d  /  最高 W%d  /  归档奇物 %d" % [
-		int(stats.get("runs_started", 0)),
-		int(stats.get("runs_extracted", 0)),
-		int(stats.get("runs_failed", 0)),
-		int(stats.get("highest_wave_cleared", 0)),
-		int(stats.get("relics_extracted_total", 0)),
-	]
-
-	var max_dmg := int(_upgrade_dmg_def.get("max_level", 15))
-	var d_levels: Array = _upgrade_dmg_def.get("levels", [])
-	var cur_bonus := 0
-	if dmg_lv > 0 and dmg_lv <= d_levels.size():
-		cur_bonus = int(d_levels[dmg_lv - 1].get("global_dmg_bonus_milli", 0)) / 10
-	_hub_dmg_title.text = "灵纹核心刻蚀  Lv.%d / %d（全炮台 +%d%%）" % [dmg_lv, max_dmg, cur_bonus]
-	if dmg_lv >= max_dmg:
-		_hub_dmg_desc.text = "已达满级刻蚀，所有里程碑起手组件已永久继承。"
-		_hub_dmg_btn.text = "MAXED // 已满级"
-		_hub_dmg_btn.disabled = true
-	else:
-		var nxt: Dictionary = d_levels[dmg_lv]
-		var cost := int(nxt.get("cost", 0))
-		var nxt_b := int(nxt.get("global_dmg_bonus_milli", 0)) / 10
-		var bmod := int(nxt.get("bonus_starter_module_id", 0))
-		var extra := ("  ·  解锁起手【%s】" % str(_module_map[bmod]["name"])) if (bmod > 0 and _module_map.has(bmod)) else ""
-		_hub_dmg_desc.text = "下级增益：+%d%% → +%d%%%s" % [cur_bonus, nxt_b, extra]
-		_hub_dmg_btn.text = "消耗 %d 灵髓升级" % cost
-		_hub_dmg_btn.disabled = (essence < cost)
-
-	var max_grd := int(_upgrade_grid_def.get("max_level", 3))
-	var g_levels: Array = _upgrade_grid_def.get("levels", [])
-	var cur_cells := (_last_snapshot.get("unlocked_cells", []) as Array).size()
-	if cur_cells <= 0:
-		cur_cells = 9
-	_hub_grid_title.text = "阵眼解封扩容  Lv.%d / %d（当前 %d 格）" % [grid_lv, max_grd, cur_cells]
-	if grid_lv >= max_grd:
-		_hub_grid_desc.text = "8×6 完整 48 格城后大阵已全面解封。"
-		_hub_grid_btn.text = "MAXED // 已全面解封"
-		_hub_grid_btn.disabled = true
-	else:
-		var gnxt: Dictionary = g_levels[grid_lv]
-		var gcost := int(gnxt.get("cost", 0))
-		_hub_grid_desc.text = "下级解封：%s（扩展城门后方阵眼蓝图空间）" % str(gnxt.get("label", "扩容"))
-		_hub_grid_btn.text = "消耗 %d 灵髓解封" % gcost
-		_hub_grid_btn.disabled = (essence < gcost)
-	var active_dive := str(_last_snapshot.get("phase", "HUB")) != "HUB"
-	if active_dive:
-		_hub_dmg_btn.disabled = true
-		_hub_grid_btn.disabled = true
-		_hub_dmg_btn.text = "探索进行中 · 撤离后可改装"
-		_hub_grid_btn.text = "探索进行中 · 撤离后可解封"
-		_hub_view.launch.heading = "继续深渊"
-		_hub_view.launch.caption = "继续第 %d 波探索 · RESUME DIVE" % int(_last_snapshot.get("wave", 1))
-	else:
-		_hub_view.launch.heading = "接入深渊"
-		_hub_view.launch.caption = "开始游戏 · LAUNCH EXPEDITION"
-	_hub_view.launch.queue_redraw()
-	_workshop_balance.text = _hub_currency_lbl.text
-	_hub_view.workshop.caption = "工坊校准 · 刻蚀Lv.%d / 阵眼%d格" % [dmg_lv, cur_cells]
-	_hub_view.workshop.available = (not active_dive) and not (_hub_grid_btn.disabled and _hub_dmg_btn.disabled)
-	_hub_view.workshop.queue_redraw()
 
 func _refresh_battle_view(phase: String) -> void:
 	var wave := int(_last_snapshot.get("wave", 1))

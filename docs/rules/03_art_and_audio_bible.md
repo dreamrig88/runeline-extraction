@@ -40,9 +40,8 @@
 全部已移入 `tools/_legacy_archive/`：`comfy_art_pipeline.py`、`gen_art_2a_pack.py`、`gen_icons_v2a.py`、`gen_art_plp_scenes.py`、`gen_icons_plp.py`、`gen_art_klein_scenes.py`。
 - **绝不允许**将它们移回 `tools/` 根目录、在 `tools/` 根目录新建未登记的 `gen_*.py`，或直接执行归档区脚本。
 
-### D. 历史残留贴图（禁止新代码引用）
-- `assets/art/cover_workshop.png`、`assets/art/cover_monolith.png`：状态 `legacy_unreferenced`，仅作历史留档，**严禁任何代码或场景引用**。
-- `assets/art/agent_01_neutral.png`：状态 `legacy_hidden_ref`，目前仅在 `scenes/Main.gd:431` 隐藏节点保留，**严禁其他文件引用**，将在阶段二拆分 `Main.gd` 时随死代码一并删除。
+### D. 历史残留贴图（已清理）
+- 原旧时代残留图 `agent_01_neutral.png`、`cover_monolith.png`、`cover_workshop.png` 及其死代码引用 `_hub_agent_tex` 已于 `M1-4` 经制作人确认全面清理出 `assets/art/`（现行 `legacy_assets` 为空）。
 
 ## 3. 新增或替换美术/音频资产的标准 4 步 SOP
 

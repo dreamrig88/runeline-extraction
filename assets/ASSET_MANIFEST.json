@@ -148,26 +148,5 @@
       "assets/fonts/OFL.txt"
     ]
   },
-  "legacy_assets": [
-    {
-      "path": "assets/art/cover_workshop.png",
-      "status": "legacy_unreferenced",
-      "allowed_refs": [],
-      "cleanup_stage": "retain_or_prune_on_producer_approval"
-    },
-    {
-      "path": "assets/art/cover_monolith.png",
-      "status": "legacy_unreferenced",
-      "allowed_refs": [],
-      "cleanup_stage": "retain_or_prune_on_producer_approval"
-    },
-    {
-      "path": "assets/art/agent_01_neutral.png",
-      "status": "legacy_hidden_ref",
-      "allowed_refs": [
-        "scenes/Main.gd"
-      ],
-      "cleanup_stage": "stage2_main_gd_refactor"
-    }
-  ]
+  "legacy_assets": []
 }

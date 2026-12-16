@@ -28,7 +28,7 @@ AGENTS_MAX_LINES: int = 150
 CLAUDE_MAX_LINES: int = 25
 
 EXEMPT_GD_LINE_LIMITS: dict[str, int] = {
-    "scenes/Main.gd": 1100,
+    "scenes/Main.gd": 970,
     "ui/CombatStage.gd": 1140,
     "sim/sim_world.gd": 950,
     "ui/RuneGridBoard.gd": 550,
