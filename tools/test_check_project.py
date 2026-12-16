@@ -38,11 +38,31 @@ def make_valid_repo(tmp: Path) -> Path:
 
     _write(
         repo / "AGENTS.md",
-        "<!-- governance-meta: project_phase=Phase 2A; contract_version=2.0.0; "
+        "<!-- governance-meta: project_phase=Phase 2A; active_milestone=M1; contract_version=2.0.0; "
         "data_version=2.0.0; save_version=2; godot_version=4.7.2 -->\n\n"
         "# AGENTS\n",
     )
     _write(repo / "CLAUDE.md", "# CLAUDE\nSee AGENTS.md as the sole source of truth.\n")
+    _write(
+        repo / "docs" / "ROADMAP.md",
+        "# ROADMAP\n\n## M0: Base\n\n## M1: UI Smoke & Refactor\n\n## M2: Polish\n",
+    )
+    _write(
+        repo / "docs" / "STATE.md",
+        "<!-- state-meta: current_milestone=M1; last_updated=2026-12-16 -->\n\n# STATE\n",
+    )
+    _write(
+        repo / "docs" / "templates" / "TASK_CARD_TEMPLATE.md",
+        "# TASK CARD TEMPLATE\n1. Goal\n2. Scope\n3. DoD\n4. Git\n5. Subagent\n6. Risk\n",
+    )
+    _write(
+        repo / ".agents" / "skills" / "prompt-intake" / "SKILL.md",
+        "---\n"
+        "name: prompt-intake\n"
+        "description: >-\n"
+        "  Restructure prompts into a 6-section Task Card before coding.\n"
+        "---\n\n# Prompt Intake\n",
+    )
 
     for rule_name in (
         "01_sim_and_contracts.md",
@@ -385,6 +405,62 @@ class CheckProjectTests(unittest.TestCase):
             self.assertIn("assets/art/title_runeline_italic.png", joined)
             gen_v2a_errs = [e for e in errs if "gen_icons_v2a.py" in e]
             self.assertEqual(len(gen_v2a_errs), 1, f"Expected single error for resurrected archive, got: {gen_v2a_errs}")
+
+    def test_milestone_guard_catches_agents_vs_state_mismatch_and_unknown_roadmap_id(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+
+            # 1) AGENTS.md active_milestone=M1 vs STATE.md current_milestone=M2
+            _write(
+                repo / "docs" / "STATE.md",
+                "<!-- state-meta: current_milestone=M2; last_updated=2026-12-16 -->\n# STATE\n",
+            )
+            errs = check_project.check_docs_and_versions(repo)
+            joined = "\n".join(errs)
+            self.assertIn("M1", joined)
+            self.assertIn("M2", joined)
+
+            # 2) Both AGENTS.md and STATE.md set to M9, which does not exist in docs/ROADMAP.md
+            _write(
+                repo / "AGENTS.md",
+                "<!-- governance-meta: project_phase=Phase 2A; active_milestone=M9; contract_version=2.0.0; "
+                "data_version=2.0.0; save_version=2; godot_version=4.7.2 -->\n# AGENTS\n",
+            )
+            _write(
+                repo / "docs" / "STATE.md",
+                "<!-- state-meta: current_milestone=M9; last_updated=2026-12-16 -->\n# STATE\n",
+            )
+            errs = check_project.check_docs_and_versions(repo)
+            joined = "\n".join(errs)
+            self.assertIn("M9", joined)
+            self.assertIn("docs/ROADMAP.md", joined)
+
+    def test_state_and_skill_guard_catches_missing_meta_and_invalid_skill_frontmatter(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_valid_repo(Path(td))
+
+            # 1) STATE.md missing <!-- state-meta: ... -->
+            _write(repo / "docs" / "STATE.md", "# STATE without meta\n")
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("state-meta" in e for e in errs), errs)
+
+            # Restore STATE.md; 2) Missing TASK_CARD_TEMPLATE.md
+            _write(
+                repo / "docs" / "STATE.md",
+                "<!-- state-meta: current_milestone=M1; last_updated=2026-12-16 -->\n# STATE\n",
+            )
+            (repo / "docs" / "templates" / "TASK_CARD_TEMPLATE.md").unlink()
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("TASK_CARD_TEMPLATE.md" in e for e in errs), errs)
+
+            # Restore template; 3) Invalid frontmatter in .agents/skills/prompt-intake/SKILL.md
+            _write(repo / "docs" / "templates" / "TASK_CARD_TEMPLATE.md", "# TEMPLATE\n")
+            _write(
+                repo / ".agents" / "skills" / "prompt-intake" / "SKILL.md",
+                "---\nname: wrong-skill-name\n---\n# Broken\n",
+            )
+            errs = check_project.check_docs_and_versions(repo)
+            self.assertTrue(any("prompt-intake/SKILL.md" in e for e in errs), errs)
 
 
 if __name__ == "__main__":

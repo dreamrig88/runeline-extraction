@@ -40,6 +40,7 @@ EXCLUDED_DIRS: frozenset[str] = frozenset({
     "build",
     ".worktrees",
     ".superpowers",
+    ".agents",
     "__pycache__",
 })
 
@@ -50,15 +51,31 @@ REQUIRED_RULE_FILES: tuple[str, ...] = (
     "docs/rules/04_workflow_and_release.md",
 )
 
+REQUIRED_WORKFLOW_DOCS: tuple[str, ...] = (
+    "docs/ROADMAP.md",
+    "docs/STATE.md",
+    "docs/templates/TASK_CARD_TEMPLATE.md",
+)
+
+PROMPT_INTAKE_SKILL_REL: str = ".agents/skills/prompt-intake/SKILL.md"
+
 REQUIRED_META_KEYS: tuple[str, ...] = (
     "project_phase",
+    "active_milestone",
     "contract_version",
     "data_version",
     "save_version",
     "godot_version",
 )
 
+REQUIRED_STATE_META_KEYS: tuple[str, ...] = (
+    "current_milestone",
+    "last_updated",
+)
+
 _META_RE = re.compile(r"<!--\s*governance-meta:\s*(.*?)\s*-->", re.DOTALL)
+_STATE_META_RE = re.compile(r"<!--\s*state-meta:\s*(.*?)\s*-->", re.DOTALL)
+_ROADMAP_MILESTONE_RE = re.compile(r"^##\s+(M\d+)\b", re.MULTILINE)
 _ASSET_REF_RE = re.compile(r'["\'](res://assets/[^"\']+)["\']')
 
 _SIM_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -106,12 +123,11 @@ def _rel_posix(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-def parse_agents_meta(agents_path: Path) -> dict[str, str]:
-    """Parse `<!-- governance-meta: key=value; ... -->` from AGENTS.md."""
-    if not agents_path.is_file():
+def _parse_kv_comment(path: Path, pattern: re.Pattern[str]) -> dict[str, str]:
+    if not path.is_file():
         return {}
-    text = agents_path.read_text(encoding="utf-8")
-    match = _META_RE.search(text)
+    text = path.read_text(encoding="utf-8")
+    match = pattern.search(text)
     if not match:
         return {}
     meta: dict[str, str] = {}
@@ -122,6 +138,67 @@ def parse_agents_meta(agents_path: Path) -> dict[str, str]:
         k, v = pair.split("=", 1)
         meta[k.strip()] = v.strip()
     return meta
+
+
+def parse_agents_meta(agents_path: Path) -> dict[str, str]:
+    """Parse `<!-- governance-meta: key=value; ... -->` from AGENTS.md."""
+    return _parse_kv_comment(agents_path, _META_RE)
+
+
+def parse_state_meta(state_path: Path) -> dict[str, str]:
+    """Parse `<!-- state-meta: key=value; ... -->` from docs/STATE.md."""
+    return _parse_kv_comment(state_path, _STATE_META_RE)
+
+
+def parse_roadmap_milestones(roadmap_path: Path) -> set[str]:
+    """Extract defined milestone IDs (e.g. {'M0', 'M1', ...}) from docs/ROADMAP.md headings."""
+    if not roadmap_path.is_file():
+        return set()
+    return set(_ROADMAP_MILESTONE_RE.findall(roadmap_path.read_text(encoding="utf-8")))
+
+
+def _check_skill_frontmatter(skill_path: Path, rel_label: str, expected_name: str) -> list[str]:
+    if not skill_path.is_file():
+        return [f"缺少工作区技能文件: {rel_label}"]
+    lines = skill_path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return [f"工作区技能缺少起始 YAML frontmatter ('---'): {rel_label}"]
+    end_idx: int | None = None
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            end_idx = idx
+            break
+    if end_idx is None:
+        return [f"工作区技能 YAML frontmatter 未闭合 ('---'): {rel_label}"]
+
+    fm_lines = lines[1:end_idx]
+    name_val = ""
+    desc_parts: list[str] = []
+    in_desc_block = False
+    for ln in fm_lines:
+        if in_desc_block:
+            if ln.startswith((" ", "\t")):
+                stripped = ln.strip()
+                if stripped:
+                    desc_parts.append(stripped)
+                continue
+            in_desc_block = False
+
+        if ln.startswith("name:"):
+            name_val = ln.split(":", 1)[1].strip().strip("\"'")
+        elif ln.startswith("description:"):
+            raw_desc = ln.split(":", 1)[1].strip()
+            if raw_desc in ("", ">", ">-", "|", "|-"):
+                in_desc_block = True
+            else:
+                desc_parts.append(raw_desc.strip("\"'"))
+
+    errs: list[str] = []
+    if name_val != expected_name:
+        errs.append(f"工作区技能 name 字段不匹配 ({rel_label}): 实际={name_val!r}, 期望={expected_name!r}")
+    if not desc_parts:
+        errs.append(f"工作区技能缺少非空 description 字段: {rel_label}")
+    return errs
 
 
 def check_data_and_contracts(root: Path) -> list[str]:
@@ -216,6 +293,44 @@ def check_docs_and_versions(root: Path) -> list[str]:
     for rel in REQUIRED_RULE_FILES:
         if not (root / rel).is_file():
             errors.append(f"缺少领域规则文档: {rel}")
+
+    for rel in REQUIRED_WORKFLOW_DOCS:
+        if not (root / rel).is_file():
+            errors.append(f"缺少里程碑/任务卡规范文档: {rel}")
+
+    roadmap_path = root / "docs" / "ROADMAP.md"
+    state_path = root / "docs" / "STATE.md"
+    roadmap_ids = parse_roadmap_milestones(roadmap_path)
+    if roadmap_path.is_file() and not roadmap_ids:
+        errors.append("docs/ROADMAP.md 未定义任何 '## M<N>' 里程碑章节")
+
+    state_meta: dict[str, str] = {}
+    if state_path.is_file():
+        state_meta = parse_state_meta(state_path)
+        if not state_meta:
+            errors.append("docs/STATE.md 缺少可解析的 <!-- state-meta: ... --> 元数据块")
+        else:
+            for key in REQUIRED_STATE_META_KEYS:
+                if not state_meta.get(key):
+                    errors.append(f"docs/STATE.md state-meta 缺少字段: {key}")
+
+    agents_meta = parse_agents_meta(agents_path) if agents_path.is_file() else {}
+    active_ms = agents_meta.get("active_milestone", "")
+    state_ms = state_meta.get("current_milestone", "")
+    if active_ms and state_ms and active_ms != state_ms:
+        errors.append(
+            f"当前里程碑漂移: AGENTS.md active_milestone={active_ms!r} "
+            f"vs docs/STATE.md current_milestone={state_ms!r}"
+        )
+    milestone_to_check = active_ms or state_ms
+    if milestone_to_check and roadmap_ids and milestone_to_check not in roadmap_ids:
+        errors.append(
+            f"未知里程碑编号 {milestone_to_check!r}: 未在 docs/ROADMAP.md 中定义 (已定义={sorted(roadmap_ids)})"
+        )
+
+    errors.extend(
+        _check_skill_frontmatter(root / PROMPT_INTAKE_SKILL_REL, PROMPT_INTAKE_SKILL_REL, "prompt-intake")
+    )
 
     return errors
 
