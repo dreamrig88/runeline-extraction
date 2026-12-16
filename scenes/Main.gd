@@ -284,6 +284,7 @@ func _process(delta: float) -> void:
 # =========================== UI BUILDER (BLUEPOCH EDITORIAL × KLEIN BLUE) ===========================
 
 func _build_ui_tree() -> void:
+	_tutorial_ctrl = TutorialController.new()
 	_build_hub_view()
 	_build_battle_view()
 	_bench_tray = BenchTrayPanel.new()
@@ -314,7 +315,6 @@ func _build_ui_tree() -> void:
 	_toast_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(ThemeFactory.COL_INK, ThemeFactory.COL_KLEIN, 1, 8, 3))
 	add_child(_toast_lbl)
 
-	_tutorial_ctrl = TutorialController.new()
 	add_child(_tutorial_ctrl.overlay)
 	_transition = TransitionDirector.new()
 	add_child(_transition)
@@ -482,13 +482,7 @@ func _build_battle_view() -> void:
 	_mute_btn.add_theme_font_size_override("font_size", 12)
 	_mute_btn.pressed.connect(_on_toggle_mute)
 	hud.add_child(_mute_btn)
-	var tut_btn := Button.new()
-	tut_btn.text = "玩法教学"
-	tut_btn.custom_minimum_size = Vector2(78, 30)
-	tut_btn.add_theme_font_size_override("font_size", 13)
-	ThemeFactory.style_primary_button(tut_btn, ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, ThemeFactory.COL_KLEIN_DEEP)
-	tut_btn.pressed.connect(func() -> void: _tutorial_ctrl.replay())
-	hud.add_child(tut_btn)
+	hud.add_child(_tutorial_ctrl.make_button())
 
 	var hbtn := Button.new()
 	hbtn.text = "?"
@@ -725,151 +719,27 @@ func _refresh_all_views() -> void:
 		_tutorial_ctrl.check_phase(phase)
 
 func _refresh_battle_view(phase: String) -> void:
-	var wave := int(_last_snapshot.get("wave", 1))
-	var completed := int(_last_snapshot.get("completed_waves", 0))
-	var hp := int(_last_snapshot.get("wall_hp", 100))
-	var max_hp := int(_last_snapshot.get("wall_max_hp", 100))
-	var ext_m := int(_last_snapshot.get("extract_multiplier_milli", 0))
-	var nxt_m := int(_last_snapshot.get("next_wave_multiplier_milli", 700))
-	var endless := wave > int(_data["rules"].get("campaign_waves", 10))
-	var wdef: Dictionary = _wave_map.get(wave, {})
-	var wave_name := ("无尽深渊 · 第 %d 层" % wave) if endless else str(wdef.get("name", "第 %d 波" % wave))
-	var bg_theme := "vault" if endless else str(wdef.get("bg_theme", "corridor"))
-
-	_top_wave_lbl.text = (" ∞ W%d // 无尽 " % wave) if endless else (" STAGE %02d/10 · %s " % [wave, wave_name])
-	_top_hp_lbl.text = "城门  %d / %d" % [maxi(0, hp), max_hp]
-	_top_mult_lbl.text = "撤离×%.1f → 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
-
-	var is_prep := (phase == "PREP")
-	_combat_stage.sync_header(wave, hp, max_hp, phase == "COMBAT", wave_name, bg_theme)
+	var h := BattleInspector.refresh_battle_header(
+		_top_wave_lbl, _top_hp_lbl, _top_mult_lbl, _start_wave_btn, _speed_btn, _extract_btn,
+		_bp_save_btns, _bp_load_btns, _last_snapshot, _wave_map, _data["rules"])
+	var is_prep: bool = bool(h["is_prep"])
+	_combat_stage.sync_header(int(h["wave"]), int(h["hp"]), int(h["max_hp"]), phase == "COMBAT", str(h["wave_name"]), str(h["bg_theme"]))
 	if phase == "COMBAT":
 		_combat_stage.sync_enemies_from_snapshot(_last_snapshot.get("enemies", []))
 	_grid_board.set_editable(is_prep)
 	_grid_board.update_from_snapshot(_last_snapshot, _last_links)
-
-	var bps: Array = _last_snapshot.get("blueprints", [[], [], []])
-	for s in range(3):
-		var cnt: int = (bps[s] as Array).size() if s < bps.size() and bps[s] is Array else 0
-		_bp_save_btns[s].disabled = not is_prep
-		_bp_load_btns[s].disabled = (not is_prep) or (cnt == 0)
-		_bp_load_btns[s].text = ("用%d(%d)" % [s + 1, cnt]) if cnt > 0 else ("空%d" % (s + 1))
-
 	_render_normal_telemetry()
 	_refresh_inspector_bar()
 	_refresh_bench_tray(is_prep)
 
-	_start_wave_btn.disabled = not is_prep
-	_start_wave_btn.text = (("挑战无尽 W%d" % wave) if endless else ("DEPLOY // 第 %d 波" % wave)) if is_prep else "COMBAT // 交战中"
-	_speed_btn.visible = (phase == "COMBAT")
-
-	var can_extract := is_prep and completed >= 1
-	var board_val := int(_last_snapshot.get("total_board_relic_value", 0))
-	var est_payout := int((board_val * ext_m) / 1000)
-	_extract_btn.disabled = not can_extract
-	if can_extract:
-		_extract_btn.text = "安全撤离\n+%d 灵髓" % est_payout
-	else:
-		_extract_btn.text = "过 W1 解锁撤离"
-
 func _render_normal_telemetry() -> void:
-	if _last_snapshot.is_empty():
-		return
-	var dps := float(int(_last_snapshot.get("total_dps_milli", 0))) / 1000.0
-	var sdps := float(int(_last_snapshot.get("total_splash_dps_milli", 0))) / 1000.0
-	var ref_gain := int(_last_snapshot.get("expected_refine_gain_value", 0))
-	var ins_cnt: int = (_last_snapshot.get("insured_instance_ids", []) as Array).size()
-	var vault_cap := int(_last_snapshot.get("safe_vault_slots", 2))
-	_telemetry_lbl.text = (
-		"[color=#0d0f14]DPS %.1f[/color] [color=#1430ff](溅射 %.1f)[/color]  |  "
-		+ "[color=#147a6a]下波精炼 +%d[/color]  |  [color=#7d6822]保险 %d/%d[/color]"
-	) % [dps, sdps, ref_gain, ins_cnt, vault_cap]
+	BattleInspector.render_normal_telemetry(_telemetry_lbl, _last_snapshot)
 
 func _render_preview_telemetry(p: Dictionary) -> void:
-	if not bool(p.get("valid", false)):
-		_grid_board.set_preview_links([])
-		_render_normal_telemetry()
-		return
-	var cur_d := float(int(p.get("current_dps_milli", 0))) / 1000.0
-	var pre_d := float(int(p.get("preview_dps_milli", 0))) / 1000.0
-	var del_d := float(int(p.get("delta_dps_milli", 0))) / 1000.0
-	var cur_r := int(p.get("current_refine_gain", 0))
-	var pre_r := int(p.get("preview_refine_gain", 0))
-	var del_r := int(p.get("delta_refine_gain", 0))
-
-	var d_col := "#1430ff" if del_d >= 0.0 else "#d12638"
-	var d_sym := "▲" if del_d > 0.0 else ("▼" if del_d < 0.0 else "—")
-	var r_col := "#147a6a" if del_r >= 0 else "#d12638"
-	var r_sym := "▲" if del_r > 0 else ("▼" if del_r < 0 else "—")
-
-	_telemetry_lbl.text = (
-		"[color=#1430ff]PREVIEW[/color] [color=#0d0f14]DPS %.1f→%.1f[/color] [color=%s](%+.1f%s)[/color]  |  "
-		+ "[color=#0d0f14]精炼 +%d→+%d[/color] [color=%s](%+d%s)[/color]"
-	) % [cur_d, pre_d, d_col, del_d, d_sym, cur_r, pre_r, r_col, del_r, r_sym]
-	_grid_board.set_preview_links(p.get("preview_links", []))
+	BattleInspector.render_preview_telemetry(_telemetry_lbl, _grid_board, _last_snapshot, p)
 
 func _refresh_inspector_bar() -> void:
-	var is_prep := (str(_last_snapshot.get("phase", "")) == "PREP")
-	_insure_btn.visible = false
-	_remove_btn.visible = false
-
-	if _selected_bench_id > 0:
-		for b in _last_snapshot.get("bench", []):
-			if int(b["instance_id"]) == _selected_bench_id:
-				var tid := int(b["template_id"])
-				var kind := str(b["kind"])
-				if kind == "RELIC":
-					var rdef: Dictionary = _relic_map.get(tid, {})
-					var st := int(b.get("refine_stacks", 0))
-					var crack_tag := " [碎裂·折半]" if bool(b.get("cracked", false)) else ""
-					_inspector_lbl.text = "暂存【%s ★%d】%s · %s" % [str(rdef.get("name", "奇物")), st, crack_tag, str(rdef.get("desc", ""))]
-				else:
-					var desc := str(_module_map.get(tid, {}).get("desc", ""))
-					var spec_name := str((_relic_map if kind == "RELIC" else _module_map).get(tid, {}).get("name", "奇物" if kind == "RELIC" else "模块"))
-					_inspector_lbl.text = "暂存【%s】· %s" % [spec_name, desc]
-				return
-
-	if _selected_grid_cell >= 0:
-		for g in _last_snapshot.get("grid", []):
-			if int(g["cell"]) == _selected_grid_cell:
-				var tid := int(g["template_id"])
-				var kind := str(g["kind"])
-				if kind == "RELIC":
-					var rdef: Dictionary = _relic_map.get(tid, {})
-					var st := int(g.get("refine_stacks", 0))
-					var val := int((int(rdef.get("base_value", 100)) * (1000 + st * int(rdef.get("refine_bonus_per_stack_milli", 600)))) / 1000)
-					if bool(g.get("cracked", false)):
-						val = int(val / 2)
-					var pair_b := int(rdef.get("pair_bonus_milli", 0))
-					if pair_b > 0:
-						var has_adj_relic := false
-						var gx: int = _selected_grid_cell % 8
-						var gy: int = int(_selected_grid_cell / 8)
-						for og in _last_snapshot.get("grid", []):
-							if str(og.get("kind", "")) != "RELIC":
-								continue
-							var oc := int(og.get("cell", -1))
-							if oc == _selected_grid_cell:
-								continue
-							if absi((oc % 8) - gx) + absi(int(oc / 8) - gy) == 1:
-								has_adj_relic = true
-								break
-						if has_adj_relic:
-							val = int((val * (1000 + pair_b)) / 1000)
-					var insured := bool(g.get("insured", false))
-					var can_ins := bool(rdef.get("insurable", true))
-					var tag := "碎裂折半" if bool(g.get("cracked", false)) else ("禁保" if not can_ins else ("已保险" if insured else "未保险"))
-					_inspector_lbl.text = "【%s ★%d】估值 %d (%s) · %s" % [str(rdef.get("name", "奇物")), st, val, tag, str(rdef.get("desc", ""))]
-					_insure_btn.visible = is_prep and can_ins
-					_insure_btn.text = "解保" if insured else "上保险锁"
-					_remove_btn.visible = is_prep
-				else:
-					var mdef: Dictionary = _module_map.get(tid, {})
-					var act := "已通电" if bool(g.get("active", false)) else "未通电"
-					_inspector_lbl.text = "【%s】(%s) %s" % [str(mdef.get("name", "模块")), act, str(mdef.get("desc", ""))]
-					_remove_btn.visible = is_prep
-				return
-
-	_inspector_lbl.text = "点选或拖动组件  /  悬停预览收益  /  右键卸回暂存栏" if is_prep else "阵型锁定    /    通电炮台自动交火"
+	BattleInspector.refresh_inspector(_inspector_lbl, _insure_btn, _remove_btn, _last_snapshot, _selected_bench_id, _selected_grid_cell, _module_map, _relic_map)
 
 func _refresh_bench_tray(is_prep: bool) -> void:
 	_bench_tray.refresh(_last_snapshot.get("bench", []), is_prep, _selected_bench_id, func(iid: int, tid: int, kind: String) -> void:
