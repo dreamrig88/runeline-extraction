@@ -20,7 +20,7 @@
 ### A. 受 SHA-256 锁定的 4 张精修原画（严禁任何脚本自动覆盖）
 | 资产路径 | 来源提交 | 用途 |
 | :--- | :---: | :--- |
-| `assets/art/home_world.png` | `dd63425` | 开阔雪原 × 拉丝钛金属 × 克莱因蓝主界面精修原画 |
+| `assets/art/home_world.png` | `folio-a03` | 《众生行记 · Folio / A03_蓝窗标本》克莱因蓝展窗 × 渊海灵鲸主页精修原画 |
 | `assets/art/bg_corridor.png` | `140bfd6` | W1–W3 战斗场景大师级 Risograph 精修原画 |
 | `assets/art/bg_furnace.png` | `140bfd6` | W4–W7 战斗场景大师级 Risograph 精修原画 |
 | `assets/art/bg_vault.png` | `140bfd6` | W8–W10+ 战斗场景大师级 Risograph 精修原画 |

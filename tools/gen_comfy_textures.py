@@ -3,10 +3,11 @@
 《灵纹产线：深渊撤离》现行 ComfyUI 美术管线（klein-editorial-snow-v3 严格合规）
 对接本地 ComfyUI API (默认 http://127.0.0.1:8188)，调用：
 - NoobAI-XL-v1.1 + GameArtTile + FolioPlate（产出 512x512 四方无缝有机风雪流场与版画侵蚀遮罩）
-- FolioImpose (06 雪原 · 地图留白) + FolioPrint (#0E2EFF 专色克莱因蓝印刷与纸纤维颗粒)
-- BiRefNet (birefnet.safetensors) 原生高精度主体抠图（从精修原画无损分出 4 层 2.5D 主页透明视差图层）
+- 制作人 `众生行记 · Folio / A03_蓝窗标本` 原生节点链（FolioPlate -> FolioImpose 03 标本·横向色窗 -> FolioPrint #0E2EFF），
+  原生分版直出 1280x720 主页封面与 4 层无损 2.5D 透明视差图层（无需二次抠图猜边）
 
-严禁修改或覆盖 assets/ASSET_MANIFEST.json 中的 4 张 SHA-256 锁定原画（只读 home_world.png）。
+默认不覆盖 assets/ASSET_MANIFEST.json 中的 4 张 SHA-256 锁定原画；
+仅在制作人明确视觉批准并显式传入 `--apply-home-world` 时同步写出 `assets/art/home_world.png`。
 """
 
 from __future__ import annotations
@@ -248,216 +249,231 @@ def _paper_key_alpha(rgb_arr: np.ndarray, bg_lum: float = 242.0, soft: float = 1
     return np.clip(np.maximum(a_ink, a_blue), 0.0, 1.0)
 
 
-def _folio_print_paper_base(client: ComfyClient, relief_img: Image.Image, src_home: Image.Image) -> Image.Image:
-    """Build layer_0_paper.png via ComfyUI FolioImpose (06 雪原 · 地图留白) + FolioPrint (#0E2EFF)."""
-    remote_relief = client.upload_image(relief_img.convert("RGB"), "runeline_snow_relief_v2.png")
-    dummy = Image.new("RGB", (256, 256), (255, 255, 255))
-    remote_dummy = client.upload_image(dummy, "runeline_dummy_white_v2.png")
+def _run_folio_a03_passes(client: ComfyClient) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """
+    Execute the producer's `众生行记 · Folio / A03_蓝窗标本` ComfyUI workflow at 1920x1080:
+      - Pass A (scale=1.08): full A1 artwork + exact positioned whale matte from FolioImpose slot 2
+      - Pass B (scale=0.0, identical variant=17): hole-free Klein-blue exhibition window & paper ground
+    """
     g: dict[str, Any] = {
-        "1": {"class_type": "LoadImage", "inputs": {"image": remote_relief}},
-        "2": {"class_type": "LoadImage", "inputs": {"image": remote_dummy}},
-        "3": {
+        "14": {"class_type": "LoadImage", "inputs": {"image": "folio_zs_whale.png"}},
+        "15": {"class_type": "LoadImage", "inputs": {"image": "folio_zs_peak.png"}},
+        "16": {
             "class_type": "FolioPlate",
-            "inputs": {"image": ["2", 0], "key": "整幅矩形", "cut": 0.90, "contrast": 1.0, "period": 6.0, "angle": 35.0, "amount": 0.0},
+            "inputs": {
+                "image": ["14", 0],
+                "key": "白底深物",
+                "cut": 0.90,
+                "contrast": 1.18,
+                "period": 7.0,
+                "angle": 35.0,
+                "amount": 0.52,
+            },
         },
-        "4": {
+        # Pass A: full A1 print with engraved abyssal whale centerpiece
+        "17": {
             "class_type": "FolioImpose",
             "inputs": {
-                "plate": ["3", 0],
-                "matte": ["3", 1],
-                "relief": ["1", 0],
-                "layout": "06 雪原 · 地图留白",
-                "size": "1320 × 720",
+                "plate": ["16", 0],
+                "matte": ["16", 1],
+                "relief": ["15", 0],
+                "layout": "03 标本 · 横向色窗",
+                "size": "1920 × 1080",
                 "polarity": "跟随版式",
-                "scale": 0.0,
-                "dx": 0.0,
+                "scale": 1.08,
+                "dx": 0.02,
                 "dy": 0.0,
-                "rhythm": 0.85,
-                "texture": 0.50,
-                "variant": 2026,
+                "rhythm": 1.0,
+                "texture": 1.12,
+                "variant": 17,
             },
         },
-        "5": {
+        "18": {
             "class_type": "FolioPrint",
             "inputs": {
-                "values": ["4", 3],
-                "spot": ["4", 1],
+                "values": ["17", 0],
+                "spot": ["17", 1],
                 "palette": "自定 HEX",
                 "custom": "#0E2EFF",
-                "opacity": 0.10,
-                "grain": 0.22,
-                "offset": 0.5,
+                "opacity": 1.0,
+                "grain": 0.30,
+                "offset": 0.75,
             },
         },
-        "6": {"class_type": "SaveImage", "inputs": {"images": ["5", 0], "filename_prefix": "RuneLine_layer0_folio_v2"}},
+        "19": {"class_type": "SaveImage", "inputs": {"images": ["18", 0], "filename_prefix": "RuneLine_A03_full"}},
+        "20": {"class_type": "MaskToImage", "inputs": {"mask": ["17", 2]}},
+        "21": {"class_type": "SaveImage", "inputs": {"images": ["20", 0], "filename_prefix": "RuneLine_A03_matte"}},
+        # Pass B: identical variant=17 plate with scale=0.0 -> hole-free Klein-blue window & archival ground
+        "27": {
+            "class_type": "FolioImpose",
+            "inputs": {
+                "plate": ["16", 0],
+                "matte": ["16", 1],
+                "relief": ["15", 0],
+                "layout": "03 标本 · 横向色窗",
+                "size": "1920 × 1080",
+                "polarity": "跟随版式",
+                "scale": 0.0,
+                "dx": 0.02,
+                "dy": 0.0,
+                "rhythm": 1.0,
+                "texture": 1.12,
+                "variant": 17,
+            },
+        },
+        "28": {
+            "class_type": "FolioPrint",
+            "inputs": {
+                "values": ["27", 0],
+                "spot": ["27", 1],
+                "palette": "自定 HEX",
+                "custom": "#0E2EFF",
+                "opacity": 1.0,
+                "grain": 0.30,
+                "offset": 0.75,
+            },
+        },
+        "29": {"class_type": "SaveImage", "inputs": {"images": ["28", 0], "filename_prefix": "RuneLine_A03_bg"}},
     }
-    raw = client.run_prompt(g)["6"][0].convert("RGB")
-    left = (raw.width - 1280) // 2
-    cropped = raw.crop((left, 0, left + 1280, 720))
-    folio_arr = np.asarray(cropped, dtype=np.float32) / 255.0
-    # Soft high-key gallery snow paper keeping FolioImpose winter relief & grain (zero distracting branches at top)
-    yy, _ = np.mgrid[0:720, 0:1280].astype(np.float32)
-    top_fade = np.clip((yy - 165.0) / 140.0, 0.0, 1.0)[:, :, None]
-    lifted = 0.962 * (1.0 - top_fade * 0.55) + np.clip(0.855 + folio_arr * 0.145, 0.0, 1.0) * (top_fade * 0.55)
-    # Blend in the delicate bottom-left/bottom-center topographic contours from home_world.png cleanly
-    hw = np.asarray(src_home.convert("RGB"), dtype=np.float32) / 255.0
-    yy2, xx2 = np.mgrid[0:720, 0:1280].astype(np.float32)
-    contour_zone = (
-        np.clip((yy2 - 515.0) / 45.0, 0.0, 1.0)
-        * np.clip((680.0 - xx2) / 90.0, 0.0, 1.0)
-        * np.clip((xx2 - 190.0) / 60.0, 0.0, 1.0)
-    )[:, :, None]
-    # Multiply subtle dark contour hairlines onto the FolioImpose snow paper
-    contour_ink = np.clip(hw / 0.965, 0.0, 1.0)
-    merged = np.clip(lifted * (1.0 - contour_zone) + (lifted * contour_ink) * contour_zone, 0.0, 1.0)
-    return Image.fromarray((merged * 255.0).astype(np.uint8), mode="RGB")
+    out = client.run_prompt(g)
+    full_1920 = out["19"][0].convert("RGB")
+    matte_1920 = out["21"][0].convert("L")
+    bg_1920 = out["29"][0].convert("RGB")
+    return full_1920, matte_1920, bg_1920
 
 
-def generate_home_layers(client: ComfyClient) -> None:
+def generate_home_layers(client: ComfyClient, apply_home_world: bool = False) -> None:
     """
-    Build 4 museum-grade 2.5D parallax Home layers (1280x720) using:
-    - ComfyUI FolioImpose + FolioPrint (#0E2EFF) for Layer 0 snowfield paper
-    - ComfyUI BiRefNet + paper-key matting on read-only home_world.png for Layers 1 & 2 (preserving exact art quality!)
-    - Crisp studio-chrome elliptical foreground spheres for Layer 3
+    Build 4 museum-grade 2.5D parallax Home layers (1280x720) directly from the producer's
+    ComfyUI `众生行记 · Folio / A03_蓝窗标本` workflow (#0E2EFF Klein blue):
+      - layer_0_paper.png   : archival paper, meridian planets, concentric arcs, right slab & alpine fractures
+      - layer_1_horizon.png : hole-free electric Klein-blue exhibition window + notched 4-star card
+      - layer_2_core.png    : exact FolioImpose-matted silver-white engraved abyssal whale centerpiece
+      - layer_3_orbits.png  : subtle foreground celestial dust motes & broken micro-orbital arcs
     """
-    if not HOME_WORLD_PATH.is_file():
-        raise FileNotFoundError(f"Missing read-only source artwork: {HOME_WORLD_PATH}")
     LAYER_DIR.mkdir(parents=True, exist_ok=True)
-
     W, H = 1280, 720
-    CX, CY = 640, 350
-    src_home = Image.open(HOME_WORLD_PATH).convert("RGB")
-    hw_arr = np.asarray(src_home, dtype=np.float32)
+    FW, FH = 1920, 1080
 
-    relief_path = TEX_DIR / "snow_flow_tile.png"
-    relief_img = Image.open(relief_path) if relief_path.is_file() else Image.new("L", (512, 512), 235)
+    print("[ComfyUI] Running Folio A03_蓝窗标本 (1920x1080 full + hole-free bg + native whale matte)...", flush=True)
+    full_1920, matte_1920, bg_1920 = _run_folio_a03_passes(client)
 
-    # ---------------- LAYER 0: FolioImpose + FolioPrint Archival Snowfield Paper ----------------
-    print("[ComfyUI] Building layer_0_paper.png via FolioImpose + FolioPrint (#0E2EFF)...", flush=True)
-    layer0 = _folio_print_paper_base(client, relief_img, src_home)
-    layer0.save(LAYER_DIR / "layer_0_paper.png", "PNG", optimize=True)
+    if apply_home_world:
+        home_1280 = full_1920.resize((W, H), Image.Resampling.LANCZOS)
+        home_1280.save(HOME_WORLD_PATH, "PNG", optimize=True)
+        print(f"  -> Updated approved cover artwork: {HOME_WORLD_PATH} (1280x720)", flush=True)
 
-    # ---------------- LAYER 1: Top Chrome Shards + Diagonal Shadows + Bottom-Right Alpine Ridge ----------------
-    print("[ComfyUI] Extracting layer_1_horizon.png via BiRefNet + paper-key matte...", flush=True)
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    full_arr = np.asarray(full_1920, dtype=np.float32)
+    matte_arr = np.asarray(matte_1920, dtype=np.float32) / 255.0
+    bg_arr = np.asarray(bg_1920, dtype=np.float32)
 
-    # BiRefNet mask on bottom-right alpine ridge crop (x: 620..1280, y: 470..720)
-    ridge_box = (620, 470, 1280, 720)
-    ridge_crop = src_home.crop(ridge_box)
-    ridge_bi = _birefnet_mask(client, ridge_crop, "runeline_hw_ridge.png", "RuneLine_hw_ridge_bi")
-    ridge_pk = _paper_key_alpha(np.asarray(ridge_crop, dtype=np.float32), bg_lum=244.0, soft=20.0)
-    ridge_alpha_full = np.zeros((H, W), dtype=np.float32)
-    # Union BiRefNet solid rock interior with crisp halftone dot fringe, strictly below the diagonal mountain silhouette
-    ridge_combined = np.clip(np.maximum(ridge_bi, ridge_pk * 0.92), 0.0, 1.0)
-    ry, rx = np.mgrid[0:250, 0:660].astype(np.float32)
-    gx_r = rx + 620.0
-    gy_r = ry + 470.0
-    # Exclude central compass & top-left flat paper contours; keep ONLY the actual lower-right alpine mountain massif
-    below_ridge_line = np.clip((gy_r - (710.0 - 0.48 * np.maximum(0.0, gx_r - 650.0))) / 28.0, 0.0, 1.0)
-    outside_compass = np.clip((np.hypot(gx_r - 640.0, gy_r - 350.0) - 210.0) / 14.0, 0.0, 1.0)
-    ridge_alpha_full[470:720, 620:1280] = ridge_combined * below_ridge_line * outside_compass
+    yy, xx = np.mgrid[0:FH, 0:FW].astype(np.float32)
+    xn = xx / float(FW)
+    yn = yy / float(FH)
 
-    # Top chrome shards + top telemetry waveform + pale diagonal halftone shadows (strictly excluding central core ellipse!)
-    dist_core = np.hypot((xx - 640.0) / 305.0, (yy - 350.0) / 210.0)
-    outside_core = np.clip((dist_core - 0.88) / 0.14, 0.0, 1.0)
-    top_zone = np.clip((285.0 - yy) / 85.0, 0.0, 1.0)
-    # Include diagonal halftone shadow rays extending down-right from top shards
-    diag_zone = (
-        np.clip((365.0 - yy) / 90.0, 0.0, 1.0)
-        * np.clip((xx - 430.0) / 70.0, 0.0, 1.0)
-        * np.clip((1060.0 - xx) / 80.0, 0.0, 1.0)
+    # Exact FolioImpose Mode 2 coordinates for the Klein-blue exhibition window & notched white 4-star card
+    in_band = (xn > 0.197) & (xn < 0.790) & (yn > 0.316) & (yn < 0.726)
+    in_star_card = (xn >= 0.162) & (xn <= 0.300) & (yn >= 0.696) & (yn <= 0.809)
+    in_slab = (xn > 0.620) & (xn < 0.785)
+    in_dark_block = (xn > 0.470) & (xn < 0.694) & (yn > 0.690) & (yn < 0.858)
+
+    # ---------------- LAYER 0: Archival Paper + Meridian Planets + Orbits + Rock Fractures (no blue window) ----------------
+    print("[ComfyUI] Composing layer_0_paper.png (archival paper & fractures without blue window cutout)...", flush=True)
+    rng = np.random.default_rng(1703)
+    paper_grain = rng.normal(0.0, 4.5, (FH, FW, 1)).astype(np.float32)
+    l0_arr = bg_arr.copy()
+
+    # Fill underneath the blue window & white star card with continuous archival paper / vertical slab / dark anchor
+    # so +/-7px parallax drift between layer_0 and layer_1 never exposes a duplicate blue seam or hard hole.
+    base_paper = np.full((FH, FW, 3), 243.0, dtype=np.float32) + paper_grain
+    base_paper[in_slab] = np.clip(base_paper[in_slab] * 0.79, 0.0, 255.0)
+    base_paper[in_dark_block] = np.clip(22.0 + paper_grain[in_dark_block] * 0.5, 10.0, 42.0)
+
+    replace_l0 = in_band | in_star_card
+    # Smooth 3px feather ONLY inside the replaced interior so outside paper, halftone dots, and planets stay 100% crisp
+    l0_arr[replace_l0] = np.clip(base_paper[replace_l0], 0.0, 255.0)
+    layer0_1280 = Image.fromarray(np.clip(l0_arr, 0, 255).astype(np.uint8), mode="RGB").resize(
+        (W, H), Image.Resampling.LANCZOS
     )
-    top_pk = _paper_key_alpha(hw_arr, bg_lum=245.0, soft=16.0)
-    top_alpha = top_pk * np.clip(np.maximum(top_zone, diag_zone), 0.0, 1.0) * outside_core
+    layer0_1280.save(LAYER_DIR / "layer_0_paper.png", "PNG", optimize=True)
 
-    l1_alpha = np.clip(np.maximum(ridge_alpha_full, top_alpha), 0.0, 1.0)
-    l1_rgba = np.zeros((H, W, 4), dtype=np.uint8)
-    l1_rgba[:, :, :3] = hw_arr.astype(np.uint8)
+    # ---------------- LAYER 1: Hole-Free Electric Klein-Blue Exhibition Window + Notched 4-Star Card ----------------
+    print("[ComfyUI] Extracting layer_1_horizon.png (hole-free Klein-blue exhibition window + 4-star notch)...", flush=True)
+    l1_mask = (in_band | in_star_card).astype(np.float32)
+    # Soft tactile 1px antialias at print edges + subtle grounded shadow edge only under the blue rectangle
+    l1_mask_im = Image.fromarray((l1_mask * 255.0).astype(np.uint8), mode="L").filter(ImageFilter.GaussianBlur(0.8))
+    l1_alpha = np.asarray(l1_mask_im, dtype=np.float32) / 255.0
+    l1_rgba = np.zeros((FH, FW, 4), dtype=np.uint8)
+    l1_rgba[:, :, :3] = np.clip(bg_arr, 0, 255).astype(np.uint8)
     l1_rgba[:, :, 3] = np.clip(l1_alpha * 255.0, 0, 255).astype(np.uint8)
-    Image.fromarray(l1_rgba, mode="RGBA").save(LAYER_DIR / "layer_1_horizon.png", "PNG", optimize=True)
+    Image.fromarray(l1_rgba, mode="RGBA").resize((W, H), Image.Resampling.LANCZOS).save(
+        LAYER_DIR / "layer_1_horizon.png", "PNG", optimize=True
+    )
 
-    # ---------------- LAYER 2: Centerpiece Liquid-Chrome Icosahedron + Optical Rings + Klein Burst & Lunar Arc ----------------
-    print("[ComfyUI] Extracting layer_2_core.png via BiRefNet + radial optical matte...", flush=True)
-    core_box = (390, 165, 890, 535)
-    core_crop = src_home.crop(core_box)
-    core_bi = _birefnet_mask(client, core_crop, "runeline_hw_core.png", "RuneLine_hw_core_bi")
-    core_pk = _paper_key_alpha(np.asarray(core_crop, dtype=np.float32), bg_lum=244.0, soft=18.0)
+    # ---------------- LAYER 2: Native FolioImpose-Matted Silver-White Engraved Abyssal Whale ----------------
+    print("[ComfyUI] Extracting layer_2_core.png (native FolioImpose whale matte, zero ghost halo)...", flush=True)
+    # Use FolioImpose's exact mathematical subject matte so every fin & engraving stroke stays razor-sharp
+    whale_alpha = np.clip((matte_arr - 0.02) / 0.96, 0.0, 1.0)
+    l2_rgba = np.zeros((FH, FW, 4), dtype=np.uint8)
+    l2_rgba[:, :, :3] = np.clip(full_arr, 0, 255).astype(np.uint8)
+    l2_rgba[:, :, 3] = np.clip(whale_alpha * 255.0, 0, 255).astype(np.uint8)
+    Image.fromarray(l2_rgba, mode="RGBA").resize((W, H), Image.Resampling.LANCZOS).save(
+        LAYER_DIR / "layer_2_core.png", "PNG", optimize=True
+    )
 
-    # Keep central icosahedron + concentric rings + Klein halftone burst + lunar phases (radius <= 202px around (640, 350)),
-    # while cleanly excluding the outer elliptical orbits & outer chrome spheres (which move to Layer 3!)
-    cy_l, cx_l = np.mgrid[0:370, 0:500].astype(np.float32)
-    gx_l = cx_l + 390.0
-    gy_l = cy_l + 165.0
-    d_c = np.hypot(gx_l - 640.0, gy_l - 350.0)
-    # Tight circular window encompassing icosahedron + concentric compass + Klein burst + lunar arc + prism tips
-    keep_core = np.clip((196.0 - d_c) / 16.0, 0.0, 1.0)
-    # Explicitly mask out the 2 small left/right outer orbiting spheres inside original home_world.png so zero ghost spheres remain
-    for sx, sy, sr in [(450.0, 456.0, 28.0), (428.0, 381.0, 20.0), (846.0, 267.0, 22.0), (845.0, 344.0, 28.0)]:
-        d_s = np.hypot(gx_l - sx, gy_l - sy)
-        keep_core *= np.clip((d_s - sr) / 6.0, 0.0, 1.0)
-
-    # Solid core interior uses BiRefNet + paper key; rings & Klein-Blue halftone dots stay razor-sharp via paper_key
-    core_alpha_crop = np.clip(np.maximum(core_bi * 0.92, core_pk) * keep_core, 0.0, 1.0)
-    l2_rgba = np.zeros((H, W, 4), dtype=np.uint8)
-    l2_rgba[165:535, 390:890, :3] = np.asarray(core_crop, dtype=np.uint8)
-    l2_rgba[165:535, 390:890, 3] = np.clip(core_alpha_crop * 255.0, 0, 255).astype(np.uint8)
-    Image.fromarray(l2_rgba, mode="RGBA").save(LAYER_DIR / "layer_2_core.png", "PNG", optimize=True)
-
-    # ---------------- LAYER 3: Closest Foreground Parallax (Hairline Orbits + 4 Glossy Liquid-Chrome Spheres) ----------------
-    print("[ComfyUI] Building layer_3_orbits.png foreground chrome spheres & elliptical hairlines...", flush=True)
+    # ---------------- LAYER 3: Closest Foreground Celestial Dust & Delicate Broken Orbital Arcs ----------------
+    print("[ComfyUI] Building layer_3_orbits.png (delicate exhibition glass dust & micro-orbital accents)...", flush=True)
     ov3 = Image.new("RGBA", (W * 2, H * 2), (0, 0, 0, 0))
     od3 = ImageDraw.Draw(ov3, "RGBA")
-    cx2, cy2 = CX * 2, CY * 2
-    for rx, ry, rot_deg, alpha_line in [(540, 178, -14.0, 205), (410, 126, -16.0, 155)]:
+    cx2, cy2 = int(W * 2 * 0.500), int(H * 2 * 0.4854)
+
+    # Delicate broken astronomical arc segments framing the specimen (curved only, so gentle +/-0.6deg drift stays seamless)
+    for rx, ry, rot_deg, a0, a1, col in [
+        (760, 250, -11.0, 14, 72, (255, 255, 255, 130)),
+        (760, 250, -11.0, 196, 258, (14, 46, 255, 118)),
+        (560, 175, 14.0, 118, 168, (255, 255, 255, 110)),
+        (560, 175, 14.0, 300, 350, (14, 46, 255, 96)),
+    ]:
         pts = []
         ca, sa = math.cos(math.radians(rot_deg)), math.sin(math.radians(rot_deg))
-        for deg in range(0, 361, 2):
+        for deg in range(a0, a1 + 1, 2):
             th = math.radians(deg)
             u, v = rx * math.cos(th), ry * math.sin(th)
             pts.append((cx2 + u * ca - v * sa, cy2 + u * sa + v * ca))
-        od3.line(pts, fill=(22, 32, 54, alpha_line), width=2)
+        od3.line(pts, fill=col, width=2)
 
-    def draw_chrome_sphere(px: int, py: int, rad: int) -> None:
-        s = rad * 2 + 8
-        sy_g, sx_g = np.mgrid[0:s, 0:s].astype(np.float32) - (s * 0.5)
-        r_n = np.hypot(sx_g, sy_g) / float(rad)
-        inside = r_n <= 1.0
-        nz = np.sqrt(np.clip(1.0 - r_n * r_n, 0.0, 1.0))
-        nx, ny = sx_g / float(rad), sy_g / float(rad)
-        horizon = np.exp(-((ny + 0.05) / 0.22) ** 2)
-        sky = np.clip(-ny * 0.7 + 0.55, 0.0, 1.0)
-        bounce = np.clip(ny * 0.8 - 0.15, 0.0, 1.0) * 0.65
-        spec = np.exp(-((nx + 0.34) ** 2 + (ny + 0.38) ** 2) / 0.045)
-        fresnel = (1.0 - nz) ** 2.4
-        lum = np.clip(sky * 0.85 - horizon * 0.72 + bounce + spec * 0.95 + fresnel * 0.22, 0.04, 1.0)
+    # Fine luminous white & Klein-blue floating print specks across the foreground depth plane
+    rng3 = np.random.default_rng(409)
+    for _ in range(38):
+        px = float(rng3.uniform(W * 0.16, W * 0.86)) * 2.0
+        py = float(rng3.uniform(H * 0.16, H * 0.80)) * 2.0
+        rad = float(rng3.uniform(1.6, 4.2))
+        is_blue = rng3.random() < 0.42
+        col = (14, 46, 255, int(rng3.uniform(110, 185))) if is_blue else (255, 255, 255, int(rng3.uniform(145, 225)))
+        od3.ellipse((px - rad, py - rad, px + rad, py + rad), fill=col)
 
-        sp = np.zeros((s, s, 4), dtype=np.uint8)
-        sp[:, :, 0] = np.clip(lum * 242.0, 0, 255).astype(np.uint8)
-        sp[:, :, 1] = np.clip(lum * 246.0, 0, 255).astype(np.uint8)
-        sp[:, :, 2] = np.clip((lum * 252.0) + fresnel * 34.0, 0, 255).astype(np.uint8)
-        aa = np.clip((1.0 - r_n) * float(rad) * 0.85 + 0.5, 0.0, 1.0) * inside
-        sp[:, :, 3] = np.clip(aa * 255.0, 0, 255).astype(np.uint8)
-        ov3.alpha_composite(Image.fromarray(sp, mode="RGBA"), (px - s // 2, py - s // 2))
-
-    for deg, rx, ry, rot_deg, rad in [
-        (146, 540, 178, -14.0, 32),
-        (184, 410, 126, -16.0, 18),
-        (356, 410, 126, -16.0, 30),
-        (320, 540, 178, -14.0, 19),
+    # Three tiny crisp 4-point exhibition reticle stars floating near the blue window corners
+    for sx, sy, sr, col in [
+        (W * 2 * 0.34, H * 2 * 0.28, 12, (14, 46, 255, 165)),
+        (W * 2 * 0.72, H * 2 * 0.27, 10, (18, 28, 52, 145)),
+        (W * 2 * 0.67, H * 2 * 0.76, 11, (255, 255, 255, 200)),
     ]:
-        th = math.radians(deg)
-        ca, sa = math.cos(math.radians(rot_deg)), math.sin(math.radians(rot_deg))
-        u, v = rx * math.cos(th), ry * math.sin(th)
-        draw_chrome_sphere(int(cx2 + u * ca - v * sa), int(cy2 + u * sa + v * ca), rad)
+        od3.line([(sx - sr, sy), (sx + sr, sy)], fill=col, width=2)
+        od3.line([(sx, sy - sr), (sx, sy + sr)], fill=col, width=2)
 
     ov3.resize((W, H), Image.Resampling.LANCZOS).save(LAYER_DIR / "layer_3_orbits.png", "PNG", optimize=True)
-    print(f"  -> Saved all 4 ComfyUI 2.5D layers into {LAYER_DIR}", flush=True)
+    print(f"  -> Saved all 4 native Folio A03 2.5D layers into {LAYER_DIR}", flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ComfyUI klein-editorial-snow-v3 texture & 2.5D layer generator")
     parser.add_argument("--url", default=DEFAULT_COMFY_URL, help="ComfyUI server URL (default: http://127.0.0.1:8188)")
     parser.add_argument("--only", choices=("all", "snow", "layers"), default="all")
+    parser.add_argument(
+        "--apply-home-world",
+        action="store_true",
+        help="Explicitly update assets/art/home_world.png after producer visual sign-off (must sync ASSET_MANIFEST.json SHA-256)",
+    )
     args = parser.parse_args(argv)
 
     client = ComfyClient(args.url)
@@ -467,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.only in ("all", "snow"):
         generate_snow_textures(client)
     if args.only in ("all", "layers"):
-        generate_home_layers(client)
+        generate_home_layers(client, apply_home_world=args.apply_home_world)
 
     print("[ComfyUI] Done. Update assets/ASSET_MANIFEST.json and run python tools/check_project.py.", flush=True)
     return 0

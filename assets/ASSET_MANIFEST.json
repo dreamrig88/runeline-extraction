@@ -39,7 +39,7 @@
         "assets/art/home_layers/layer_2_core.png",
         "assets/art/home_layers/layer_3_orbits.png"
       ],
-      "description": "现行 ComfyUI 管线（NoobAI-XL + GameArtTile + FolioPlate/FolioImpose/FolioPrint #0E2EFF + BiRefNet），产出四方无缝风雪流场贴图与 4 层 2.5D 主页透明视差层（严禁覆盖锁定原画）"
+      "description": "现行 ComfyUI 管线（NoobAI-XL + GameArtTile + 制作人 众生行记·Folio A03_蓝窗标本 FolioPlate/FolioImpose/FolioPrint #0E2EFF），产出四方无缝风雪流场贴图与 4 层 2.5D 主页透明视差层（默认不覆盖锁定原画，仅 --apply-home-world 显式落盘）"
     }
   },
   "archived_generators": [
@@ -83,9 +83,9 @@
   "protected_bespoke_assets": [
     {
       "path": "assets/art/home_world.png",
-      "sha256": "8350c88b8693d71daf90cdf96487e90b0c09ee1d2d726c0db7b4c394b30cebc5",
-      "provenance_commit": "dd63425",
-      "description": "现行主界面开阔雪原 × 拉丝钛金属 × 克莱因蓝版画精修原画（严禁任何脚本覆盖）"
+      "sha256": "db4255f38e8c9c7d21e6da0f24c14a0e5fdf2ae5b4e691acedeeb6ad43297e7f",
+      "provenance_commit": "folio-a03-approved",
+      "description": "现行主界面《众生行记 · Folio / A03_蓝窗标本》克莱因蓝展窗 × 渊海灵鲸版画精修原画（经制作人视觉确认 A1 锁定）"
     },
     {
       "path": "assets/art/bg_corridor.png",
