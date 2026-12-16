@@ -150,10 +150,15 @@ func _turret_tip(slot: int) -> Vector2:
 	return piv + Vector2(-cos(ang), -sin(ang)) * length
 
 func _trigger_hitstop(dur: float, min_cd: float) -> void:
-	if DisplayServer.get_name() == "headless" or _hitstop_cooldown > 0.0:
+	if DisplayServer.get_name() == "headless":
 		return
-	_hitstop_timer = maxf(_hitstop_timer, dur)
-	_hitstop_cooldown = min_cd
+	# Higher-tier impacts (Boss/Elite kill, wall hit) override weaker cooldowns cleanly.
+	if dur > _hitstop_timer:
+		_hitstop_timer = dur
+		_hitstop_cooldown = maxf(_hitstop_cooldown, min_cd)
+	elif _hitstop_cooldown <= 0.0:
+		_hitstop_timer = dur
+		_hitstop_cooldown = min_cd
 
 func apply_events(events: Array) -> void:
 	for evt in events:

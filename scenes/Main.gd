@@ -381,7 +381,9 @@ func _reset_archive() -> void:
 	_selected_grid_cell = -1
 	_bench_tray.invalidate()
 	_grid_board.clear_selection()
+	_grid_board._juice.reset()
 	_combat_stage.reset_stage()
+	_tutorial_ctrl.reset_run()
 	_init_simulation()
 	_refresh_all_views()
 	_show_toast("档案已重置 · 雪原终端已重新接入")
@@ -771,6 +773,7 @@ func _on_start_run_pressed() -> void:
 		if seed_val <= 0:
 			seed_val = 2026121301
 		_combat_stage.reset_stage()
+		_grid_board._juice.reset()
 		_tutorial_ctrl.reset_run()
 		_selected_bench_id = -1
 		_selected_grid_cell = -1

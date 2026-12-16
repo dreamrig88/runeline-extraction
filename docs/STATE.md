@@ -13,9 +13,9 @@
 ## 2. 最近已完成事项
 
 - **2026-12-16（第二波：`M1-2 ~ M1-5` 收官 + `M2-1` 战斗打击感与网格操作手感，分支 `feat/m1-decompose-m2-feel`）**：
-  1. **`M1-2 ~ M1-4`**：从 `scenes/Main.gd`（原 1,541 行）依次拆出 `ui/TutorialController.gd`（141 行）、`ui/BattleOverlays.gd`（222 行）、`ui/BenchTrayPanel.gd`（220 行）、`ui/HubCoordinator.gd`（169 行）、`ui/BattleInspector.gd`（145 行），将 `Main.gd` 压降至 **823 行**（水位线锁紧至 **850**），同步清理死代码 `_hub_agent_tex` 与 3 张旧时代历史遗留图（`agent_01_neutral.png` / `cover_monolith.png` / `cover_workshop.png`）。
-  2. **`M1-5`**：从 `ui/CombatStage.gd`（原 1,125 行）拆出 `ui/CombatVfxSystem.gd`（376 行）与 `ui/CombatStageRenderer.gd`（298 行），将 `CombatStage.gd` 压降至 **506 行**（水位线锁紧至 **520**），正式收官 `M1`。
-  3. **`M2-1`**：在纯表现层落地分级顿帧（Visual Hitstop，零侵入 `sim/` 确定性步进）、阻尼弹簧方向性微震屏、双环版画冲击波与刻度、受击击退回弹、防重叠阶梯弹字与暴击印章；新增 `ui/GridJuiceLayer.gd`（242 行）为阵眼网格提供放置/换位弹簧回弹、DAG 供能逐跳波纹传导、磁吸呼吸角标、非法格微震与奇物精炼/碎裂脉冲反馈。
+  1. **`M1-2 ~ M1-4`**：从 `scenes/Main.gd`（原 1,541 行）依次拆出 `ui/TutorialController.gd`（141 行）、`ui/BattleOverlays.gd`（223 行）、`ui/BenchTrayPanel.gd`（220 行）、`ui/HubCoordinator.gd`（169 行）、`ui/BattleInspector.gd`（145 行），将 `Main.gd` 压降至 **826 行**（水位线锁紧至 **850**），同步清理死代码 `_hub_agent_tex` 与 3 张旧时代历史遗留图（`agent_01_neutral.png` / `cover_monolith.png` / `cover_workshop.png`）。
+  2. **`M1-5`**：从 `ui/CombatStage.gd`（原 1,125 行）拆出 `ui/CombatVfxSystem.gd`（≤ 400 行）与 `ui/CombatStageRenderer.gd`（298 行），将 `CombatStage.gd` 压降至 **510 行**（水位线锁紧至 **520**），正式收官 `M1`。
+  3. **`M2-1`**：在纯表现层落地优先级分级顿帧（Visual Hitstop，零侵入 `sim/` 确定性步进）、子步长无条件稳定方向性阻尼微震屏、双环版画冲击波与刻度、受击击退回弹、防重叠阶梯弹字与暴击印章；新增 `ui/GridJuiceLayer.gd`（≤ 270 行）为阵眼网格提供放置/换位弹簧回弹、DAG 供能逐跳波纹传导、磁吸呼吸角标、非法格微震与奇物精炼/碎裂脉冲反馈。
 - **2026-12-16（第一波：`M1-1` + ComfyUI 质感与转场升级，已并入 `main@19306b9` 并同步更新 GitHub Pages）**：落地 `tools/smoke_ui.gd` 第 9 道门禁、`tools/gen_comfy_textures.py` 本地 ComfyUI 无缝风雪与 4 层 2.5D 主页管线、`ui/HomeParallaxStage.gd`、`ui/TransitionDirector.gd`（`AnimationPlayer` + `BackBufferCopy` + 19-tap 三环毛玻璃 + 二十面体多边形 Match-Cut 传送门）。
 - **2026-12-16（阶段 1.5 规范升级）**：补齐第 0 步提示词重构闸门、建立 `ROADMAP.md`/`STATE.md` 与里程碑防漂移强检。
 

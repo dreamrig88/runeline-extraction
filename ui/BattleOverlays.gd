@@ -171,6 +171,7 @@ func refresh_reward(
 		module_map: Dictionary, relic_map: Dictionary,
 		icon_provider: Callable, on_pick_offer: Callable) -> void:
 	for child in _reward_cards_box.get_children():
+		_reward_cards_box.remove_child(child)
 		child.queue_free()
 
 	var dropped: Array = reward_event.get("dropped_relic_templates", snapshot.get("pending_relic_templates", []))

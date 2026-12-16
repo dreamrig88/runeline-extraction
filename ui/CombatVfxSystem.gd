@@ -36,15 +36,23 @@ func reset_shake() -> void:
 	_tremor_amp = 0.0
 
 func step_shake(delta: float) -> Vector2:
-	var accel := -_kick_offset * 340.0 - _kick_vel * 24.0
-	_kick_vel += accel * delta
-	_kick_offset += _kick_vel * delta
+	# Bounded substeps keep the critically damped spring unconditionally stable even at <=10 FPS or tab switch.
+	var rem := minf(maxf(delta, 0.0), 0.12)
+	while rem > 0.0:
+		var dt := minf(rem, 1.0 / 60.0)
+		rem -= dt
+		var accel := -_kick_offset * 340.0 - _kick_vel * 24.0
+		_kick_vel += accel * dt
+		_kick_offset += _kick_vel * dt
+	if not _kick_offset.is_finite() or not _kick_vel.is_finite():
+		reset_shake()
+	_kick_offset = _kick_offset.limit_length(12.0)
 	if _kick_offset.length() < 0.04 and _kick_vel.length() < 0.2:
 		_kick_offset = Vector2.ZERO
 		_kick_vel = Vector2.ZERO
 	var tremor := Vector2.ZERO
 	if _tremor_timer > 0.0:
-		_tremor_timer = maxf(0.0, _tremor_timer - delta)
+		_tremor_timer = maxf(0.0, _tremor_timer - minf(delta, 0.12))
 		var decay := _tremor_timer / maxf(0.05, _tremor_max)
 		tremor = Vector2(randf_range(-1.0, 1.0), randf_range(-0.72, 0.72)) * (_tremor_amp * decay * decay)
 		if _tremor_timer <= 0.0:
@@ -121,22 +129,27 @@ func spawn_burst_dissipation(origin: Vector2, col: Color, count: int, speed_max:
 			"max_ttl": life,
 		})
 
+func _push_capped(arr: Array[Dictionary], item: Dictionary, cap: int) -> void:
+	if arr.size() >= cap:
+		arr.pop_front()
+	arr.append(item)
+
 func spawn_flare(pos: Vector2, col: Color, rx: float, ry: float, ttl: float = 0.24) -> void:
-	flares.append({"pos": pos, "color": col, "rx": rx, "ry": ry, "ttl": ttl, "max_ttl": ttl})
+	_push_capped(flares, {"pos": pos, "color": col, "rx": rx, "ry": ry, "ttl": ttl, "max_ttl": ttl}, 64)
 
 func spawn_aperture_rings(src: Vector2, aim_dir: Vector2, col: Color) -> void:
 	for r_i in range(3):
-		aperture_rings.append({
+		_push_capped(aperture_rings, {
 			"pos": src + aim_dir * (8.0 + float(r_i) * 14.0),
 			"dir": aim_dir,
 			"radius": 10.0 + float(r_i) * 6.0,
 			"color": col,
 			"ttl": 0.22,
 			"max_ttl": 0.22,
-		})
+		}, 48)
 
 func add_beam(from_pos: Vector2, to_pos: Vector2, col: Color, width: float, shape: String, ttl: float = 0.20) -> void:
-	beams.append({
+	_push_capped(beams, {
 		"from_pos": from_pos,
 		"to_pos": to_pos,
 		"color": col,
@@ -145,19 +158,19 @@ func add_beam(from_pos: Vector2, to_pos: Vector2, col: Color, width: float, shap
 		"width": width,
 		"shape": shape,
 		"dissipated": false,
-	})
+	}, 64)
 
 func add_chain(pts: Array[Vector2], col: Color, ttl: float = 0.20) -> void:
-	chains.append({"pts": pts, "color": col, "ttl": ttl, "max_ttl": ttl, "dissipated": false})
+	_push_capped(chains, {"pts": pts, "color": col, "ttl": ttl, "max_ttl": ttl, "dissipated": false}, 24)
 
 func add_ring(pos: Vector2, col: Color, max_radius: float, ttl: float = 0.28, ring_width: float = 2.2, double_ring: bool = false) -> void:
-	rings.append({
+	_push_capped(rings, {
 		"pos": pos, "color": col, "radius": 8.0, "max_radius": max_radius,
 		"ttl": ttl, "max_ttl": ttl, "width": ring_width, "double": double_ring,
-	})
+	}, 48)
 
 func add_slash(pos: Vector2, length: float, col: Color, ttl: float = 0.26) -> void:
-	slashes.append({"pos": pos, "len": length, "ang": randf_range(-0.28, 0.28), "color": col, "ttl": ttl, "max_ttl": ttl})
+	_push_capped(slashes, {"pos": pos, "len": length, "ang": randf_range(-0.28, 0.28), "color": col, "ttl": ttl, "max_ttl": ttl}, 32)
 
 func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_val: float = 1.0, is_badge: bool = false) -> void:
 	var adj := pos
@@ -169,7 +182,8 @@ func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_
 			adj.x += 12.0 if (bumps % 2 == 1) else -10.0
 			if bumps >= 3:
 				break
-	popups.append({"pos": adj, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge})
+	adj.y = maxf(24.0, adj.y)
+	_push_capped(popups, {"pos": adj, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge}, 48)
 
 func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: float, hp_ratio: float) -> void:
 	for m in ambient_motes:

@@ -154,7 +154,9 @@ func get_icon_for_template(template_id: int) -> Texture2D:
 	return _icons.get(template_id, null)
 
 func _process(delta: float) -> void:
-	if not _links.is_empty() or not _preview_links.is_empty():
+	if not is_visible_in_tree():
+		return
+	if not _links.is_empty() or not _preview_links.is_empty() or _last_hover_cell >= 0:
 		_link_time += delta
 		queue_redraw()
 

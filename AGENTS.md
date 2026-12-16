@@ -50,7 +50,7 @@
 
 1. **禁止跨独占区写入**：Antigravity 绝不私改 `sim/`/`tests/`/`tools/balance/`；Codex 绝不私改 `scenes/`/`ui/`/`assets/`。
 2. **禁止版本或里程碑漂移**：修改 `data_version`、`contract_version`、`save_version` 或切换当前里程碑时，必须同批次同步本文件顶部 `governance-meta` 与 `docs/STATE.md` 的 `state-meta`（且里程碑编号须在 `docs/ROADMAP.md` 中存在）。
-3. **禁止大文件继续膨胀**：普通及新建 `.gd` 上限 **450 行**；现存 4 个大文件采用“只减不增水位线”（`scenes/Main.gd` ≤ 1550、`ui/CombatStage.gd` ≤ 1140、`sim/sim_world.gd` ≤ 950、`ui/RuneGridBoard.gd` ≤ 550），严禁再往 `Main.gd` / `CombatStage.gd` 塞新系统或新弹窗。
+3. **禁止大文件继续膨胀**：普通及新建 `.gd` 上限 **450 行**；现存 4 个大文件采用“只减不增水位线”（`scenes/Main.gd` ≤ 850、`ui/CombatStage.gd` ≤ 520、`sim/sim_world.gd` ≤ 950、`ui/RuneGridBoard.gd` ≤ 550），严禁再往 `Main.gd` / `CombatStage.gd` 塞新系统或新弹窗。
 4. **禁止美术混用与覆盖原画**：严禁运行 `tools/_legacy_archive/` 下任何脚本；4 张受保护精修原画受 SHA-256 校验保护，新增或更换资产必须同步更新 `assets/ASSET_MANIFEST.json`。
 5. **禁止写死本机绝对路径、遗漏 `.uid` 或中大型改动直推 `main`**：所有脚本支持 `GODOT_BIN` 或自动探测；`.gd`/`.gdshader` 必配 `.uid`；非微调改动一律走独立分支/worktree 与原子提交。
 
