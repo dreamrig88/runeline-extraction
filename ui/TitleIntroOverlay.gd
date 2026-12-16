@@ -6,6 +6,8 @@ signal home_lock_changed
 
 const LOGO := preload("res://assets/art/title_runeline_italic.png")
 const SNOW := preload("res://assets/shaders/snow_submersion.gdshader")
+const SNOW_FLOW := preload("res://assets/textures/snow_flow_tile.png")
+const SNOW_DISSOLVE := preload("res://assets/textures/snow_dissolve_mask.png")
 const GRAIN := preload("res://assets/shaders/film_grain_overlay.gdshader")
 const PAPER := Color("f8f9fc")
 const BLUE := Color("437ad9")
@@ -92,13 +94,9 @@ func _seed_storm() -> void:
 		_depth[i] = rng.randf()
 		_wind[i] = Vector2(1.0, rng.randf_range(-0.36, -0.09)) * (0.6 + 0.74 * _depth[i])
 
-	# One tile of noise feeds both scales of the veil via hardware bilinear filtering.
-	var noise := PackedByteArray()
-	noise.resize(128 * 128)
-	for i in noise.size():
-		noise[i] = rng.randi() & 255
-	_material.set_shader_parameter("powder", ImageTexture.create_from_image(
-		Image.create_from_data(128, 128, false, Image.FORMAT_R8, noise)))
+	# Bind ComfyUI seamless 512x512 organic snow-flow and Risograph halftone dissolve maps.
+	_material.set_shader_parameter(&"flow_tex", SNOW_FLOW)
+	_material.set_shader_parameter(&"dissolve_tex", SNOW_DISSOLVE)
 	_bokeh.width = 48
 	_bokeh.height = 48
 	_bokeh.fill = GradientTexture2D.FILL_RADIAL

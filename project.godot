@@ -42,7 +42,7 @@ pointing/emulate_touch_from_mouse=true
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_transforms_to_pixel=false
 textures/canvas_textures/default_texture_filter=1
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.925, 0.922, 0.902, 1)

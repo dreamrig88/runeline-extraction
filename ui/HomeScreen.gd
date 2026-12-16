@@ -8,6 +8,7 @@ const WORLD := preload("res://assets/art/home_world.png")
 const EMBLEM := preload("res://assets/art/home_title_emblem.png")
 
 var cover := TextureRect.new()
+var stage := HomeParallaxStage.new()
 var currency := Label.new()
 var stats := Label.new()
 var mute := Button.new()
@@ -41,6 +42,8 @@ func _ready() -> void:
 	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	cover.mouse_filter = MOUSE_FILTER_IGNORE
+	cover.hide()
+	add_child(stage)
 	add_child(_air)
 	_air.name = "HomeAtmosphere"
 	_air.mouse_filter = MOUSE_FILTER_IGNORE
@@ -151,6 +154,7 @@ func set_reveal(progress: float, preview: bool) -> void:
 	# Skip the second full-screen grain pass while opaque title paper covers Home.
 	_film.visible = progress >= 1.0
 	_air.visible = progress >= 1.0
+	stage.set_reveal(progress, preview)
 	_grain.set_shader_parameter(&"preview_frame", 0.0 if preview else -1.0)
 	if preview or progress == 0.0:
 		_time = 0.0
@@ -159,8 +163,7 @@ func set_reveal(progress: float, preview: bool) -> void:
 		for strip in _strips:
 			strip.set_shader_parameter("sweep_time", _time)
 	# The reveal clock already eases out. Keep the artwork and optical reticle in phase.
-	var zoom := 1.0 + 0.09 * clampf(2.0 - progress, 0.0, 1.0)
-	cover.scale = Vector2.ONE * zoom
+	cover.scale = Vector2.ONE * stage.get_core_scale()
 	_entrance = clampf((progress - 1.34) / (TitleIntroOverlay.HOME_READY - 1.34), 0.0, 1.0)
 	_place_controls()
 	_air.queue_redraw()
@@ -187,6 +190,8 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _preview or _entrance == 0.0:
 		return
 	_time += delta
+	stage.step_motion(delta, _entrance == 1.0 and mouse_behavior_recursive != MOUSE_BEHAVIOR_DISABLED)
+	cover.scale = Vector2.ONE * stage.get_core_scale()
 	for strip in _strips:
 		strip.set_shader_parameter(&"sweep_time", _time)
 	for mark in _landmarks:
@@ -196,8 +201,8 @@ func _process(delta: float) -> void:
 	_air.queue_redraw()
 
 func _draw_air() -> void:
-	var center := size * CORE
-	var radius := 158.0 * maxf(size.x / 1280.0, size.y / 720.0) * cover.scale.x
+	var center := stage.get_core_center()
+	var radius := 158.0 * maxf(size.x / 1280.0, size.y / 720.0) * stage.get_core_scale()
 	for i in 42:
 		var depth := float(i % 3 + 1) / 3.0
 		var uv := Vector2(fposmod(0.618 * i + _time * depth * 0.015 + 0.02 * sin(i + _time * 0.5), 1.0),
