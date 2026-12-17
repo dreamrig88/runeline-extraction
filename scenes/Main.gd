@@ -33,6 +33,8 @@ var _overlays: BattleOverlays
 var _bench_tray: BenchTrayPanel
 var _hub: HubCoordinator
 var _bench_scroll: ScrollContainer
+var _responsive := ResponsiveLayout.new()
+var _layout_refs := {}
 
 # UI Views
 var _hub_view: HomeScreen
@@ -86,12 +88,7 @@ func _ready() -> void:
 	_refresh_all_views()
 
 func _apply_safe_area_margins() -> void:
-	var insets := PlatformAdapter.get_safe_area_insets()
-	_hub_view.set_insets(insets)
-	_safe_margin.add_theme_constant_override("margin_top", maxi(6, int(insets.get("top", 0))))
-	_safe_margin.add_theme_constant_override("margin_bottom", maxi(6, int(insets.get("bottom", 0))))
-	_safe_margin.add_theme_constant_override("margin_left", maxi(8, int(insets.get("left", 0))))
-	_safe_margin.add_theme_constant_override("margin_right", maxi(8, int(insets.get("right", 0))))
+	_responsive.apply(PlatformAdapter.get_safe_area_insets(), get_viewport_rect().size)
 
 func _load_ssot_data() -> void:
 	_data = {
@@ -161,16 +158,8 @@ func _dispatch_write(cmd_type: String, payload: Dictionary = {}) -> Array:
 func _dispatch_preview(source_kind: String, instance_id: int, from_cell: int, to_cell: int, render := true) -> Dictionary:
 	if _sim == null:
 		return {}
-	var cmd := {
-		"type": "CMD_PREVIEW_PLACEMENT",
-		"seq": 0,
-		"payload": {
-			"source_kind": source_kind,
-			"instance_id": instance_id,
-			"from_cell": from_cell,
-			"to_cell": to_cell,
-		},
-	}
+	var cmd := {"type": "CMD_PREVIEW_PLACEMENT", "seq": 0, "payload": {"source_kind": source_kind,
+		"instance_id": instance_id, "from_cell": from_cell, "to_cell": to_cell}}
 	var events: Array = _sim.dispatch(cmd)
 	for evt in events:
 		if str(evt.get("type", "")) == "EVT_PREVIEW_RESULT":
@@ -337,6 +326,9 @@ func _build_ui_tree() -> void:
 	add_child(_title_intro)
 	_title_intro.progress_changed.connect(play_home_entrance)
 	_title_intro.home_lock_changed.connect(_sync_home_input)
+	_layout_refs.merge({"safe_margin": _safe_margin, "hub_view": _hub_view, "title_intro": _title_intro,
+		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay]}, true)
+	_responsive.configure(_layout_refs)
 	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial_ctrl.overlay, _transition, _title_intro]:
 		overlay.visibility_changed.connect(_sync_home_input)
 
@@ -436,9 +428,17 @@ func _build_battle_view() -> void:
 	top_bar.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 1, 5, 2))
 	_battle_view.add_child(top_bar)
 
+	var hud_stack := VBoxContainer.new()
+	top_bar.add_child(hud_stack)
 	var hud := HBoxContainer.new()
 	hud.add_theme_constant_override("separation", 9)
-	top_bar.add_child(hud)
+	hud_stack.add_child(hud)
+	var hud_row2 := HBoxContainer.new()
+	hud_row2.visible = false
+	hud_stack.add_child(hud_row2)
+	var hud_row3 := HBoxContainer.new()
+	hud_row3.visible = false
+	hud_stack.add_child(hud_row3)
 
 	# Solid Klein-Blue Editorial Stage Stamp
 	_top_wave_lbl = Label.new()
@@ -494,17 +494,16 @@ func _build_battle_view() -> void:
 	_mute_btn.add_theme_font_size_override("font_size", 12)
 	_mute_btn.pressed.connect(_on_toggle_mute)
 	hud.add_child(_mute_btn)
-	hud.add_child(_tutorial_ctrl.make_button())
+	var tut_btn := _tutorial_ctrl.make_button()
+	hud.add_child(tut_btn)
 
 	var hbtn := Button.new()
 	hbtn.text = "?"
 	hbtn.custom_minimum_size = Vector2(30, 28)
 	hbtn.add_theme_font_size_override("font_size", 13)
-	hbtn.pressed.connect(func() -> void: TransitionDirector.set_modal_open(_help_overlay, true, null, null, false, true))
+	hbtn.pressed.connect(func() -> void: _overlays.open_help())
 	hud.add_child(hbtn)
-
-	# ==================== 2. HERO UNIFIED CROSS-SECTION: BATTLEFIELD (LEFT 59%) + GATE + BEHIND-GATE BLUEPRINT (RIGHT 41%) ====================
-	var stage_split := HBoxContainer.new()
+	var stage_split := BoxContainer.new()
 	stage_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage_split.add_theme_constant_override("separation", 0)
 	_battle_view.add_child(stage_split)
@@ -651,7 +650,7 @@ func _build_battle_view() -> void:
 	bottom_dock.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 1, 6, 2))
 	_battle_view.add_child(bottom_dock)
 
-	var dock_hb := HBoxContainer.new()
+	var dock_hb := BoxContainer.new()
 	dock_hb.add_theme_constant_override("separation", 10)
 	bottom_dock.add_child(dock_hb)
 
@@ -701,6 +700,13 @@ func _build_battle_view() -> void:
 		_dispatch_write("CMD_START_WAVE", {})
 	)
 	act_row.add_child(_start_wave_btn)
+	_layout_refs = {"battle_view": _battle_view, "hud_stack": hud_stack, "hud_row1": hud, "hud_row2": hud_row2,
+		"hud_row3": hud_row3, "top_wave": _top_wave_lbl, "top_hp": _top_hp_lbl, "top_mult": _top_mult_lbl,
+		"telemetry": _telemetry_lbl, "speed_btn": _speed_btn, "mute_btn": _mute_btn, "tut_btn": tut_btn, "help_btn": hbtn,
+		"stage_split": stage_split, "combat_frame": combat_frame, "grid_panel": grid_panel, "bp_tag": bp_tag,
+		"bp_save_btns": _bp_save_btns, "bp_load_btns": _bp_load_btns, "grid_board": _grid_board, "inspector_lbl": _inspector_lbl,
+		"insure_btn": _insure_btn, "remove_btn": _remove_btn, "dock_box": dock_hb, "act_row": act_row,
+		"bench_scroll": _bench_scroll, "extract_btn": _extract_btn, "start_wave_btn": _start_wave_btn}
 
 # =========================== VIEW REFRESH ===========================
 

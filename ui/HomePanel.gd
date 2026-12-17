@@ -8,10 +8,16 @@ const RULE := Color("b3c2da")
 
 var body := VBoxContainer.new()
 var _paper := PanelContainer.new()
+var _scroll := ScrollContainer.new()
+var _content_margin := MarginContainer.new()
+var _heading_lbl: Label
+var _tag_lbl: Label
+var _design_width := 640
 var _close: Button
 var _blur_mat: ShaderMaterial
 
 func _init(title: String, code: String, width: int) -> void:
+	_design_width = width
 	name = code.replace(" ", "")
 	hide()
 	_blur_mat = TransitionDirector.setup_blur_backdrop(self, Color("0b183a88"))
@@ -36,20 +42,21 @@ func _init(title: String, code: String, width: int) -> void:
 	layout.add_child(band)
 	HomeLandmark.add_metal(band, true)
 	var inset := MarginContainer.new()
-	inset.add_theme_constant_override("margin_left", 20)
-	inset.add_theme_constant_override("margin_right", 20)
-	inset.add_theme_constant_override("margin_top", 14)
-	inset.add_theme_constant_override("margin_bottom", 14)
+	inset.add_theme_constant_override("margin_left", 16)
+	inset.add_theme_constant_override("margin_right", 16)
+	inset.add_theme_constant_override("margin_top", 12)
+	inset.add_theme_constant_override("margin_bottom", 12)
 	band.add_child(inset)
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 14)
+	header.add_theme_constant_override("separation", 10)
 	inset.add_child(header)
 	label(header, "+", 18, Color("b6d1ff"))
-	var heading := label(header, title, 24, Color.WHITE)
-	ThemeFactory.heading(heading, 24, 2)
-	var tag := label(header, "//   " + code, 11, Color("b6d1ff"))
-	tag.size_flags_horizontal = SIZE_EXPAND_FILL
-	ThemeFactory.heading(tag, 11, 1)
+	_heading_lbl = label(header, title, 24, Color.WHITE)
+	ThemeFactory.heading(_heading_lbl, 24, 2)
+	_tag_lbl = label(header, "//   " + code, 11, Color("b6d1ff"))
+	_tag_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
+	_tag_lbl.clip_text = true
+	ThemeFactory.heading(_tag_lbl, 11, 1)
 	_close = action(header, "关闭   ×", false, true)
 	_close.custom_minimum_size = Vector2(82, 34)
 	_close.pressed.connect(dismiss)
@@ -58,14 +65,36 @@ func _init(title: String, code: String, width: int) -> void:
 	line.color = Color("bfd3ef")
 	line.custom_minimum_size.y = 1
 	layout.add_child(line)
-	var content := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		content.add_theme_constant_override("margin_" + side, 22)
-	layout.add_child(content)
+		_content_margin.add_theme_constant_override("margin_" + side, 22)
+	layout.add_child(_content_margin)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.size_flags_horizontal = SIZE_EXPAND_FILL
+	_scroll.follow_focus = true
+	_content_margin.add_child(_scroll)
+	body.size_flags_horizontal = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 15)
-	content.add_child(body)
+	_scroll.add_child(body)
+
+func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
+	var avail_w := maxf(300.0, viewport_size.x - float(insets.get("left", 0)) - float(insets.get("right", 0)) - 20.0)
+	var avail_h := maxf(360.0, viewport_size.y - float(insets.get("top", 0)) - float(insets.get("bottom", 0)) - 24.0)
+	var narrow := avail_w < 600.0
+	_paper.custom_minimum_size.x = minf(float(_design_width), avail_w)
+	var pad := 14 if narrow else 22
+	for side in ["left", "right", "top", "bottom"]:
+		_content_margin.add_theme_constant_override("margin_" + side, pad)
+	ThemeFactory.heading(_heading_lbl, 20 if narrow else 24, 1 if narrow else 2)
+	_heading_lbl.size_flags_horizontal = SIZE_EXPAND_FILL if narrow else SIZE_SHRINK_BEGIN
+	_tag_lbl.visible = not narrow
+	var max_body_h := maxf(220.0, avail_h - 110.0)
+	var needed_h := body.get_combined_minimum_size().y
+	_scroll.custom_minimum_size.y = minf(needed_h, max_body_h) if needed_h > 0.0 else 0.0
+	_paper.reset_size()
 
 func present() -> void:
+	set_viewport_metrics(get_viewport_rect().size, PlatformAdapter.get_safe_area_insets())
 	TransitionDirector.set_modal_open(self, true, _paper, _blur_mat, false, true)
 	_close.grab_focus()
 

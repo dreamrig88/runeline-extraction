@@ -4,6 +4,9 @@ extends RefCounted
 
 const RAILGUN := preload("res://assets/art/combat/prism_railgun.png")
 
+static func stage_scale(sz: Vector2) -> float:
+	return clampf(minf(sz.x / 750.0, sz.y / 535.0), 0.56, 1.0)
+
 static func draw_meter(canvas: Control, track: Rect2, ratio: float, trail: float, color: Color) -> void:
 	canvas.draw_rect(track.grow(1), ThemeFactory.COL_INK)
 	canvas.draw_rect(track, Color("434956"))
@@ -78,13 +81,14 @@ static func draw_causeway(canvas: Control, plate: Texture2D, horizon: float, sky
 
 static func draw_rift_portal(canvas: Control, spawn_x_ratio: float, anim_time: float) -> void:
 	var sz := canvas.size
+	var sc := stage_scale(sz)
 	var px := sz.x * spawn_x_ratio
 	var py := sz.y * 0.65
 	var pulse := 0.78 + 0.22 * sin(anim_time * 2.4)
 	canvas.draw_line(Vector2(px, sz.y * 0.10), Vector2(px, sz.y * 0.94), ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.45), 1.5)
-	canvas.draw_arc(Vector2(px, py), 46.0, PI * 0.55, PI * 1.45, 24, ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.72 * pulse), 2.0)
-	canvas.draw_arc(Vector2(px, py), 30.0, PI * 0.58, PI * 1.42, 20, ThemeFactory.COL_INK * Color(1, 1, 1, 0.78), 1.5)
-	CombatVfxSystem.draw_cross_flare(canvas, Vector2(px, py), 18.0 * pulse, 24.0 * pulse, ThemeFactory.COL_KLEIN)
+	canvas.draw_arc(Vector2(px, py), 46.0 * sc, PI * 0.55, PI * 1.45, 24, ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.72 * pulse), 2.0)
+	canvas.draw_arc(Vector2(px, py), 30.0 * sc, PI * 0.58, PI * 1.42, 20, ThemeFactory.COL_INK * Color(1, 1, 1, 0.78), 1.5)
+	CombatVfxSystem.draw_cross_flare(canvas, Vector2(px, py), 18.0 * sc * pulse, 24.0 * sc * pulse, ThemeFactory.COL_KLEIN)
 
 static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	var sz := canvas.size
@@ -177,15 +181,17 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	canvas.draw_set_transform(shake, 0, Vector2.ONE)
 	for slot in [0, 2, 1]:
 		draw_scifi_laser_turret(canvas, slot, slot == 1, s)
-	var plate := Rect2(8, 9, gw + 1, 60)
+	var compact := stage_scale(sz) < 0.85
+	var ph := 46.0 if compact else 60.0
+	var plate := Rect2(6 if compact else 8, 6 if compact else 9, maxf(gw + 1, 88.0), ph)
 	canvas.draw_rect(plate, ThemeFactory.COL_PAPER_CARD)
 	canvas.draw_rect(plate, ThemeFactory.COL_INK, false, 2)
-	canvas.draw_rect(Rect2(plate.position, Vector2(4, 60)), slit_col)
+	canvas.draw_rect(Rect2(plate.position, Vector2(4, ph)), slit_col)
 	var font := canvas.get_theme_default_font()
-	var origin := plate.position + Vector2(10, 14)
-	canvas.draw_string(font, origin, "G A T E   /   01", HORIZONTAL_ALIGNMENT_LEFT, int(gw - 14), 10, ThemeFactory.COL_INK_SOFT)
-	canvas.draw_string(font, origin + Vector2(0, 20), "%d / %d" % [wall_hp, wall_max_hp], HORIZONTAL_ALIGNMENT_LEFT, int(gw - 14), 16, ThemeFactory.COL_INK)
-	draw_meter(canvas, Rect2(origin + Vector2(0, 27), Vector2(gw - 18, 10)), hp_ratio, wall_trail, slit_col)
+	var origin := plate.position + Vector2(8 if compact else 10, 12 if compact else 14)
+	canvas.draw_string(font, origin, "GATE / 01" if compact else "G A T E   /   01", HORIZONTAL_ALIGNMENT_LEFT, int(plate.size.x - 12), 9 if compact else 10, ThemeFactory.COL_INK_SOFT)
+	canvas.draw_string(font, origin + Vector2(0, 15 if compact else 20), "%d / %d" % [wall_hp, wall_max_hp], HORIZONTAL_ALIGNMENT_LEFT, int(plate.size.x - 12), 13 if compact else 16, ThemeFactory.COL_INK)
+	draw_meter(canvas, Rect2(origin + Vector2(0, 21 if compact else 27), Vector2(plate.size.x - 16, 7 if compact else 10)), hp_ratio, wall_trail, slit_col)
 
 static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, s: Dictionary) -> void:
 	var sz := canvas.size
@@ -199,13 +205,14 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	var anim_time: float = float(s["anim_time"])
 
 	# The engraved plate has a diagonal bore. Centre the breech on the swivel.
-	var piv := Vector2(sz.x - floorf(sz.x * gate_face_ratio) + 8, sz.y * muzzle_y_ratios[slot])
+	var sc := stage_scale(sz)
+	var piv := Vector2(sz.x - floorf(sz.x * gate_face_ratio) + 8.0 * sc, sz.y * muzzle_y_ratios[slot])
 	var angle := muzzle_angle[slot]
-	var recoil := muzzle_recoil[slot] * (16.0 if is_heavy else 10.0)
-	var length := turret_lengths[slot]
+	var recoil := muzzle_recoil[slot] * (16.0 if is_heavy else 10.0) * sc
+	var length := turret_lengths[slot] * sc
 	var charge := muzzle_charge[slot]
 	var blue := ThemeFactory.COL_KLEIN
-	var r := 39.0 if is_heavy else 26.0
+	var r := (39.0 if is_heavy else 26.0) * sc
 	canvas.draw_circle(piv, r + 4, ThemeFactory.COL_INK)
 	canvas.draw_circle(piv, r + 2, ThemeFactory.COL_PAPER)
 	canvas.draw_circle(piv, r, Color("172138"))
@@ -220,9 +227,9 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	canvas.draw_set_transform(base, angle, Vector2.ONE)
 	canvas.draw_line(Vector2(13, 0), Vector2(length, 0), Color(blue, 0.42 + 0.4 * charge), 4.5, true)
 	canvas.draw_line(Vector2(17, 0), Vector2(length, 0), Color.WHITE, 1.6, true)
-	var aperture := 11 + 9 * (1.0 - charge) + 1.5 * sin(anim_time * 4.5)
+	var aperture := (11.0 + 9.0 * (1.0 - charge) + 1.5 * sin(anim_time * 4.5)) * sc
 	canvas.draw_set_transform(base + direction * length, angle, Vector2(0.42, 1))
-	canvas.draw_arc(Vector2.ZERO, aperture, 0, TAU, 32, blue, 3, true)
+	canvas.draw_arc(Vector2.ZERO, aperture, 0, TAU, 32, blue, 3.0 * sc, true)
 	canvas.draw_circle(Vector2.ZERO, aperture * charge * 0.72, Color(blue, 0.55))
-	canvas.draw_circle(Vector2.ZERO, 3.5, Color.WHITE)
+	canvas.draw_circle(Vector2.ZERO, 3.5 * sc, Color.WHITE)
 	canvas.draw_set_transform(current_shake, 0, Vector2.ONE)

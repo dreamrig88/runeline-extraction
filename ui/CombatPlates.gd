@@ -32,8 +32,8 @@ static func extent(e: Dictionary) -> float:
 		400007: return 78.0
 	return 116.0 if e.is_elite else 88.0
 
-func draw(stage: Control, tex: Texture2D, e: Dictionary, base: Vector2, shake: Vector2, t: float) -> Rect2:
-	var side := extent(e)
+func draw(stage: Control, tex: Texture2D, e: Dictionary, base: Vector2, shake: Vector2, t: float, stage_sc := 1.0) -> Rect2:
+	var side := extent(e) * stage_sc
 	var flying := int(e.enemy_id) in [400003, 400004, 400006, 400008, 400010]
 	var speed := float(e.speed) * (1.0 - float(e.slow_milli) * 0.001) / 40.0
 	var phase := t * (2.8 + speed) + float(e.phase)

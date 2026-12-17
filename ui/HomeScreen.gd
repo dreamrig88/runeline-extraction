@@ -25,7 +25,9 @@ var _left := PanelContainer.new()
 var _right := PanelContainer.new()
 var _status := Label.new()
 var _signature := Control.new()
+var _emblem := TextureRect.new()
 var _landmarks: Array[HomeLandmark]
+var _portrait := false
 var _safe_start := Vector2.ZERO
 var _safe_end := Vector2.ZERO
 var _time := 0.0
@@ -126,15 +128,14 @@ func _build_strips() -> void:
 func _build_signature() -> void:
 	add_child(_signature)
 	_signature.mouse_filter = MOUSE_FILTER_IGNORE
-	var emblem := TextureRect.new()
 	var crop := AtlasTexture.new()
 	crop.atlas = EMBLEM
 	crop.region = Rect2(126, 8, 528, 224)
-	emblem.texture = crop
-	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	emblem.size = Vector2(334, 142)
-	emblem.mouse_filter = MOUSE_FILTER_IGNORE
-	_signature.add_child(emblem)
+	_emblem.texture = crop
+	_emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_emblem.size = Vector2(334, 142)
+	_emblem.mouse_filter = MOUSE_FILTER_IGNORE
+	_signature.add_child(_emblem)
 	_signature.add_child(stats)
 	stats.position = Vector2(4, 148)
 	stats.add_theme_font_size_override("font_size", 12)
@@ -143,18 +144,63 @@ func _build_signature() -> void:
 	stats.add_theme_constant_override("outline_size", 3)
 
 func set_insets(insets: Dictionary) -> void:
-	_safe_start = Vector2(insets.left, insets.top)
-	_safe_end = Vector2(insets.right, insets.bottom)
+	_safe_start = Vector2(float(insets.get("left", 0)), float(insets.get("top", 0)))
+	_safe_end = Vector2(float(insets.get("right", 0)), float(insets.get("bottom", 0)))
 	_layout()
 
 func _layout() -> void:
 	cover.pivot_offset = size * CORE
-	var area := size - _safe_start - _safe_end
-	launch.origin = _safe_start + Vector2(area.x * 0.5 - 138, area.y - 134)
-	workshop.origin = _safe_start + Vector2(34, 126)
-	archive.origin = _safe_start + Vector2(area.x - 434, 146)
-	settings.origin = _safe_start + Vector2(area.x - 264, area.y * 0.3722)
-	leave.origin = size - _safe_end - Vector2(356, 174)
+	var area := Vector2(maxf(300.0, size.x - _safe_start.x - _safe_end.x), maxf(300.0, size.y - _safe_start.y - _safe_end.y))
+	_portrait = size.y > size.x * 1.05
+	if _portrait:
+		replay.custom_minimum_size = Vector2(68, 36)
+		currency.custom_minimum_size.x = 112
+		tutorial.custom_minimum_size = Vector2(72, 36)
+		manual.custom_minimum_size = Vector2(72, 36)
+		mute.custom_minimum_size = Vector2(64, 36)
+		var pad := 12.0
+		var gap := 10.0
+		var card_w := floorf((area.x - pad * 2.0 - gap) * 0.5)
+		var card_h := 72.0
+		var hero_w := area.x - pad * 2.0
+		var hero_h := 80.0
+		var hero_y := _safe_start.y + area.y - hero_h - 14.0
+		var row2_y := hero_y - card_h - 14.0
+		var row1_y := row2_y - card_h - gap
+		workshop.size = Vector2(card_w, card_h)
+		archive.size = Vector2(card_w, card_h)
+		settings.size = Vector2(card_w, card_h)
+		leave.size = Vector2(card_w, card_h)
+		launch.size = Vector2(hero_w, hero_h)
+		workshop.origin = Vector2(_safe_start.x + pad, row1_y)
+		archive.origin = Vector2(_safe_start.x + pad + card_w + gap, row1_y)
+		settings.origin = Vector2(_safe_start.x + pad, row2_y)
+		leave.origin = Vector2(_safe_start.x + pad + card_w + gap, row2_y)
+		launch.origin = Vector2(_safe_start.x + pad, hero_y)
+		_emblem.size = Vector2(280, 119)
+		stats.position = Vector2(0, 124)
+		stats.size.x = area.x - pad * 2.0
+		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		replay.custom_minimum_size = Vector2(76, 34)
+		currency.custom_minimum_size.x = 126
+		tutorial.custom_minimum_size = Vector2(86, 34)
+		manual.custom_minimum_size = Vector2(86, 34)
+		mute.custom_minimum_size = Vector2(76, 34)
+		launch.size = Vector2(276, 84)
+		workshop.size = Vector2(224, 78)
+		archive.size = Vector2(218, 74)
+		settings.size = Vector2(218, 74)
+		leave.size = Vector2(218, 72)
+		launch.origin = _safe_start + Vector2(area.x * 0.5 - 138, area.y - 134)
+		workshop.origin = _safe_start + Vector2(34, 126)
+		archive.origin = _safe_start + Vector2(area.x - 434, 146)
+		settings.origin = _safe_start + Vector2(area.x - 264, area.y * 0.3722)
+		leave.origin = size - _safe_end - Vector2(356, 174)
+		_emblem.size = Vector2(334, 142)
+		stats.position = Vector2(4, 148)
+		stats.size.x = 0.0
+		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place_controls()
 
 func set_reveal(progress: float, preview: bool) -> void:
@@ -181,13 +227,23 @@ func _place_controls() -> void:
 	_left.modulate.a = bars
 	_right.modulate.a = bars
 	_status.modulate.a = bars
-	_left.position = _safe_start + Vector2(16, 14 - (1.0 - bars) * 10)
-	_right.position = Vector2(size.x - _safe_end.x - 16 - _right.get_combined_minimum_size().x, _left.position.y)
-	_status.size.x = _right.get_combined_minimum_size().x
-	_status.position = _right.position + Vector2(0, 71)
+	var margin_x := 12.0 if _portrait else 16.0
+	var top_y := 10.0 if _portrait else 14.0
+	_left.position = _safe_start + Vector2(margin_x, top_y - (1.0 - bars) * 10)
+	_left.size = _left.get_combined_minimum_size()
+	_right.size = _right.get_combined_minimum_size()
+	_right.position = Vector2(size.x - _safe_end.x - margin_x - _right.size.x, _left.position.y)
+	_status.size.x = maxf(_right.size.x, 220.0)
+	_status.position = Vector2(size.x - _safe_end.x - margin_x - _status.size.x, _right.position.y + (42.0 if _portrait else 71.0))
 	var seal := smoothstep(0.08, 0.75, _entrance)
 	_signature.modulate.a = seal
-	_signature.position = Vector2(_safe_start.x + 28, size.y - _safe_end.y - 186 + (1.0 - seal) * 14)
+	if _portrait:
+		var sig_y := _safe_start.y + 72.0
+		_signature.position = Vector2(_safe_start.x + 12.0, sig_y + (1.0 - seal) * 14)
+		_emblem.position.x = floorf((size.x - _safe_start.x - _safe_end.x - 24.0 - _emblem.size.x) * 0.5)
+	else:
+		_emblem.position.x = 0.0
+		_signature.position = Vector2(_safe_start.x + 28, size.y - _safe_end.y - 186 + (1.0 - seal) * 14)
 	for i in _landmarks.size():
 		var mark := _landmarks[i]
 		var fade := smoothstep(0.09 + i * 0.09, 0.64 + i * 0.09, _entrance)
@@ -210,7 +266,7 @@ func _process(delta: float) -> void:
 
 func _draw_air() -> void:
 	var center := stage.get_core_center()
-	var radius := 158.0 * maxf(size.x / 1280.0, size.y / 720.0) * stage.get_core_scale()
+	var radius := 158.0 * stage.get_hero_scale() * stage.get_core_scale()
 	for i in 42:
 		var depth := float(i % 3 + 1) / 3.0
 		var uv := Vector2(fposmod(0.618 * i + _time * depth * 0.015 + 0.02 * sin(i + _time * 0.5), 1.0),

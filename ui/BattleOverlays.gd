@@ -8,11 +8,20 @@ var reward_overlay: ColorRect
 var summary_overlay: ColorRect
 var help_overlay: ColorRect
 
+var _reward_panel: PanelContainer
+var _reward_scroll: ScrollContainer
+var _reward_vb: VBoxContainer
 var _reward_sub_lbl: Label
 var _reward_cards_box: VBoxContainer
+var _summary_panel: PanelContainer
 var _summary_title_lbl: Label
 var _summary_body_lbl: Label
 var _summary_hash_lbl: Label
+var _help_panel: PanelContainer
+var _help_scroll: ScrollContainer
+var _help_vb: VBoxContainer
+var _viewport_size := Vector2(1280, 720)
+var _insets := {"top": 0, "bottom": 0, "left": 0, "right": 0}
 
 func build(parent: Control, rules: Dictionary, on_confirm_summary: Callable) -> void:
 	_build_reward(parent)
@@ -30,14 +39,22 @@ func _build_reward(parent: Control) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	reward_overlay.add_child(center)
 
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(784, 0)
-	panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 20, 7))
-	center.add_child(panel)
+	_reward_panel = PanelContainer.new()
+	_reward_panel.custom_minimum_size = Vector2(784, 0)
+	_reward_panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 16, 7))
+	center.add_child(_reward_panel)
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	panel.add_child(vb)
+	_reward_scroll = ScrollContainer.new()
+	_reward_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_reward_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_reward_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reward_panel.add_child(_reward_scroll)
+
+	_reward_vb = VBoxContainer.new()
+	_reward_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reward_vb.add_theme_constant_override("separation", 10)
+	_reward_scroll.add_child(_reward_vb)
+	var vb := _reward_vb
 
 	var ttl := Label.new()
 	ttl.text = "波次肃清    /    W A V E    C L E A R"
@@ -69,14 +86,14 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	summary_overlay.add_child(center)
 
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(580, 0)
-	panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 24, 7))
-	center.add_child(panel)
+	_summary_panel = PanelContainer.new()
+	_summary_panel.custom_minimum_size = Vector2(580, 0)
+	_summary_panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 20, 7))
+	center.add_child(_summary_panel)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
-	panel.add_child(vb)
+	_summary_panel.add_child(vb)
 
 	_summary_title_lbl = Label.new()
 	_summary_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -90,6 +107,7 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	vb.add_child(_summary_body_lbl)
 
 	_summary_hash_lbl = Label.new()
+	_summary_hash_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary_hash_lbl.add_theme_font_size_override("font_size", 11)
 	_summary_hash_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 	vb.add_child(_summary_hash_lbl)
@@ -116,14 +134,22 @@ func _build_help(parent: Control, rules: Dictionary) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	help_overlay.add_child(center)
 
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(720, 0)
-	panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 22, 7))
-	center.add_child(panel)
+	_help_panel = PanelContainer.new()
+	_help_panel.custom_minimum_size = Vector2(720, 0)
+	_help_panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 18, 7))
+	center.add_child(_help_panel)
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	panel.add_child(vb)
+	_help_scroll = ScrollContainer.new()
+	_help_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_help_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_help_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_help_panel.add_child(_help_scroll)
+
+	_help_vb = VBoxContainer.new()
+	_help_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_help_vb.add_theme_constant_override("separation", 12)
+	_help_scroll.add_child(_help_vb)
+	var vb := _help_vb
 
 	var t := Label.new()
 	t.text = "FIELD MANUAL  //  灵纹产线档案手册"
@@ -158,7 +184,25 @@ func _build_help(parent: Control, rules: Dictionary) -> void:
 	help_overlay.set_meta(&"_td_focus", close_btn)
 	vb.add_child(close_btn)
 
+func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
+	_viewport_size = viewport_size
+	_insets = insets
+	if _reward_panel == null:
+		return
+	var avail_w := maxf(300.0, viewport_size.x - float(insets.get("left", 0)) - float(insets.get("right", 0)) - 20.0)
+	var avail_h := maxf(360.0, viewport_size.y - float(insets.get("top", 0)) - float(insets.get("bottom", 0)) - 28.0)
+	_reward_panel.custom_minimum_size.x = minf(784.0, avail_w)
+	_summary_panel.custom_minimum_size.x = minf(580.0, avail_w)
+	_help_panel.custom_minimum_size.x = minf(720.0, avail_w)
+	var max_scroll := maxf(240.0, avail_h - 44.0)
+	_reward_scroll.custom_minimum_size.y = minf(_reward_vb.get_combined_minimum_size().y, max_scroll)
+	_help_scroll.custom_minimum_size.y = minf(_help_vb.get_combined_minimum_size().y, max_scroll)
+	_reward_panel.reset_size()
+	_summary_panel.reset_size()
+	_help_panel.reset_size()
+
 func open_help() -> void:
+	set_viewport_metrics(_viewport_size, _insets)
 	TransitionDirector.set_modal_open(help_overlay, true, null, null, false, true)
 
 func close_help() -> void:
@@ -198,6 +242,7 @@ func refresh_reward(
 				on_pick_offer.call(offer_idx)
 		)
 		_reward_cards_box.add_child(btn)
+	set_viewport_metrics(_viewport_size, _insets)
 
 func refresh_summary(summary_event: Dictionary, snapshot: Dictionary) -> void:
 	var src: Dictionary = summary_event if not summary_event.is_empty() else snapshot.get("summary", {})

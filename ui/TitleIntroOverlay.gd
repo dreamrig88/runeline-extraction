@@ -43,6 +43,7 @@ var _seeds := PackedVector2Array()
 var _wind := PackedVector2Array()
 var _depth := PackedFloat32Array()
 var _bokeh := GradientTexture2D.new()
+var _safe_bottom := 0
 
 func _ready() -> void:
 	name = "TitleIntroOverlay"
@@ -213,8 +214,15 @@ func _update_paper() -> void:
 	queue_redraw()
 	_storm.queue_redraw()
 
+func set_insets(insets: Dictionary) -> void:
+	_safe_bottom = maxi(0, int(insets.get("bottom", 0)))
+	_prompt.offset_top = -(85 + _safe_bottom)
+	_prompt.offset_bottom = -(59 + _safe_bottom)
+
 func _extent() -> Vector2:
-	return LOGO.get_size() * minf(size.x / 1280.0, size.y / 720.0) * 0.83 * (1.0 + 0.24 * minf(_progress, 1.0))
+	var portrait := size.y > size.x * 1.05
+	var fit := minf(size.x / 1280.0, size.y / 720.0) * (0.92 if portrait else 0.83)
+	return LOGO.get_size() * fit * (1.0 + 0.24 * minf(_progress, 1.0))
 
 func _draw() -> void:
 	if _progress >= 1.0:

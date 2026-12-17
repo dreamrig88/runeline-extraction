@@ -155,7 +155,8 @@ static func make_specimen_card(
 		stat = _specimen_stat(spec)
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(650, 94) if reward else Vector2(140, 68)
+	btn.custom_minimum_size = Vector2(0, 102) if reward else Vector2(140, 68)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if reward else Control.SIZE_SHRINK_BEGIN
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.tooltip_text = str(spec.desc)
@@ -204,7 +205,7 @@ static func make_specimen_card(
 		var desc := _card_label(column, str(spec.desc).rsplit("】", true, 1)[-1], 13, ThemeFactory.COL_INK_SOFT)
 		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_card_label(row, "0%d   →   " % (offer + 1), 16, blue)
+		_card_label(row, "0%d → " % (offer + 1), 15, blue)
 	else:
 		ThemeFactory.heading(_card_label(column, spec.name, 14, ink), 14)
 		_card_label(column, "%s·%s" % [role, stat], 11, Color.WHITE, badge_ink)

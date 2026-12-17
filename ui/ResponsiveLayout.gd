@@ -1,0 +1,174 @@
+class_name ResponsiveLayout
+extends RefCounted
+## Dual-orientation responsive layout manager for Desktop 16:9, Mobile Landscape, and Mobile Portrait.
+## Re-flows Battle HUD, Stage/Grid split, Bottom Command Dock, and modal bounds without bloating Main.gd.
+
+var _refs: Dictionary = {}
+var _portrait := false
+var _initialized := false
+
+func configure(refs: Dictionary) -> void:
+	_refs = refs
+	_initialized = false
+
+func is_portrait() -> bool:
+	return _portrait
+
+func apply(insets: Dictionary, viewport_size: Vector2) -> void:
+	if _refs.is_empty():
+		return
+	var portrait := bool(insets.get("portrait", viewport_size.y > viewport_size.x * 1.05))
+	var mode_changed := (not _initialized) or (portrait != _portrait)
+	_portrait = portrait
+	_initialized = true
+
+	var safe_margin: MarginContainer = _refs["safe_margin"]
+	var min_x := 6 if portrait else 8
+	var min_y := 4 if portrait else 6
+	safe_margin.add_theme_constant_override("margin_top", maxi(min_y, int(insets.get("top", 0))))
+	safe_margin.add_theme_constant_override("margin_bottom", maxi(min_y, int(insets.get("bottom", 0))))
+	safe_margin.add_theme_constant_override("margin_left", maxi(min_x, int(insets.get("left", 0))))
+	safe_margin.add_theme_constant_override("margin_right", maxi(min_x, int(insets.get("right", 0))))
+
+	var hub_view: HomeScreen = _refs["hub_view"]
+	hub_view.set_insets(insets)
+	var title_intro: TitleIntroOverlay = _refs["title_intro"]
+	title_intro.set_insets(insets)
+	var overlays: BattleOverlays = _refs["overlays"]
+	overlays.set_viewport_metrics(viewport_size, insets)
+	for panel in _refs.get("home_panels", []):
+		if is_instance_valid(panel) and panel.has_method("set_viewport_metrics"):
+			panel.set_viewport_metrics(viewport_size, insets)
+
+	var toast_lbl: Label = _refs["toast_lbl"]
+	toast_lbl.anchor_left = 0.05 if portrait else 0.25
+	toast_lbl.anchor_right = 0.95 if portrait else 0.75
+	toast_lbl.anchor_top = 0.145 if portrait else 0.08
+	toast_lbl.anchor_bottom = toast_lbl.anchor_top
+
+	var grid_board: RuneGridBoard = _refs["grid_board"]
+	grid_board.set_compact_layout(portrait)
+
+	if mode_changed:
+		_apply_battle_mode(portrait)
+	_tune_battle_proportions(portrait, viewport_size, insets)
+
+func _apply_battle_mode(portrait: bool) -> void:
+	var battle_view: VBoxContainer = _refs["battle_view"]
+	battle_view.add_theme_constant_override("separation", 4 if portrait else 6)
+
+	var hud_stack: VBoxContainer = _refs["hud_stack"]
+	var hud_row1: HBoxContainer = _refs["hud_row1"]
+	var hud_row2: HBoxContainer = _refs["hud_row2"]
+	var hud_row3: HBoxContainer = _refs["hud_row3"]
+	var top_wave: Label = _refs["top_wave"]
+	var top_hp: Label = _refs["top_hp"]
+	var top_mult: Label = _refs["top_mult"]
+	var telemetry: RichTextLabel = _refs["telemetry"]
+	var speed_btn: Button = _refs["speed_btn"]
+	var mute_btn: Button = _refs["mute_btn"]
+	var tut_btn: Button = _refs["tut_btn"]
+	var help_btn: Button = _refs["help_btn"]
+
+	hud_stack.add_theme_constant_override("separation", 3 if portrait else 0)
+	hud_row1.add_theme_constant_override("separation", 5 if portrait else 9)
+	hud_row2.add_theme_constant_override("separation", 8)
+	hud_row2.visible = portrait
+	hud_row3.visible = portrait
+
+	if portrait:
+		_place_children(hud_row1, [top_wave, speed_btn, mute_btn, tut_btn, help_btn])
+		_place_children(hud_row2, [top_hp, top_mult])
+		_place_children(hud_row3, [telemetry])
+		top_wave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top_wave.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		top_wave.clip_text = true
+		top_wave.add_theme_font_size_override("font_size", 13)
+		top_hp.custom_minimum_size = Vector2(118, 30)
+		top_hp.add_theme_font_size_override("font_size", 13)
+		top_mult.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top_mult.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		top_mult.add_theme_font_size_override("font_size", 13)
+		telemetry.custom_minimum_size = Vector2(0, 20)
+		telemetry.add_theme_font_size_override("normal_font_size", 12)
+		speed_btn.custom_minimum_size = Vector2(40, 30)
+		mute_btn.custom_minimum_size = Vector2(54, 30)
+		tut_btn.custom_minimum_size = Vector2(60, 30)
+		help_btn.custom_minimum_size = Vector2(30, 30)
+	else:
+		_place_children(hud_row1, [top_wave, top_hp, top_mult, telemetry, speed_btn, mute_btn, tut_btn, help_btn])
+		top_wave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		top_wave.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		top_wave.clip_text = false
+		top_wave.add_theme_font_size_override("font_size", 14)
+		top_hp.custom_minimum_size = Vector2(128, 34)
+		top_hp.add_theme_font_size_override("font_size", 14)
+		top_mult.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		top_mult.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		top_mult.add_theme_font_size_override("font_size", 14)
+		telemetry.custom_minimum_size = Vector2(280, 0)
+		telemetry.add_theme_font_size_override("normal_font_size", 14)
+		speed_btn.custom_minimum_size = Vector2(46, 28)
+		mute_btn.custom_minimum_size = Vector2(62, 28)
+		tut_btn.custom_minimum_size = Vector2(68, 28)
+		help_btn.custom_minimum_size = Vector2(30, 28)
+
+	var stage_split: BoxContainer = _refs["stage_split"]
+	var combat_frame: PanelContainer = _refs["combat_frame"]
+	var grid_panel: PanelContainer = _refs["grid_panel"]
+	stage_split.vertical = portrait
+	stage_split.add_theme_constant_override("separation", 4 if portrait else 0)
+	combat_frame.size_flags_stretch_ratio = 0.70 if portrait else 1.48
+	grid_panel.size_flags_stretch_ratio = 1.18 if portrait else 1.0
+
+	var bp_tag: Label = _refs["bp_tag"]
+	bp_tag.text = " + 蓝图 " if portrait else "  +  城后蓝图  "
+	for btn: Button in _refs["bp_save_btns"]:
+		btn.custom_minimum_size = Vector2(38, 30 if portrait else 25)
+	for btn: Button in _refs["bp_load_btns"]:
+		btn.custom_minimum_size = Vector2(46 if portrait else 52, 30 if portrait else 25)
+
+	var inspector_lbl: Label = _refs["inspector_lbl"]
+	inspector_lbl.custom_minimum_size = Vector2(0, 42 if portrait else 48)
+	var insure_btn: Button = _refs["insure_btn"]
+	var remove_btn: Button = _refs["remove_btn"]
+	insure_btn.custom_minimum_size = Vector2(76, 36 if portrait else 32)
+	remove_btn.custom_minimum_size = Vector2(54, 36 if portrait else 32)
+
+	var dock_box: BoxContainer = _refs["dock_box"]
+	var act_row: HBoxContainer = _refs["act_row"]
+	var bench_scroll: ScrollContainer = _refs["bench_scroll"]
+	var extract_btn: Button = _refs["extract_btn"]
+	var start_btn: Button = _refs["start_wave_btn"]
+	dock_box.vertical = portrait
+	dock_box.add_theme_constant_override("separation", 6 if portrait else 10)
+	bench_scroll.custom_minimum_size = Vector2(0, 74 if portrait else 78)
+	act_row.custom_minimum_size = Vector2(0, 62) if portrait else Vector2(360, 0)
+	extract_btn.custom_minimum_size = Vector2(0, 60) if portrait else Vector2(150, 74)
+	start_btn.custom_minimum_size = Vector2(0, 60) if portrait else Vector2(190, 74)
+	extract_btn.add_theme_font_size_override("font_size", 13 if portrait else 14)
+
+func _tune_battle_proportions(portrait: bool, viewport_size: Vector2, insets: Dictionary) -> void:
+	var combat_frame: PanelContainer = _refs["combat_frame"]
+	if not portrait:
+		combat_frame.custom_minimum_size = Vector2.ZERO
+		return
+	var safe_w := maxf(320.0, viewport_size.x - float(insets.get("left", 0)) - float(insets.get("right", 0)) - 12.0)
+	var safe_h := maxf(640.0, viewport_size.y - float(insets.get("top", 0)) - float(insets.get("bottom", 0)) - 8.0)
+	# Keep the combat lane naturally widescreen (around 1.75:1 - 2.05:1) so it never stretches vertically.
+	var target_h := clampf(safe_w / 1.88, 220.0, safe_h * 0.31)
+	combat_frame.custom_minimum_size = Vector2(0, roundf(target_h))
+
+static func _place_children(container: Control, nodes: Array) -> void:
+	for node in nodes:
+		var ctrl := node as Control
+		if ctrl == null:
+			continue
+		if ctrl.get_parent() != container:
+			if ctrl.get_parent() != null:
+				ctrl.get_parent().remove_child(ctrl)
+			container.add_child(ctrl)
+	for i in nodes.size():
+		var ctrl := nodes[i] as Control
+		if ctrl != null and ctrl.get_parent() == container:
+			container.move_child(ctrl, i)

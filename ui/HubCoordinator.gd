@@ -45,13 +45,17 @@ func _build_workshop(parent: Control, on_buy_upgrade: Callable) -> void:
 	var damage := panel.card(panel.body)
 	panel.label(damage, "500001   /   CORE ETCHING", 11, HomePanel.BLUE)
 	_dmg_title = panel.label(damage, "", 18, HomePanel.INK)
+	_dmg_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dmg_desc = panel.label(damage, "")
+	_dmg_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dmg_btn = panel.action(damage, "", true)
 	_dmg_btn.pressed.connect(func() -> void: on_buy_upgrade.call(500001))
 	var grid := panel.card(panel.body)
 	panel.label(grid, "500002   /   GRID EXPANSION", 11, HomePanel.BLUE)
 	_grid_title = panel.label(grid, "", 18, HomePanel.INK)
+	_grid_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_grid_desc = panel.label(grid, "")
+	_grid_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_grid_btn = panel.action(grid, "", true)
 	_grid_btn.pressed.connect(func() -> void: on_buy_upgrade.call(500002))
 

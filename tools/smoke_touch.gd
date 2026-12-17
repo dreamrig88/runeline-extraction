@@ -46,20 +46,46 @@ func _fail(reason: String) -> bool:
 
 func exercise(main: Control) -> bool:
 	var adapter := preload("res://platform/PlatformAdapter.gd")
-	for pixels: Vector2 in [Vector2(1280, 720), Vector2(2340, 1080), Vector2(1024, 768), Vector2(720, 1280)]:
-		var safe := Rect2(54, 17, pixels.x - 90, pixels.y - 47)
+	for pixels: Vector2 in [Vector2(1280, 720), Vector2(2340, 1080), Vector2(1024, 768), Vector2(720, 1280), Vector2(390, 844), Vector2(844, 390)]:
+		var safe := Rect2(54, 17, pixels.x - 90, pixels.y - 47) if pixels.x >= pixels.y else Rect2(0, 54, pixels.x, pixels.y - 88)
 		var layout := adapter.safe_layout(pixels, safe)
-		var scale: float = minf(pixels.x / 1280, pixels.y / 720) * layout.factor
+		var scale: float = minf(pixels.x / 1280.0, pixels.y / 720.0) * layout.factor
 		var usable := pixels / scale - Vector2(layout.left + layout.right, layout.top + layout.bottom)
-		if usable.x < 1278 or usable.y < 718 or layout.left * scale < 53.99:
-			return _fail("physical safe area must contain the logical playfield")
+		var design: Vector2 = layout.design
+		if usable.x < design.x - 2.0 or usable.y < design.y - 2.0:
+			return _fail("physical safe area must contain the logical playfield for %s" % pixels)
+		if safe.position.x > 0.0 and layout.left * scale < safe.position.x - 0.05:
+			return _fail("left safe inset undersized for %s" % pixels)
+		if safe.position.y > 0.0 and layout.top * scale < safe.position.y - 0.05:
+			return _fail("top safe inset undersized for %s" % pixels)
 	var home: HomeScreen = main._hub_view
 	home.set_insets({"left": 64, "top": 24, "right": 48, "bottom": 32})
 	var visible := Rect2(64, 24, home.size.x - 112, home.size.y - 56)
 	for widget in [home._left, home._right, home.launch, home.workshop, home.archive, home.settings, home.leave]:
 		if not visible.encloses(widget.get_rect()):
 			return _fail("home action outside the safe area")
+	var orig_size := main.size
+	main.size = Vector2(540, 1168)
+	var p_insets := {"left": 0, "top": 62, "right": 0, "bottom": 42, "portrait": true}
+	main._responsive.apply(p_insets, main.size)
+	await main.get_tree().process_frame
+	await main.get_tree().process_frame
+	var p_visible := Rect2(0, 62, 540, 1168 - 104)
+	for widget in [home._left, home._right, home.launch, home.workshop, home.archive, home.settings, home.leave]:
+		if not p_visible.encloses(widget.get_rect()):
+			return _fail("portrait home widget %s outside safe area: %s" % [widget.name, widget.get_rect()])
+	if not main._layout_refs["stage_split"].vertical or not main._layout_refs["dock_box"].vertical:
+		return _fail("portrait battle view must switch to vertical stack")
+	var cs_sz: Vector2 = main._combat_stage.size
+	if cs_sz.y <= 1.0 or cs_sz.x / cs_sz.y < 1.35 or cs_sz.x / cs_sz.y > 2.45:
+		return _fail("portrait combat stage aspect distorted: %s" % cs_sz)
+	var p_cell: float = float(main._grid_board._board_metrics()["cell"])
+	if p_cell < 44.0:
+		return _fail("portrait grid cell too small: %s" % p_cell)
+	main.size = orig_size
 	main._apply_safe_area_margins()
+	await main.get_tree().process_frame
+	await main.get_tree().process_frame
 	_view = main.get_viewport()
 	_board = main._grid_board
 	var sim: SimWorld = main._sim

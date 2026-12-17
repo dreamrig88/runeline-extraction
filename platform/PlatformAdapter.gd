@@ -21,19 +21,27 @@ func get_platform_tag() -> String:
 		return "ANDROID_APK"
 	return "DESKTOP_" + OS.get_name().to_upper()
 
+const DESIGN_LANDSCAPE := Vector2(1280.0, 720.0)
+const DESIGN_PORTRAIT := Vector2(540.0, 960.0)
+
+static func is_portrait_size(pixels: Vector2) -> bool:
+	return pixels.x > 0.0 and pixels.y > pixels.x * 1.05
+
 # Safe rectangles from the display are physical pixels. Web CSS reports fractions
 # so devicePixelRatio, page zoom and Godot's internal canvas resolution can differ.
 func get_safe_area_insets() -> Dictionary:
 	var window := get_window()
 	var pixels := Vector2(DisplayServer.window_get_size())
+	if pixels.x <= 1.0 or pixels.y <= 1.0:
+		pixels = Vector2(window.size)
 	var safe := Rect2(DisplayServer.get_display_safe_area())
 	if OS.has_feature("web"):
 		safe = Rect2(Vector2.ZERO, pixels)
 		var js_window = JavaScriptBridge.get_interface("window")
 		if js_window and js_window.runelineSafeArea:
 			var edges = js_window.runelineSafeArea()
-			var begin := Vector2(edges[0], edges[1]) * pixels
-			safe = Rect2(begin, pixels - begin - Vector2(edges[2], edges[3]) * pixels)
+			var begin := Vector2(float(edges[0]), float(edges[1])) * pixels
+			safe = Rect2(begin, pixels - begin - Vector2(float(edges[2]), float(edges[3])) * pixels)
 	elif not OS.has_feature("mobile"):
 		# Desktop work areas are monitor-relative, not window-relative.
 		safe = Rect2(Vector2.ZERO, pixels)
@@ -43,17 +51,21 @@ func get_safe_area_insets() -> Dictionary:
 	return layout
 
 static func safe_layout(pixels: Vector2, safe: Rect2) -> Dictionary:
+	var portrait := is_portrait_size(pixels)
+	var design := DESIGN_PORTRAIT if portrait else DESIGN_LANDSCAPE
 	safe = safe.intersection(Rect2(Vector2.ZERO, pixels))
-	if not safe.has_area():
-		return {"top": 0, "bottom": 0, "left": 0, "right": 0, "factor": 1.0}
-	var base := minf(pixels.x / 1280, pixels.y / 720)
-	var fit := minf(safe.size.x / 1280, safe.size.y / 720)
+	if not safe.has_area() or pixels.x <= 0.0 or pixels.y <= 0.0:
+		return {"top": 0, "bottom": 0, "left": 0, "right": 0, "factor": 1.0, "portrait": portrait, "design": design}
+	var base := minf(pixels.x / DESIGN_LANDSCAPE.x, pixels.y / DESIGN_LANDSCAPE.y)
+	var fit := minf(safe.size.x / design.x, safe.size.y / design.y)
 	return {
 		"top": ceili(safe.position.y / fit),
 		"bottom": ceili((pixels.y - safe.end.y) / fit),
 		"left": ceili(safe.position.x / fit),
 		"right": ceili((pixels.x - safe.end.x) / fit),
 		"factor": fit / base,
+		"portrait": portrait,
+		"design": design,
 	}
 
 func load_json_resource(res_path: String) -> Dictionary:

@@ -15,6 +15,10 @@ var _values: Array[Label] = []
 var _slots: Array[Label] = []
 var _hash: Label
 var _reset: Button
+var _metrics_grid: GridContainer
+var _paths_grid: GridContainer
+var _slots_box: BoxContainer
+var _footer_box: BoxContainer
 var _armed := false
 
 func _init() -> void:
@@ -23,14 +27,15 @@ func _init() -> void:
 	var info := VBoxContainer.new()
 	body.add_child(info)
 	_storage = label(info, "", 14, INK)
+	_storage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_timestamp = label(info, "", 13)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	body.add_child(grid)
+	_metrics_grid = GridContainer.new()
+	_metrics_grid.columns = 4
+	_metrics_grid.add_theme_constant_override("h_separation", 8)
+	_metrics_grid.add_theme_constant_override("v_separation", 8)
+	body.add_child(_metrics_grid)
 	for i in METRICS.size():
-		var tile := card(grid, 8)
+		var tile := card(_metrics_grid, 8)
 		var header := HBoxContainer.new()
 		tile.add_child(header)
 		label(header, METRICS[i], 13).size_flags_horizontal = SIZE_EXPAND_FILL
@@ -40,31 +45,45 @@ func _init() -> void:
 		ThemeFactory.heading(value, 20, 1)
 		_values.append(value)
 	_collection = label(body, "", 14, INK)
+	_collection.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ThemeFactory.heading(_collection, 14, 1)
 	_catalog = label(body, "", 13, BLUE)
 	_catalog.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var paths := HBoxContainer.new()
-	paths.add_theme_constant_override("separation", 8)
-	body.add_child(paths)
+	_paths_grid = GridContainer.new()
+	_paths_grid.columns = 4
+	_paths_grid.add_theme_constant_override("h_separation", 8)
+	_paths_grid.add_theme_constant_override("v_separation", 8)
+	body.add_child(_paths_grid)
 	for title in Guide.PATHS:
-		var tile := card(paths, 8)
+		var tile := card(_paths_grid, 8)
 		label(tile, title, 13, INK)
 		_milestones.append(label(tile, "", 14))
 	ThemeFactory.heading(label(body, "阵眼蓝图    //    BLUEPRINTS", 14, INK), 14, 1)
-	var slots := HBoxContainer.new()
-	slots.add_theme_constant_override("separation", 8)
-	body.add_child(slots)
+	_slots_box = BoxContainer.new()
+	_slots_box.add_theme_constant_override("separation", 8)
+	body.add_child(_slots_box)
 	for i in 3:
-		_slots.append(label(card(slots, 10), "", 13))
-	var footer := HBoxContainer.new()
-	body.add_child(footer)
-	_hash = label(footer, "", 13, SLATE)
+		_slots.append(label(card(_slots_box, 10), "", 13))
+	_footer_box = BoxContainer.new()
+	_footer_box.add_theme_constant_override("separation", 8)
+	body.add_child(_footer_box)
+	_hash = label(_footer_box, "", 13, SLATE)
 	_hash.size_flags_horizontal = SIZE_EXPAND_FILL
-	_reset = action(footer, "重置档案")
+	_hash.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reset = action(_footer_box, "重置档案")
 	_reset.add_theme_color_override("font_color", Color("9c2947"))
 	_reset.add_theme_color_override("font_focus_color", Color("9c2947"))
 	_reset.pressed.connect(_request_reset)
 	visibility_changed.connect(_disarm)
+
+func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
+	var avail_w := maxf(300.0, viewport_size.x - float(insets.get("left", 0)) - float(insets.get("right", 0)) - 20.0)
+	var narrow := avail_w < 640.0
+	_metrics_grid.columns = 2 if narrow else 4
+	_paths_grid.columns = 2 if narrow else 4
+	_slots_box.vertical = narrow
+	_footer_box.vertical = narrow
+	super.set_viewport_metrics(viewport_size, insets)
 
 func _disarm() -> void:
 	_armed = false

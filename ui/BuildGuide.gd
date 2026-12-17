@@ -64,7 +64,11 @@ static func decorate(button: Button, hint: Dictionary, reward: bool) -> void:
 	if linked:
 		badge.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, 0, 0, 1))
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if reward:
+		badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(badge)
 
 

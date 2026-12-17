@@ -161,13 +161,14 @@ func sync_enemies_from_snapshot(snap_enemies: Array) -> void:
 	queue_redraw()
 
 func _turret_pivot(slot: int) -> Vector2:
-	return Vector2(ceilf(size.x * GATE_FACE_RATIO) + 8.0, size.y * MUZZLE_Y_RATIOS[slot])
+	return Vector2(ceilf(size.x * GATE_FACE_RATIO) + 8.0 * CombatStageRenderer.stage_scale(size), size.y * MUZZLE_Y_RATIOS[slot])
 
 func _turret_tip(slot: int) -> Vector2:
+	var sc := CombatStageRenderer.stage_scale(size)
 	var piv := _turret_pivot(slot)
 	var ang: float = _muzzle_angle[slot]
-	var recoil: float = _muzzle_recoil[slot] * (16.0 if slot == 1 else 10.0)
-	var length: float = TURRET_LENGTHS[slot] - recoil
+	var recoil: float = _muzzle_recoil[slot] * (16.0 if slot == 1 else 10.0) * sc
+	var length: float = TURRET_LENGTHS[slot] * sc - recoil
 	return piv + Vector2.from_angle(ang) * length
 
 func _trigger_hitstop(dur: float, min_cd: float) -> void:
@@ -377,7 +378,7 @@ func bind_hud_gauge(gauge: Control) -> void:
 
 func _enemy_screen_pos(e: Dictionary) -> Vector2:
 	var progress := clampf(float(int(e["lane_pos_milli"])) / float(maxi(1, _lane_length_milli)), 0.0, 1.0)
-	var start := minf(size.x * SPAWN_X_RATIO, size.x - Plates.extent(e) * 0.48)
+	var start := minf(size.x * SPAWN_X_RATIO, size.x - Plates.extent(e) * CombatStageRenderer.stage_scale(size) * 0.48)
 	return Vector2(lerpf(start, size.x * (GATE_FACE_RATIO + 0.15), progress), size.y * float(e.y_lane))
 
 func _draw() -> void:
@@ -410,7 +411,7 @@ func _draw_ground_shadows() -> void:
 		var enemy: Dictionary = _enemies[uid]
 		var airborne := int(enemy.enemy_id) in [400003, 400004, 400006, 400008, 400010]
 		var ground := _enemy_screen_pos(enemy)
-		var extent := Plates.extent(enemy)
+		var extent := Plates.extent(enemy) * CombatStageRenderer.stage_scale(size)
 		ground.y = size.y * 0.72 if airborne else ground.y + extent * 0.40
 		draw_set_transform(_current_shake + ground, 0.0, Vector2(1.0, 0.24))
 		draw_circle(Vector2.ZERO, extent * (0.36 if airborne else 0.42), Color(ThemeFactory.COL_INK, 0.21))
@@ -428,7 +429,7 @@ func _draw_enemies() -> void:
 	for uid in sorted_uids:
 		var e: Dictionary = _enemies[uid]
 		var eid := int(e["enemy_id"])
-		var dst := _plates.draw(self, _enemy_textures[eid], e, _enemy_screen_pos(e), _current_shake, _anim_time)
+		var dst := _plates.draw(self, _enemy_textures[eid], e, _enemy_screen_pos(e), _current_shake, _anim_time, CombatStageRenderer.stage_scale(size))
 		if eid != _boss_id:
 			_draw_enemy_meter(e, dst, bool(e.is_elite), font)
 
@@ -473,8 +474,8 @@ func _draw_enemy_meter(e: Dictionary, model: Rect2, elite: bool, font: Font) -> 
 		draw_string(font, tag.position + Vector2(0, 12), _enemy_defs[int(e.enemy_id)].name, HORIZONTAL_ALIGNMENT_CENTER, int(tag.size.x), 11, paper)
 
 func _draw_boss_banner(boss: Dictionary, font: Font) -> void:
-	var w := minf(448, size.x * 0.72)
-	var origin := Vector2(roundf((size.x * (1.0 + GATE_FACE_RATIO) - w) * 0.5), 12)
+	var w := minf(448.0, size.x * (0.70 if CombatStageRenderer.stage_scale(size) < 0.85 else 0.72))
+	var origin := Vector2(roundf(maxf(size.x * GATE_FACE_RATIO + 14.0, (size.x * (1.0 + GATE_FACE_RATIO) - w) * 0.5)), 8 if CombatStageRenderer.stage_scale(size) < 0.85 else 12)
 	var box := Rect2(origin, Vector2(w, 60))
 	draw_rect(Rect2(origin + Vector2(3, 3), box.size), ThemeFactory.COL_KLEIN)
 	draw_rect(box, ThemeFactory.COL_INK)
@@ -507,9 +508,10 @@ func _draw_overlay_hud() -> void:
 	var state_tag := "L I V E    /    轨道激光阵列交火中" if _in_combat else "S T A N D B Y    /    城门整备中"
 	var tag_bg := ThemeFactory.COL_CRIMSON if _in_combat else ThemeFactory.COL_PAPER_CARD
 	var tag_fg := ThemeFactory.COL_WHITE if _in_combat else ThemeFactory.COL_INK
-	draw_rect(Rect2(14, 14, 244, 24), ThemeFactory.COL_INK, true)
-	draw_rect(Rect2(11, 11, 244, 24), tag_bg, true)
-	draw_rect(Rect2(11, 11, 244, 24), ThemeFactory.COL_INK, false, 1.5)
+	var bw := minf(244.0, maxf(188.0, size.x * (1.0 - GATE_FACE_RATIO) - 24.0))
+	draw_rect(Rect2(14, 14, bw, 24), ThemeFactory.COL_INK, true)
+	draw_rect(Rect2(11, 11, bw, 24), tag_bg, true)
+	draw_rect(Rect2(11, 11, bw, 24), ThemeFactory.COL_INK, false, 1.5)
 	draw_rect(Rect2(11, 11, 5, 24), ThemeFactory.COL_INK if _in_combat else ThemeFactory.COL_KLEIN, true)
-	draw_string(font, Vector2(22, 27), state_tag, HORIZONTAL_ALIGNMENT_LEFT, 216, 12, tag_fg)
-	ThemeFactory.registration(self, Vector2(241, 23), tag_fg)
+	draw_string(font, Vector2(22, 27), state_tag, HORIZONTAL_ALIGNMENT_LEFT, int(bw - 28.0), 11 if bw < 220.0 else 12, tag_fg)
+	ThemeFactory.registration(self, Vector2(bw - 3.0, 23), tag_fg)

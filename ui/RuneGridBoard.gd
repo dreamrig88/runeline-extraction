@@ -45,6 +45,7 @@ var _last_hover_cell: int = -1
 var _link_time: float = 0.0
 var _juice: GridJuiceLayer
 var _geometry := {}
+var _compact := false
 
 func _ready() -> void:
 	resized.connect(func() -> void: _geometry = {})
@@ -169,14 +170,21 @@ func _process(delta: float) -> void:
 		_link_time += delta
 		queue_redraw()
 
+func set_compact_layout(compact: bool) -> void:
+	if _compact == compact:
+		return
+	_compact = compact
+	_geometry = {}
+	queue_redraw()
+
 func _board_metrics() -> Dictionary:
 	if not _geometry.is_empty():
 		return _geometry
 	var cols := maxi(1, _max_col - _min_col + 1)
 	var rows := maxi(1, _max_row - _min_row + 1)
-	var gap := 7.0 if cols <= 3 else (5.0 if cols <= 5 else 4.0)
-	var pad_x := 22.0
-	var pad_y := 18.0
+	var gap := (5.0 if cols <= 3 else (4.0 if cols <= 5 else 3.0)) if _compact else (7.0 if cols <= 3 else (5.0 if cols <= 5 else 4.0))
+	var pad_x := 11.0 if _compact else 22.0
+	var pad_y := 10.0 if _compact else 18.0
 	var avail_w := maxf(120.0, size.x - pad_x * 2.0)
 	var avail_h := maxf(120.0, size.y - pad_y * 2.0)
 	var cell_w := (avail_w - gap * float(cols - 1)) / float(cols)
@@ -184,7 +192,7 @@ func _board_metrics() -> Dictionary:
 	var cell_sz := floorf(clampf(minf(cell_w, cell_h), 38.0, 114.0))
 	var total_w := cell_sz * float(cols) + gap * float(cols - 1)
 	var total_h := cell_sz * float(rows) + gap * float(rows - 1)
-	var origin := Vector2(floorf((size.x - total_w) * 0.5 + 4.0), floorf((size.y - total_h) * 0.5))
+	var origin := Vector2(floorf((size.x - total_w) * 0.5 + (0.0 if _compact else 4.0)), floorf((size.y - total_h) * 0.5))
 	_geometry = {"cols": cols, "rows": rows, "cell": cell_sz, "gap": gap, "origin": origin, "total_w": total_w, "total_h": total_h}
 	return _geometry
 

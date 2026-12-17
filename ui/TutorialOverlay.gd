@@ -160,8 +160,12 @@ func _layout() -> void:
 	var center := size * 0.5
 	if _anchor:
 		center = _anchor.get_global_rect().get_center() - global_position
+	_card.custom_minimum_size.x = minf(444.0, maxf(280.0, size.x - 24.0))
 	_card.size = _card.get_combined_minimum_size()
-	_card.position = (center - _card.size * 0.5).round()
+	var pos := (center - _card.size * 0.5).round()
+	pos.x = clampf(pos.x, 12.0, maxf(12.0, size.x - _card.size.x - 12.0))
+	pos.y = clampf(pos.y, 12.0, maxf(12.0, size.y - _card.size.y - 12.0))
+	_card.position = pos
 	var holes: Array[Rect2] = []
 	for target in _targets:
 		if not is_instance_valid(target) or not target.is_visible_in_tree():

@@ -16,6 +16,7 @@
 - **验证入口**　`tools/smoke_ui.gd` 联跑 `smoke_touch.gd` 和 `smoke_builds.gd`。收藏与流派记录从 M3 起写入本机界面偏好，重置档案会同步清空。回放及 SaveV2 格式未变。
 - **M3 回归**　`f684df5` 完成双模式输入。三种策略各跑 3,000 局，异常种子为零，首波早撤、精炼深潜、火力优先失守率依次为 0%、40.00%、10.33%。两种深潜策略在 30 组档案中的半小时净收益都超过早撤。Windows 实机使用独立满解封档案与种子 `2026121302`，在 1280×720 下核对第 8 波交火和第 10 波 Boss。密集命中按目标区分普攻与暴击合计，跳字按实际字宽避让。
 
+- **2026-12-17（手机端全场景响应式适配）**：升级 `PlatformAdapter.safe_layout()` 支持双朝向虚拟分辨率（横屏 `1280×720` / 竖屏 `540×960`）与 Web CSS `env(safe-area-inset-*)` 零畸变安全区映射；新增 `ui/ResponsiveLayout.gd` 实现竖屏「顶部三行精简 HUD → 上区等比横向战场 → 中区铺宽大格阵眼 → 下区拇指暂存与主按钮」原生上下分栏；适配 `TitleIntroOverlay`、`HomeScreen` + `HomeParallaxStage`（A03 蓝窗灵鲸完整全幅居中展示 + 2×2 卡片矩阵）、`CombatStage`/`CombatStageRenderer`/`CombatPlates` 比例自适应以及全部弹窗（奖励/结算/手册/改装/档案/教学）窄屏滚动与重排；桌面 `1280×720` 零回退。
 - **2026-12-17（M1 期间音频更新）**：雪原封面、主页、战斗各用独立循环 MP3，支持风雪切入、返回封面、战斗结算及静音恢复。19 条音效继续由 `tools/gen_audio.py` 维护，母带处理参数见 `docs/rules/03_art_and_audio_bible.md`。
 - **2026-12-16（第二波：`M1-2 ~ M1-5` 收官 + `M2-1` 战斗打击感与网格操作手感，分支 `feat/m1-decompose-m2-feel`）**：
   1. **`M1-2 ~ M1-4`**：从 `scenes/Main.gd`（原 1,541 行）依次拆出 `ui/TutorialController.gd`（141 行）、`ui/BattleOverlays.gd`（223 行）、`ui/BenchTrayPanel.gd`（220 行）、`ui/HubCoordinator.gd`（169 行）、`ui/BattleInspector.gd`（145 行），将 `Main.gd` 压降至 **826 行**（水位线锁紧至 **850**），同步清理死代码 `_hub_agent_tex` 与 3 张旧时代历史遗留图（`agent_01_neutral.png` / `cover_monolith.png` / `cover_workshop.png`）。
