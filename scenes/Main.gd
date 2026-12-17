@@ -722,6 +722,7 @@ func _refresh_all_views() -> void:
 		_tutorial_ctrl.check_phase(phase)
 
 func _refresh_battle_view(phase: String) -> void:
+	_combat_stage.sync_links(_last_links)
 	var h := BattleInspector.refresh_battle_header(
 		_top_wave_lbl, _top_hp_lbl, _top_mult_lbl, _start_wave_btn, _speed_btn, _extract_btn,
 		_bp_save_btns, _bp_load_btns, _last_snapshot, _wave_map, _data["rules"])

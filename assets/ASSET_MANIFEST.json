@@ -39,6 +39,22 @@
         "assets/art/home_layers/layer_3_orbits.png"
       ],
       "description": "现行 ComfyUI 管线（NoobAI-XL + GameArtTile + 制作人 众生行记·Folio A03_蓝窗标本 FolioPlate/FolioImpose/FolioPrint #0E2EFF），产出四方无缝风雪流场贴图与 4 层 2.5D 主页透明视差层（默认不覆盖锁定原画，仅 --apply-home-world 显式落盘）"
+    },
+    "tools/gen_comfy_combat_sprites.py": {
+      "outputs": [
+        "assets/art/combat/enemy_400001.png",
+        "assets/art/combat/enemy_400002.png",
+        "assets/art/combat/enemy_400003.png",
+        "assets/art/combat/enemy_400004.png",
+        "assets/art/combat/enemy_400005.png",
+        "assets/art/combat/enemy_400006.png",
+        "assets/art/combat/enemy_400007.png",
+        "assets/art/combat/enemy_400008.png",
+        "assets/art/combat/enemy_400009.png",
+        "assets/art/combat/enemy_400010.png",
+        "assets/art/combat/prism_railgun.png"
+      ],
+      "description": "NoobAI-XL + BiRefNet + FolioPlate · 十种机械敌人与灵纹棱镜主炮，透明 RGBA"
     }
   },
   "archived_generators": [
@@ -142,11 +158,25 @@
       "assets/shaders/metallic_plaque.gdshader",
       "assets/shaders/portal_match_cut.gdshader",
       "assets/shaders/snow_submersion.gdshader",
-      "assets/shaders/ui_blur_backdrop.gdshader"
+      "assets/shaders/ui_blur_backdrop.gdshader",
+      "assets/shaders/combat_flash.gdshader"
     ],
     "fonts": [
       "assets/fonts/DeskSansSC.ttf",
       "assets/fonts/OFL.txt"
+    ],
+    "combat": [
+      "assets/art/combat/enemy_400001.png",
+      "assets/art/combat/enemy_400002.png",
+      "assets/art/combat/enemy_400003.png",
+      "assets/art/combat/enemy_400004.png",
+      "assets/art/combat/enemy_400005.png",
+      "assets/art/combat/enemy_400006.png",
+      "assets/art/combat/enemy_400007.png",
+      "assets/art/combat/enemy_400008.png",
+      "assets/art/combat/enemy_400009.png",
+      "assets/art/combat/enemy_400010.png",
+      "assets/art/combat/prism_railgun.png"
     ]
   },
   "legacy_assets": []

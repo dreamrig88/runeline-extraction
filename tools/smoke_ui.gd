@@ -78,6 +78,10 @@ func _exercise_ui() -> bool:
 		return false
 	if not _assert_ok(main._combat_stage._bg_textures.size() == 3, "Expected 3 combat stage biome textures"):
 		return false
+	for spec in main._data.waves.enemies:
+		var texture: Texture2D = main._combat_stage._enemy_textures[int(spec.id)]
+		if not _assert_ok(texture.resource_path.begins_with("res://assets/art/combat/"), "Missing combat PNG"):
+			return false
 	if not _assert_ok(main._grid_board._icons.size() >= 24, "Expected >= 24 SVG icons loaded"):
 		return false
 

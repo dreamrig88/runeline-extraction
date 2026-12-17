@@ -4,6 +4,7 @@ extends RefCounted
 
 const MAX_PARTICLES := 380
 
+var echoes: Array[Dictionary] = []
 var beams: Array[Dictionary] = []
 var chains: Array[Dictionary] = []
 var flares: Array[Dictionary] = []
@@ -74,6 +75,7 @@ func init_ambient_motes() -> void:
 
 func clear() -> void:
 	beams.clear()
+	echoes.clear()
 	chains.clear()
 	flares.clear()
 	slashes.clear()
@@ -95,7 +97,7 @@ func spawn_line_dissipation(p0: Vector2, p1: Vector2, col: Color, count: int, sh
 		var frac := (float(i) + randf_range(0.0, 0.9)) / float(maxi(1, count))
 		var base_pos := p0.lerp(p1, frac) + perp * randf_range(-7.0, 7.0)
 		var drift := Vector2(randf_range(-24.0, 20.0), randf_range(-44.0, -8.0)) + perp * randf_range(-24.0, 24.0)
-		var life := randf_range(0.58, 1.12)
+		var life := randf_range(0.27, 0.39)
 		var pcol := col if randf() < 0.65 else (ThemeFactory.COL_INK if randf() < 0.55 else Color.WHITE)
 		_push_particle({
 			"pos": base_pos,
@@ -148,9 +150,10 @@ func spawn_aperture_rings(src: Vector2, aim_dir: Vector2, col: Color) -> void:
 			"max_ttl": 0.22,
 		}, 48)
 
-func add_beam(from_pos: Vector2, to_pos: Vector2, col: Color, width: float, shape: String, ttl: float = 0.20) -> void:
+func add_beam(from_pos: Vector2, to_pos: Vector2, col: Color, width: float, shape: String, mid: int) -> void:
+	var ttl := 0.23 if mid in [200201, 200205] else 0.19
 	_push_capped(beams, {
-		"from_pos": from_pos,
+		"mid": mid, "from_pos": from_pos,
 		"to_pos": to_pos,
 		"color": col,
 		"ttl": ttl,
@@ -159,6 +162,10 @@ func add_beam(from_pos: Vector2, to_pos: Vector2, col: Color, width: float, shap
 		"shape": shape,
 		"dissipated": false,
 	}, 64)
+
+func shatter(pos: Vector2, tex: Texture2D, size: float) -> void:
+	_push_capped(echoes, {"pos": pos, "tex": tex, "size": size, "ttl": 0.27}, 16)
+	spawn_burst_dissipation(pos, ThemeFactory.COL_KLEIN, 12, 164, "dot")
 
 func add_chain(pts: Array[Vector2], col: Color, ttl: float = 0.20) -> void:
 	_push_capped(chains, {"pts": pts, "color": col, "ttl": ttl, "max_ttl": ttl, "dissipated": false}, 24)
@@ -174,26 +181,38 @@ func add_slash(pos: Vector2, length: float, col: Color, ttl: float = 0.26) -> vo
 
 func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_val: float = 1.0, is_badge: bool = false) -> void:
 	var adj := pos
-	var bumps := 0
+	# Use rectangular footprints for stamps. Only coalesce rapid hits on the same target.
 	for existing in popups:
-		if float(existing["ttl"]) > float(existing["max_ttl"]) * 0.55 and Vector2(existing["pos"]).distance_to(adj) < 28.0:
-			bumps += 1
-			adj.y -= 19.0
-			adj.x += 12.0 if (bumps % 2 == 1) else -10.0
-			if bumps >= 3:
+		if existing.text == text and existing.origin.distance_to(pos) < 32 and existing.ttl > ttl - 0.12:
+			existing.count += 1
+			return
+	for lane in 6:
+		var busy := false
+		for existing in popups:
+			var delta := Vector2(existing.pos) - adj
+			if absf(delta.x) < (108 if is_badge or existing.badge else 45) and absf(delta.y) < 29:
+				busy = true
 				break
-	adj.y = maxf(24.0, adj.y)
-	_push_capped(popups, {"pos": adj, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge}, 48)
+		if not busy:
+			break
+		adj.y -= 31
+		if adj.y < 106:
+			adj = Vector2(pos.x - 115, pos.y)
+	_push_capped(popups, {"pos": adj, "origin": pos, "count": 1, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge}, 48)
 
 func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: float, hp_ratio: float) -> void:
 	for m in ambient_motes:
 		m["u"] = fposmod(float(m["u"]) + float(m["vx"]) * delta, 1.0)
 		m["v"] = fposmod(float(m["v"]) + float(m["vy"]) * delta, 1.0)
 
+	for i in range(echoes.size() - 1, -1, -1):
+		echoes[i].ttl -= delta
+		if echoes[i].ttl <= 0:
+			echoes.remove_at(i)
 	for i in range(beams.size() - 1, -1, -1):
 		var b: Dictionary = beams[i]
 		b["ttl"] = float(b["ttl"]) - delta
-		if not bool(b["dissipated"]) and float(b["ttl"]) <= float(b["max_ttl"]) * 0.45:
+		if not bool(b["dissipated"]) and float(b["ttl"]) <= 0.0:
 			b["dissipated"] = true
 			spawn_line_dissipation(b["from_pos"], b["to_pos"], b["color"], 20, str(b["shape"]))
 		if float(b["ttl"]) <= 0.0:
@@ -264,7 +283,7 @@ func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: 
 
 func draw_dust(canvas: Control, stage_size: Vector2, gate_face_ratio: float) -> void:
 	for m in ambient_motes:
-		var pos := Vector2(float(m.u) * stage_size.x * (gate_face_ratio - 0.04), float(m.v) * stage_size.y)
+		var pos := Vector2(stage_size.x * lerpf(gate_face_ratio + 0.04, 1.0, m.u), float(m.v) * stage_size.y)
 		var col := ThemeFactory.COL_KLEIN if bool(m.blue) else ThemeFactory.COL_INK
 		var opacity := float(m.alpha) * sin(float(m.v) * PI)
 		canvas.draw_circle(pos, float(m.r) * 0.75, Color(col, opacity))
@@ -272,6 +291,11 @@ func draw_dust(canvas: Control, stage_size: Vector2, gate_face_ratio: float) -> 
 			canvas.draw_circle(pos + Vector2(4, -4), 0.9, Color(col, opacity * 0.6))
 
 func draw_fx(canvas: Control) -> void:
+	for echo in echoes:
+		var a := float(echo.ttl) / 0.27
+		var side := float(echo.size) * (1.23 - a * 0.23)
+		var corner: Vector2 = echo.pos - Vector2.ONE * side * 0.5
+		canvas.draw_texture_rect(echo.tex, Rect2(corner, Vector2.ONE * side), false, Color(0.16, 0.46, 1, a * 0.78))
 	for pt in dissipate_particles:
 		var a := clampf(float(pt["ttl"]) / float(pt["max_ttl"]), 0.0, 1.0)
 		var col: Color = pt["color"]
@@ -279,7 +303,9 @@ func draw_fx(canvas: Control) -> void:
 		var p: Vector2 = pt["pos"]
 		var shape := str(pt["shape"])
 		var c := col * Color(1, 1, 1, a * 0.94)
-		if shape == "shard":
+		if shape == "dot":
+			canvas.draw_circle(p, sz * 0.65, c)
+		elif shape == "shard":
 			var r: float = float(pt["rot"])
 			var pts := PackedVector2Array([
 				p + Vector2(cos(r), sin(r)) * sz * 1.5,
@@ -330,9 +356,24 @@ func draw_fx(canvas: Control) -> void:
 		var a := clampf(float(b["ttl"]) / float(b["max_ttl"]), 0.0, 1.0)
 		var col: Color = b["color"]
 		var w: float = float(b["width"])
-		canvas.draw_line(b["from_pos"], b["to_pos"], col * Color(1, 1, 1, a * 0.34), w * 3.6)
-		canvas.draw_line(b["from_pos"], b["to_pos"], col * Color(1, 1, 1, a * 0.92), w * 1.55)
-		canvas.draw_line(b["from_pos"], b["to_pos"], Color.WHITE * Color(1, 1, 1, a), maxf(1.5, w * 0.65))
+		var start: Vector2 = b.from_pos
+		var end: Vector2 = b.to_pos
+		var dir := start.direction_to(end)
+		if b.mid in [200202, 200204, 200206]:
+			# Fan out from the same muzzle, then leave short tapering streaks.
+			end = start.lerp(end, minf(1, (1 - a) * 2.25))
+			start = start.lerp(end, clampf(1.3 - a * 1.5, 0, 1))
+			draw_cross_flare(canvas, end, 11, 6, Color(col, a))
+			if b.mid == 200204:
+				canvas.draw_arc(b.to_pos, 56 * (1 - a), 0, TAU, 24, Color(col, a), 4, true)
+		elif b.mid == 200205:
+			end += dir * 48.0
+			for k in 3:
+				var center: Vector2 = b.to_pos + dir * (k * 18 + 15 * (1 - a))
+				canvas.draw_arc(center, 8 + (1 - a) * 14, 0, TAU, 20, Color(col, a), 2, true)
+		canvas.draw_line(start, end, Color(col, a * 0.34), w * 3.6)
+		canvas.draw_line(start, end, Color(col, a * 0.92), w * 1.55)
+		canvas.draw_line(start, end, Color(Color.WHITE, a), maxf(1.5, w * 0.65))
 
 	for ch in chains:
 		var a := clampf(float(ch["ttl"]) / float(ch["max_ttl"]), 0.0, 1.0)
@@ -375,11 +416,14 @@ func draw_popups(canvas: Control, font: Font) -> void:
 		var max_ttl := maxf(0.01, float(pop["max_ttl"]))
 		var a := clampf(float(pop["ttl"]) / max_ttl, 0.0, 1.0)
 		var age := 1.0 - a
-		var punch := 1.0 + 0.30 * maxf(0.0, 1.0 - age * 6.5)
+		var punch := 1.0 + 0.18 * maxf(0.0, 1.0 - age * 6.5)
 		var col: Color = pop["color"]
 		var fsz := int(round(15.0 * float(pop["scale"]) * punch))
 		var txt := str(pop["text"])
+		if pop.count > 1:
+			txt += " ×%d" % pop.count
 		var pos: Vector2 = pop["pos"]
+		pos.x = clampf(pos.x, 8, canvas.size.x - font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x - 12)
 		if bool(pop.get("badge", false)):
 			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x + 12.0
 			var box := Rect2(pos.x - 5.0, pos.y - float(fsz) + 1.0, tw, float(fsz) + 6.0)

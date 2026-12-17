@@ -32,7 +32,7 @@
 | `tests/`、`tools/balance/` | **Codex 独占** | 确定性单测、回放哈希与蒙特卡洛数值压测 |
 | `scenes/`、`ui/` | **Antigravity 独占** | 表现层无玩法规则状态；`.tscn` 单写；`.uid` 成对提交 |
 | `assets/`、`data/`、`platform/`、`docs/`、`.agents/` | **Antigravity 独占** | 资产须登记 `assets/ASSET_MANIFEST.json`；里程碑维护于 `ROADMAP.md`/`STATE.md` |
-| `tools/`（不含 `tools/balance/`） | **Antigravity 独占** | 现行仅允许 5 个已登记生成器与校验/发布工具；`_legacy_archive/` 严禁运行 |
+| `tools/`（不含 `tools/balance/`） | **Antigravity 独占** | 现行仅允许 6 个已登记生成器与校验/发布工具；`_legacy_archive/` 严禁运行 |
 | `AGENTS.md`、`CLAUDE.md` | **Antigravity 维护** | 变更版本或里程碑时同步更新，受 `check_project.py` 防漂移强检 |
 | `contracts/` | **双 AI 共同审阅** | 冻结 Command/Event/Save 契约；变更须生产方、消费方、样例、单测同步 |
 

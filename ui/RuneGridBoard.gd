@@ -434,9 +434,7 @@ func _draw() -> void:
 			GridJuiceLayer.draw_corner_brackets(self, rect.grow(pulse_grow), 8.5, ThemeFactory.COL_KLEIN, 2.0)
 
 	# 4. Crisp Klein-Blue & Archival Ink Circuit Links
-	_draw_link_list(_links, false)
-	if not _preview_links.is_empty():
-		_draw_link_list(_preview_links, true)
+	_juice.draw_conduits(_links, _preview_links, _link_time)
 
 	# 5. Drag Ghost with Hard Ink Shadow
 	if _dragging and _drag_from_cell >= 0 and _grid_map.has(_drag_from_cell):
@@ -506,44 +504,3 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 		var tag := Rect2(rect.end.x - 29, rect.position.y + 1, 28, 15)
 		draw_rect(tag, ThemeFactory.COL_CRIMSON)
 		draw_string(font, tag.position + Vector2(0, 11), "断电", HORIZONTAL_ALIGNMENT_CENTER, 28, 10, Color.WHITE)
-
-func _draw_link_list(links: Array, is_preview: bool) -> void:
-	for lk in links:
-		var fc := int(lk.get("from_cell", -1))
-		var tc := int(lk.get("to_cell", -1))
-		if not (_unlocked_set.has(fc) and _unlocked_set.has(tc)):
-			continue
-		var p1 := _cell_rect(fc).get_center()
-		var p2 := _cell_rect(tc).get_center()
-		var dist_cells: int = absi((fc % 8) - (tc % 8)) + absi(int(fc / 8) - int(tc / 8))
-		var dir := (p2 - p1).normalized()
-		var inset := _cell_rect(fc).size.x * 0.44
-		var start := p1 + dir * inset
-		var stop := p2 - dir * inset
-		var kind := str(lk.get("kind", ""))
-		var col := ThemeFactory.COL_KLEIN
-		if kind == "REFINE_RELIC":
-			col = ThemeFactory.COL_OCHRE
-		elif kind == "CURSE_TURRET":
-			col = ThemeFactory.COL_CRIMSON
-		elif kind == "POWER_SOURCE":
-			col = ThemeFactory.COL_INK
-
-		if dist_cells >= 2:
-			var perp := Vector2(-dir.y, dir.x) * 12.0
-			var mid := (start + stop) * 0.5 + perp
-			draw_polyline(PackedVector2Array([start, mid, stop]), ThemeFactory.COL_KLEIN, 2.2)
-			if not is_preview:
-				var t := fposmod(_link_time * 1.1 + float(fc + tc) * 0.13, 1.0)
-				var q := start.lerp(mid, t).lerp(mid.lerp(stop, t), t)
-				draw_rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), ThemeFactory.COL_KLEIN, true)
-				draw_rect(Rect2(q - Vector2(1.5, 1.5), Vector2(3, 3)), Color.WHITE, true)
-		elif is_preview:
-			draw_dashed_line(start, stop, ThemeFactory.COL_KLEIN, 2.2, 5.0)
-			draw_rect(Rect2(stop - Vector2(3, 3), Vector2(6, 6)), ThemeFactory.COL_KLEIN, true)
-		else:
-			draw_line(start, stop, col * Color(1, 1, 1, 0.82), 1.8)
-			var t := fposmod(_link_time * 1.2 + float(fc + tc) * 0.17, 1.0)
-			var pt := start.lerp(stop, t)
-			draw_rect(Rect2(pt - Vector2(2.5, 2.5), Vector2(5, 5)), col, true)
-			draw_circle(stop, 2.5, col)

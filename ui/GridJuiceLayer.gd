@@ -15,6 +15,7 @@ var _prev_active: Dictionary = {}
 var _initialized: bool = false
 var _pending_blueprint_snap: bool = false
 var _last_action_cell: int = -1
+var _resonance := {}
 
 func bind_board(board: RuneGridBoard) -> void:
 	_board = board
@@ -30,6 +31,7 @@ func reset() -> void:
 	_waves.clear()
 	_prev_link_sig = ""
 	_prev_active.clear()
+	_resonance.clear()
 	_initialized = false
 	_pending_blueprint_snap = false
 	_last_action_cell = -1
@@ -70,6 +72,13 @@ func on_snapshot_updated(grid_map: Dictionary, links: Array) -> void:
 		parts.append("%d>%d:%s" % [int(lk.get("from_cell", -1)), int(lk.get("to_cell", -1)), str(lk.get("kind", ""))])
 	parts.sort()
 	var sig := "|".join(parts)
+	if sig != _prev_link_sig:
+		# A downstream edge only exists once its intermediary is powered.
+		_resonance.clear()
+		for link in links:
+			if link.kind in ["BUFF_TURRET", "REFINE_RELIC"]:
+				_resonance[link.from_cell] = ThemeFactory.COL_KLEIN
+				_resonance[link.to_cell] = Color("c59630") if link.kind == "REFINE_RELIC" else ThemeFactory.COL_KLEIN
 
 	var next_active := {}
 	for c in grid_map:
@@ -255,6 +264,71 @@ func _draw() -> void:
 		else:
 			draw_rect(rect.grow(u * (7.0 if kind == "snap" else 5.0)), Color(col, a * 0.78), false, 2.0)
 			draw_rect(rect, Color(col, a * (0.22 if kind == "invalid" else 0.14)), true)
+
+## Called from the board's draw pass so a dragged icon stays above the circuits.
+func draw_conduits(links: Array, preview: Array, clock: float) -> void:
+	var predicting := _board._last_hover_cell >= 0 and (_board._dragging or _board._bench_drag or \
+		_board._selected_bench_id > 0 or (_board._selected_cell >= 0 and _board._selected_cell != _board._last_hover_cell))
+	var strength := 0.45 + 0.20 * sin(clock * 4.5)
+	for cell in _resonance:
+		var frame := _board._cell_rect(cell)
+		var ink: Color = _resonance[cell]
+		var item: Dictionary = _board._grid_map.get(cell, {})
+		if item.get("refine_stacks", 0) >= 2 or item.get("template_id") == 300008:
+			var center := frame.get_center()
+			for i in 4:
+				var p := center + Vector2.from_angle(clock * 1.5 + i * PI / 2) * frame.size.x * 0.38
+				_board.draw_circle(p, 3.5, Color("ffd266", strength))
+				_board.draw_circle(p, 1.6, Color.WHITE)
+		_board.draw_rect(frame.grow(-2), Color(ink, strength * 0.25), false, 7)
+		_board.draw_rect(frame.grow(-2), Color(ink, strength), false, 1.6)
+	if predicting:
+		for link in preview:
+			var changed: bool = link not in links or _board._last_hover_cell in [link.from_cell, link.to_cell]
+			_draw_conduit(link, clock, changed)
+	else:
+		for link in links:
+			_draw_conduit(link, clock, false)
+
+func _draw_conduit(link: Dictionary, clock: float, preview: bool) -> void:
+	var fc := int(link.from_cell)
+	var tc := int(link.to_cell)
+	if not (_board._unlocked_set.has(fc) and _board._unlocked_set.has(tc)):
+		return
+	var source := _board._cell_rect(fc)
+	var a := source.get_center()
+	var b := _board._cell_rect(tc).get_center()
+	var forward := a.direction_to(b)
+	var long_reach := a.distance_to(b) > source.size.x * 1.5
+	var inset := forward * (source.size.x * 0.38)
+	# Run a distance-two relay beside the skipped icon, never through its centre.
+	var side := forward.orthogonal() * (source.size.x * 0.49) if long_reach else Vector2.ZERO
+	# Keep the bottom label legible on vertical links.
+	var start := a + inset + side
+	if forward.y > 0:
+		start.y = source.end.y - 1
+	var end := b - inset + side
+	if forward.y < 0:
+		end.y = b.y + source.size.y * 0.5 - 1
+	var gold: bool = link.kind == "REFINE_RELIC"
+	var accent := Color("b68522") if gold else ThemeFactory.COL_KLEIN
+	var light := Color("ffdf83") if link.kind in ["BUFF_TURRET", "REFINE_RELIC"] else Color.WHITE
+	if preview:
+		_board.draw_line(start, end, Color.WHITE, 5.0, true)
+		_board.draw_dashed_line(start, end, accent, 2.6, 4.0)
+		_board.draw_circle(end, 3.5, accent)
+		return
+	_board.draw_line(start, end, Color(accent, 0.19), 9.0, true)
+	_board.draw_line(start, end, accent, 4.5, true)
+	_board.draw_line(start, end, Color(light, 0.64), 1.0, true)
+	for pin in [start, end]:
+		_board.draw_circle(pin, 4.1, accent)
+		_board.draw_circle(pin, 2.0, light)
+	var t := fposmod(clock * (0.95 if long_reach else 1.35) + (fc + tc) * 0.13, 1.0)
+	var pulse := start.lerp(end, t)
+	_board.draw_circle(pulse, 6.0, Color(light, 0.27))
+	_board.draw_line(start.lerp(end, maxf(0, t - 0.22)), pulse, light, 2.4, true)
+	_board.draw_circle(pulse, 3.0, Color.WHITE)
 
 static func draw_corner_brackets(canvas: Control, r: Rect2, arm: float, col: Color, w: float) -> void:
 	var x0 := r.position.x

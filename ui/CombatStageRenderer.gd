@@ -2,6 +2,8 @@ class_name CombatStageRenderer
 extends RefCounted
 ## Stateless Risograph backdrop, engraving, concrete causeway, Fortress Gate, and Sci-Fi laser turret renderer (M1-5).
 
+const RAILGUN := preload("res://assets/art/combat/prism_railgun.png")
+
 static func draw_meter(canvas: Control, track: Rect2, ratio: float, trail: float, color: Color) -> void:
 	canvas.draw_rect(track.grow(1), ThemeFactory.COL_INK)
 	canvas.draw_rect(track, Color("434956"))
@@ -80,8 +82,8 @@ static func draw_rift_portal(canvas: Control, spawn_x_ratio: float, anim_time: f
 	var py := sz.y * 0.65
 	var pulse := 0.78 + 0.22 * sin(anim_time * 2.4)
 	canvas.draw_line(Vector2(px, sz.y * 0.10), Vector2(px, sz.y * 0.94), ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.45), 1.5)
-	canvas.draw_arc(Vector2(px, py), 46.0, -PI * 0.45, PI * 0.45, 24, ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.72 * pulse), 2.0)
-	canvas.draw_arc(Vector2(px, py), 30.0, -PI * 0.42, PI * 0.42, 20, ThemeFactory.COL_INK * Color(1, 1, 1, 0.78), 1.5)
+	canvas.draw_arc(Vector2(px, py), 46.0, PI * 0.55, PI * 1.45, 24, ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.72 * pulse), 2.0)
+	canvas.draw_arc(Vector2(px, py), 30.0, PI * 0.58, PI * 1.42, 20, ThemeFactory.COL_INK * Color(1, 1, 1, 0.78), 1.5)
 	CombatVfxSystem.draw_cross_flare(canvas, Vector2(px, py), 18.0 * pulse, 24.0 * pulse, ThemeFactory.COL_KLEIN)
 
 static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
@@ -96,6 +98,8 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	var slit_col: Color = s["gate_color"]
 	var anim_time: float = float(s["anim_time"])
 
+	var shake: Vector2 = s.current_shake
+	canvas.draw_set_transform(shake + Vector2(sz.x, 0), 0, Vector2(-1, 1))
 	var gx := floorf(sz.x * gate_face_ratio)
 	var gw := sz.x - gx
 	var h := sz.y
@@ -163,9 +167,6 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 		canvas.draw_line(Vector2(gx + 8.0, my), Vector2(sz.x, my), ThemeFactory.COL_KLEIN, 2.4)
 		canvas.draw_rect(Rect2(sz.x - 6.0, my - 4.0, 6.0, 8.0), ThemeFactory.COL_KLEIN, true)
 
-	draw_scifi_laser_turret(canvas, 0, false, s)
-	draw_scifi_laser_turret(canvas, 2, false, s)
-	draw_scifi_laser_turret(canvas, 1, true, s)
 
 	if wall_flash > 0.0:
 		canvas.draw_rect(Rect2(gx - 12.0, 0.0, gw + 12.0, h), ThemeFactory.COL_CRIMSON * Color(1, 1, 1, wall_flash * 0.85), true)
@@ -173,7 +174,10 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 		var sweep_y := lerpf(h, 0.0, 1.0 - wall_heal_flash / 0.55)
 		canvas.draw_rect(Rect2(gx - 8.0, sweep_y - 24.0, gw + 8.0, 48.0), ThemeFactory.COL_TEAL * Color(1, 1, 1, wall_heal_flash * 0.65), true)
 
-	var plate := Rect2(gx - 9, 9, gw + 1, 60)
+	canvas.draw_set_transform(shake, 0, Vector2.ONE)
+	for slot in [0, 2, 1]:
+		draw_scifi_laser_turret(canvas, slot, slot == 1, s)
+	var plate := Rect2(8, 9, gw + 1, 60)
 	canvas.draw_rect(plate, ThemeFactory.COL_PAPER_CARD)
 	canvas.draw_rect(plate, ThemeFactory.COL_INK, false, 2)
 	canvas.draw_rect(Rect2(plate.position, Vector2(4, 60)), slit_col)
@@ -194,105 +198,31 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	var current_shake: Vector2 = s["current_shake"]
 	var anim_time: float = float(s["anim_time"])
 
-	var piv := Vector2(floorf(sz.x * gate_face_ratio) - 8.0, sz.y * muzzle_y_ratios[slot])
-	var ang: float = muzzle_angle[slot]
-	var recoil: float = muzzle_recoil[slot] * (16.0 if is_heavy else 10.0)
-	var pulse := 0.92 + 0.08 * sin(anim_time * 2.1 + slot * 1.7)
-	var charge: float = muzzle_charge[slot] * pulse
-	var len_tot: float = turret_lengths[slot]
-	var sc := 1.0 if is_heavy else 0.72
-
-	var base_r := 26.0 * sc
-	canvas.draw_circle(piv + Vector2(6.0, 0.0), base_r + 3.0, ThemeFactory.COL_INK)
-	canvas.draw_circle(piv + Vector2(6.0, 0.0), base_r, Color("d8d7d0"))
-	canvas.draw_arc(piv + Vector2(6.0, 0.0), base_r * 0.62, 0.0, TAU, 20, ThemeFactory.COL_INK, 2.0)
-	canvas.draw_circle(piv + Vector2(6.0, 0.0), base_r * 0.28, ThemeFactory.COL_KLEIN)
-
-	canvas.draw_set_transform(current_shake + piv, ang, Vector2.ONE)
-	var rx := recoil
-
-	var shroud := PackedVector2Array([
-		Vector2(20.0 * sc + rx * 0.4, -22.0 * sc),
-		Vector2(-30.0 * sc + rx * 0.4, -20.0 * sc),
-		Vector2(-46.0 * sc + rx * 0.4, -12.0 * sc),
-		Vector2(-46.0 * sc + rx * 0.4, 14.0 * sc),
-		Vector2(-28.0 * sc + rx * 0.4, 22.0 * sc),
-		Vector2(20.0 * sc + rx * 0.4, 22.0 * sc),
-	])
-	var shroud_sh := PackedVector2Array()
-	for pt in shroud:
-		shroud_sh.append(pt + Vector2(3.0, 4.0))
-	canvas.draw_colored_polygon(shroud_sh, Color(0.05, 0.06, 0.08, 0.45))
-	canvas.draw_colored_polygon(shroud, Color("f3f2ed"))
-	canvas.draw_colored_polygon(PackedVector2Array([
-		Vector2(-46.0 * sc + rx * 0.4, 4.0 * sc),
-		Vector2(20.0 * sc + rx * 0.4, 4.0 * sc),
-		Vector2(20.0 * sc + rx * 0.4, 22.0 * sc),
-		Vector2(-28.0 * sc + rx * 0.4, 22.0 * sc),
-		Vector2(-46.0 * sc + rx * 0.4, 14.0 * sc),
-	]), Color("181c24"))
-	canvas.draw_polyline(shroud, ThemeFactory.COL_INK, 2.0)
-	canvas.draw_line(shroud[shroud.size() - 1], shroud[0], ThemeFactory.COL_INK, 2.0)
-
-	if is_heavy:
-		var dome := Rect2(-22.0 + rx * 0.4, -30.0, 26.0, 10.0)
-		canvas.draw_rect(dome, Color("161922"), true)
-		canvas.draw_rect(Rect2(-24.0 + rx * 0.4, -28.0, 7.0, 6.0), ThemeFactory.COL_KLEIN, true)
-		canvas.draw_rect(dome, ThemeFactory.COL_INK, false, 1.5)
-
-	var cap_w := 34.0 * sc
-	var cap_x := -22.0 * sc + rx * 0.4
-	var cap_y := -11.0 * sc
-	canvas.draw_rect(Rect2(cap_x, cap_y, cap_w, 6.5 * sc), Color("161922"), true)
-	canvas.draw_rect(Rect2(cap_x + 1.5, cap_y + 1.5, (cap_w - 3.0) * charge, 3.5 * sc), ThemeFactory.COL_KLEIN, true)
-
-	for division in range(1, 5):
-		var index_x := cap_x + cap_w * division / 5.0
-		canvas.draw_line(Vector2(index_x, cap_y), Vector2(index_x, cap_y + 6.5 * sc), ThemeFactory.COL_INK)
-	for bolt in [-1, 1]:
-		canvas.draw_circle(Vector2(15 * sc + rx * 0.4, bolt * 16 * sc), 2 * sc, ThemeFactory.COL_MUTED)
-	for rib in 4:
-		var start := Vector2((-16 + rib * 6) * sc + rx * 0.4, 9 * sc)
-		canvas.draw_line(start, start + Vector2(-3, 7) * sc, Color("87909e"), 1.5)
-
-	var rail_x0 := -34.0 * sc + rx
-	var rail_x1 := -len_tot + rx
-	var rail_h := 7.0 * sc
-	var gap_y := 5.5 * sc
-
-	var core_glow := 0.55 + 0.45 * charge
-	canvas.draw_rect(Rect2(rail_x1 + 6.0, -gap_y + 1.0, (rail_x0 - rail_x1) - 6.0, (gap_y - 1.0) * 2.0), Color("0d1222"), true)
-	canvas.draw_line(Vector2(rail_x0, 0.0), Vector2(rail_x1 + 2.0, 0.0), ThemeFactory.COL_KLEIN * Color(1, 1, 1, core_glow), 4.2 * sc)
-	canvas.draw_line(Vector2(rail_x0, 0.0), Vector2(rail_x1 + 2.0, 0.0), Color.WHITE * Color(1, 1, 1, core_glow * 0.85), 1.4 * sc)
-
-	var upper_rail := Rect2(rail_x1, -gap_y - rail_h, rail_x0 - rail_x1, rail_h)
-	var lower_rail := Rect2(rail_x1, gap_y, rail_x0 - rail_x1, rail_h)
-	canvas.draw_rect(upper_rail, Color("f4f3ee"), true)
-	canvas.draw_rect(upper_rail, ThemeFactory.COL_INK, false, 1.8)
-	canvas.draw_rect(lower_rail, Color("d4d4ce"), true)
-	canvas.draw_rect(lower_rail, ThemeFactory.COL_INK, false, 1.8)
-
-	var coils := 4 if is_heavy else 3
-	for ci in range(coils):
-		var frac := (float(ci) + 0.5) / float(coils)
-		var cx := lerpf(rail_x0 - 8.0 * sc, rail_x1 + 12.0 * sc, frac)
-		var cw := 6.0 * sc
-		canvas.draw_rect(Rect2(cx - cw * 0.5, -gap_y - rail_h - 3.0 * sc, cw, (gap_y + rail_h + 3.0 * sc) * 2.0), Color("161922"), true)
-		canvas.draw_rect(Rect2(cx - cw * 0.3, -gap_y - rail_h - 1.0 * sc, cw * 0.6, (gap_y + rail_h + 1.0 * sc) * 2.0), ThemeFactory.COL_KLEIN, true)
-
-	canvas.draw_colored_polygon(PackedVector2Array([
-		Vector2(rail_x1, -gap_y - rail_h - 2.0),
-		Vector2(rail_x1 - 10.0 * sc, -gap_y - 1.0),
-		Vector2(rail_x1 - 4.0 * sc, -gap_y + 1.0),
-		Vector2(rail_x1, -gap_y),
-	]), ThemeFactory.COL_INK)
-	canvas.draw_colored_polygon(PackedVector2Array([
-		Vector2(rail_x1, gap_y + rail_h + 2.0),
-		Vector2(rail_x1 - 10.0 * sc, gap_y + 1.0),
-		Vector2(rail_x1 - 4.0 * sc, gap_y - 1.0),
-		Vector2(rail_x1, gap_y),
-	]), ThemeFactory.COL_INK)
-	canvas.draw_circle(Vector2(rail_x1 - 2.0, 0.0), 4.0 * sc, ThemeFactory.COL_KLEIN)
-	canvas.draw_circle(Vector2(rail_x1 - 2.0, 0.0), 2.0 * sc, Color.WHITE)
-
-	canvas.draw_set_transform(current_shake, 0.0, Vector2.ONE)
+	# The engraved plate has a diagonal bore. Centre the breech on the swivel.
+	var piv := Vector2(sz.x - floorf(sz.x * gate_face_ratio) + 8, sz.y * muzzle_y_ratios[slot])
+	var angle := muzzle_angle[slot]
+	var recoil := muzzle_recoil[slot] * (16.0 if is_heavy else 10.0)
+	var length := turret_lengths[slot]
+	var charge := muzzle_charge[slot]
+	var blue := ThemeFactory.COL_KLEIN
+	var r := 39.0 if is_heavy else 26.0
+	canvas.draw_circle(piv, r + 4, ThemeFactory.COL_INK)
+	canvas.draw_circle(piv, r + 2, ThemeFactory.COL_PAPER)
+	canvas.draw_circle(piv, r, Color("172138"))
+	canvas.draw_arc(piv, r - 3, anim_time, anim_time + TAU * charge, 48, blue, 3, true)
+	for i in 20:
+		var bearing := Vector2.from_angle(i * PI / 10)
+		canvas.draw_line(piv + bearing * r, piv + bearing * (r - 5), Color.WHITE)
+	var direction := Vector2.from_angle(angle)
+	var base := current_shake + piv - direction * recoil
+	canvas.draw_set_transform(base, angle + 0.91, Vector2.ONE * length / 295.0)
+	canvas.draw_texture_rect(RAILGUN, Rect2(-141, -269, 384, 384), false)
+	canvas.draw_set_transform(base, angle, Vector2.ONE)
+	canvas.draw_line(Vector2(13, 0), Vector2(length, 0), Color(blue, 0.42 + 0.4 * charge), 4.5, true)
+	canvas.draw_line(Vector2(17, 0), Vector2(length, 0), Color.WHITE, 1.6, true)
+	var aperture := 11 + 9 * (1.0 - charge) + 1.5 * sin(anim_time * 4.5)
+	canvas.draw_set_transform(base + direction * length, angle, Vector2(0.42, 1))
+	canvas.draw_arc(Vector2.ZERO, aperture, 0, TAU, 32, blue, 3, true)
+	canvas.draw_circle(Vector2.ZERO, aperture * charge * 0.72, Color(blue, 0.55))
+	canvas.draw_circle(Vector2.ZERO, 3.5, Color.WHITE)
+	canvas.draw_set_transform(current_shake, 0, Vector2.ONE)
