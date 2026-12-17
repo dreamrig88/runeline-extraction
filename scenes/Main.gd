@@ -1,6 +1,6 @@
 extends Control
 ## 《灵纹产线：深渊撤离》深蓝互动(Bluepoch)杂志档案风 × 克莱因蓝版画重构版（1280x720 16:9）
-## 左侧 59% 版画巨构长桥战场 + 中央粗野混凝土城门与大型科幻电磁激光巨炮 + 右侧 41% 城门后方档案阵眼蓝图
+## 左侧 59% 版画巨构长桥战场 + 左翼防御城门与大型科幻电磁激光巨炮 + 右侧 41% 城门后方档案阵眼蓝图
 ## 底层 Contracts v2.0.0 仿真、SaveV2 持久化与确定性不变量 100% 保持。
 
 const TICK_DURATION := 0.05
@@ -71,12 +71,13 @@ var _toast_lbl: Label
 
 func _ready() -> void:
 	theme = ThemeFactory.build_theme()
-	_apply_safe_area_margins()
+	get_viewport().size_changed.connect(_apply_safe_area_margins, CONNECT_DEFERRED)
 	PlatformAdapter.back_requested.connect(_on_android_back)
 	get_tree().set_quit_on_go_back(false)
 
 	_load_ssot_data()
 	_build_ui_tree()
+	_apply_safe_area_margins()
 	_load_preferences()
 	_init_simulation()
 	_home_portal = DisplayServer.get_name() != "headless"
@@ -86,6 +87,7 @@ func _ready() -> void:
 
 func _apply_safe_area_margins() -> void:
 	var insets := PlatformAdapter.get_safe_area_insets()
+	_hub_view.set_insets(insets)
 	_safe_margin.add_theme_constant_override("margin_top", maxi(6, int(insets.get("top", 0))))
 	_safe_margin.add_theme_constant_override("margin_bottom", maxi(6, int(insets.get("bottom", 0))))
 	_safe_margin.add_theme_constant_override("margin_left", maxi(8, int(insets.get("left", 0))))
@@ -156,9 +158,9 @@ func _dispatch_write(cmd_type: String, payload: Dictionary = {}) -> Array:
 	_refresh_all_views()
 	return events
 
-func _dispatch_preview(source_kind: String, instance_id: int, from_cell: int, to_cell: int) -> void:
+func _dispatch_preview(source_kind: String, instance_id: int, from_cell: int, to_cell: int, render := true) -> Dictionary:
 	if _sim == null:
-		return
+		return {}
 	var cmd := {
 		"type": "CMD_PREVIEW_PLACEMENT",
 		"seq": 0,
@@ -172,7 +174,10 @@ func _dispatch_preview(source_kind: String, instance_id: int, from_cell: int, to
 	var events: Array = _sim.dispatch(cmd)
 	for evt in events:
 		if str(evt.get("type", "")) == "EVT_PREVIEW_RESULT":
-			_render_preview_telemetry(evt.get("payload", {}))
+			if render:
+				_render_preview_telemetry(evt.get("payload", {}))
+			return evt.get("payload", {})
+	return {}
 
 func _handle_events(events: Array) -> void:
 	for pre_evt in events:
@@ -566,6 +571,7 @@ func _build_battle_view() -> void:
 	_grid_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid_board.configure(_data["modules"], _data["relics"])
 	_grid_board.preview_requested.connect(_dispatch_preview)
+	_grid_board.preview_query = _dispatch_preview.bind(false)
 	_grid_board.preview_cleared.connect(_render_normal_telemetry)
 	_grid_board.move_requested.connect(func(fc: int, tc: int) -> void:
 		AudioManager.play_sfx("sfx_place")

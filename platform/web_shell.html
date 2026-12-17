@@ -12,6 +12,11 @@
       position: fixed; inset: 0; width: 100%; height: 100%;
       background: var(--snow); touch-action: none;
     }
+    #safe-area {
+      position: fixed; visibility: hidden; pointer-events: none;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+               env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    }
     #canvas { display: block; outline: none; }
     #status { display: grid; place-items: center; overflow: auto; }
     main { width: min(82vw, 31rem); padding: 1rem 0; }
@@ -27,6 +32,7 @@
   $GODOT_HEAD_INCLUDE
 </head>
 <body>
+  <div id="safe-area" aria-hidden="true"></div>
   <canvas id="canvas" tabindex="0" aria-label="RuneLine">请启用 HTML5 Canvas。</canvas>
   <div id="status">
     <main>
@@ -42,6 +48,11 @@
   </div>
   <script src="$GODOT_URL"></script>
   <script>
+    window.runelineSafeArea = function () {
+      const css = getComputedStyle(document.getElementById('safe-area'));
+      return [parseFloat(css.paddingLeft) / innerWidth, parseFloat(css.paddingTop) / innerHeight,
+              parseFloat(css.paddingRight) / innerWidth, parseFloat(css.paddingBottom) / innerHeight];
+    };
     const GODOT_CONFIG = $GODOT_CONFIG;
     const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
     (async function () {

@@ -124,6 +124,9 @@ func show_link_result(count: int, dps: int) -> void:
 	elif dps == 0:
 		_title.text = "炮台尚未通电"
 		_body.text = "先跳过教学调整阵型。接通产源、催化器和炮台后再出战。"
+	else:
+		_title.text = "检查阵型供能"
+		_body.text = "当前全阵 DPS %.1f。蓝色导管显示已接通的线路，跳过可继续布阵。" % (dps / 1000.0)
 
 func _has_point(point: Vector2) -> bool:
 	if _interactive and _step == 1 and _board:

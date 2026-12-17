@@ -11,7 +11,11 @@ signal place_requested(instance_id: int, target_cell: int)
 signal remove_requested(from_cell: int)
 signal cell_selected(cell: int)
 
-const DRAG_THRESHOLD := 12.0
+const GridPointer = preload("res://ui/GridPointer.gd")
+
+var preview_query: Callable
+var build_hints := {}
+var _pointer := GridPointer.new()
 
 var _unlocked_cells: Array[int] = [10, 11, 12, 18, 19, 20, 26, 27, 28]
 var _unlocked_set: Dictionary = {}
@@ -20,7 +24,6 @@ var _max_col: int = 4
 var _min_row: int = 1
 var _max_row: int = 3
 
-var build_hints := {}
 var _grid_map: Dictionary = {}
 var _links: Array = []
 var _preview_links: Array = []
@@ -38,17 +41,19 @@ var _selected_bench_kind: String = ""
 var _bench_drag := false
 var _dragging: bool = false
 var _drag_from_cell: int = -1
-var _drag_press_pos: Vector2 = Vector2.ZERO
-var _drag_cur_pos: Vector2 = Vector2.ZERO
 var _last_hover_cell: int = -1
 var _link_time: float = 0.0
 var _juice: GridJuiceLayer
+var _geometry := {}
 
 func _ready() -> void:
+	resized.connect(func() -> void: _geometry = {})
 	mouse_exited.connect(_on_mouse_exited)
 	_juice = GridJuiceLayer.new()
 	_juice.bind_board(self)
 	add_child(_juice)
+	_pointer.bind_board(self)
+	add_child(_pointer)
 
 func _on_mouse_exited() -> void:
 	if _last_hover_cell >= 0 or not _preview_links.is_empty():
@@ -79,6 +84,7 @@ func configure(modules_data: Dictionary, relics_data: Dictionary) -> void:
 	queue_redraw()
 
 func _rebuild_bounds() -> void:
+	_geometry = {}
 	_unlocked_set.clear()
 	if _unlocked_cells.is_empty():
 		_unlocked_cells = [10, 11, 12, 18, 19, 20, 26, 27, 28]
@@ -96,15 +102,15 @@ func _rebuild_bounds() -> void:
 		_max_row = maxi(_max_row, cy)
 
 func set_editable(can_edit: bool) -> void:
+	if _editable == can_edit:
+		return
 	_editable = can_edit
 	if not can_edit:
-		_dragging = false
-		_drag_from_cell = -1
-		_preview_links.clear()
-		_last_hover_cell = -1
+		clear_selection()
 	queue_redraw()
 
 func set_bench_selection(instance_id: int, template_id: int, kind: String) -> void:
+	_pointer.cancel()
 	_selected_bench_id = instance_id
 	_selected_bench_template = template_id
 	_selected_bench_kind = kind
@@ -116,6 +122,7 @@ func set_bench_selection(instance_id: int, template_id: int, kind: String) -> vo
 	queue_redraw()
 
 func clear_selection() -> void:
+	_pointer.cancel()
 	_selected_cell = -1
 	_selected_bench_id = -1
 	_preview_links.clear()
@@ -163,6 +170,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _board_metrics() -> Dictionary:
+	if not _geometry.is_empty():
+		return _geometry
 	var cols := maxi(1, _max_col - _min_col + 1)
 	var rows := maxi(1, _max_row - _min_row + 1)
 	var gap := 7.0 if cols <= 3 else (5.0 if cols <= 5 else 4.0)
@@ -176,7 +185,8 @@ func _board_metrics() -> Dictionary:
 	var total_w := cell_sz * float(cols) + gap * float(cols - 1)
 	var total_h := cell_sz * float(rows) + gap * float(rows - 1)
 	var origin := Vector2(floorf((size.x - total_w) * 0.5 + 4.0), floorf((size.y - total_h) * 0.5))
-	return {"cols": cols, "rows": rows, "cell": cell_sz, "gap": gap, "origin": origin, "total_w": total_w, "total_h": total_h}
+	_geometry = {"cols": cols, "rows": rows, "cell": cell_sz, "gap": gap, "origin": origin, "total_w": total_w, "total_h": total_h}
+	return _geometry
 
 func _cell_rect(cell_idx: int) -> Rect2:
 	var m := _board_metrics()
@@ -193,135 +203,11 @@ func _hit_cell(pos: Vector2) -> int:
 			return c
 	return -1
 
-func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
-	if not _editable or not data is Dictionary or not data.has("bench_id"):
-		return false
-	_bench_drag = true
-	var hover := _hit_cell(at_position)
-	if hover != _last_hover_cell:
-		_last_hover_cell = hover
-		if hover >= 0:
-			preview_requested.emit("BENCH", int(data.bench_id), -1, hover)
-		else:
-			_preview_links.clear()
-			preview_cleared.emit()
-		queue_redraw()
-	return hover >= 0
-
-func _drop_data(at_position: Vector2, data: Variant) -> void:
-	if _can_drop_data(at_position, data):
-		var tc := _hit_cell(at_position)
-		clear_selection()
-		_juice.trigger_snap(tc)
-		place_requested.emit(int(data.bench_id), tc)
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_DRAG_END and _bench_drag:
-		_bench_drag = false
-		_on_mouse_exited()
-
 func _gui_input(event: InputEvent) -> void:
-	if not _editable:
-		return
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				var hit := _hit_cell(mb.position)
-				if hit < 0:
-					return
-				if _selected_bench_id > 0:
-					_juice.trigger_snap(hit)
-					place_requested.emit(_selected_bench_id, hit)
-					_selected_bench_id = -1
-					_preview_links.clear()
-					preview_cleared.emit()
-					queue_redraw()
-					return
-				if _grid_map.has(hit):
-					_drag_from_cell = hit
-					_drag_press_pos = mb.position
-					_drag_cur_pos = mb.position
-					_dragging = false
-				elif _selected_cell >= 0 and _grid_map.has(_selected_cell):
-					var from_c := _selected_cell
-					_selected_cell = hit
-					_juice.trigger_snap(hit)
-					move_requested.emit(from_c, hit)
-					_preview_links.clear()
-					preview_cleared.emit()
-					queue_redraw()
-			else:
-				if _drag_from_cell >= 0:
-					var from_c := _drag_from_cell
-					var was_dragging := _dragging
-					_drag_from_cell = -1
-					_dragging = false
-					if was_dragging:
-						var drop := _hit_cell(mb.position)
-						if drop >= 0 and drop != from_c:
-							_selected_cell = drop
-							_juice.trigger_snap(drop)
-							move_requested.emit(from_c, drop)
-						_preview_links.clear()
-						preview_cleared.emit()
-					else:
-						if _selected_cell >= 0 and _selected_cell != from_c and _grid_map.has(_selected_cell):
-							var prev_sel := _selected_cell
-							_selected_cell = from_c
-							_juice.trigger_snap(from_c)
-							move_requested.emit(prev_sel, from_c)
-							cell_selected.emit(from_c)
-						else:
-							_selected_cell = from_c
-							cell_selected.emit(from_c)
-						_preview_links.clear()
-						preview_cleared.emit()
-					_last_hover_cell = -1
-					queue_redraw()
-		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			var rhit := _hit_cell(mb.position)
-			if rhit >= 0 and _grid_map.has(rhit):
-				remove_requested.emit(rhit)
-				clear_selection()
+	_pointer.route(event, self)
 
-	elif event is InputEventMouseMotion:
-		if get_viewport().gui_is_dragging():
-			return
-		var mm := event as InputEventMouseMotion
-		_drag_cur_pos = mm.position
-		if _drag_from_cell >= 0 and not _dragging and mm.position.distance_to(_drag_press_pos) >= DRAG_THRESHOLD:
-			_dragging = true
-			AudioManager.play_sfx("sfx_pick", 1.05)
-
-		var hover := _hit_cell(mm.position)
-		if _dragging and _drag_from_cell >= 0:
-			if hover != _last_hover_cell:
-				_last_hover_cell = hover
-				if hover >= 0 and hover != _drag_from_cell:
-					preview_requested.emit("GRID", -1, _drag_from_cell, hover)
-				else:
-					_preview_links.clear()
-					preview_cleared.emit()
-			queue_redraw()
-		elif _selected_bench_id > 0:
-			if hover != _last_hover_cell:
-				_last_hover_cell = hover
-				if hover >= 0:
-					preview_requested.emit("BENCH", _selected_bench_id, -1, hover)
-				else:
-					_preview_links.clear()
-					preview_cleared.emit()
-			queue_redraw()
-		elif _selected_cell >= 0 and _grid_map.has(_selected_cell):
-			if hover != _last_hover_cell:
-				_last_hover_cell = hover
-				if hover >= 0 and hover != _selected_cell:
-					preview_requested.emit("GRID", -1, _selected_cell, hover)
-				else:
-					_preview_links.clear()
-					preview_cleared.emit()
-			queue_redraw()
+func bind_card(button: Button, item: Dictionary) -> void:
+	_pointer.bind_card(button, item)
 
 func _draw() -> void:
 	var m := _board_metrics()
@@ -438,15 +324,9 @@ func _draw() -> void:
 	# 4. Crisp Klein-Blue & Archival Ink Circuit Links
 	_juice.draw_conduits(_links, _preview_links, _link_time)
 
-	# 5. Drag Ghost with Hard Ink Shadow
-	if _dragging and _drag_from_cell >= 0 and _grid_map.has(_drag_from_cell):
-		var ghost := Rect2(_drag_cur_pos - Vector2(cs * 0.5, cs * 0.5), Vector2(cs, cs))
-		draw_rect(Rect2(ghost.position + Vector2(4, 4), ghost.size), ThemeFactory.COL_INK, true)
-		draw_rect(ghost, Color("ffffff", 0.96), true)
-		draw_rect(ghost, ThemeFactory.COL_KLEIN, false, 2.0)
-		_draw_cell_item(ghost, _grid_map[_drag_from_cell], cs, font)
+	_pointer.draw_targets()
 
-	# 6. Combat Lock Archival Stamp
+	# 5. Combat Lock Archival Stamp
 	if not _editable and font:
 		var stamp := Rect2(frame.end.x - 154, frame.position.y - 13, 154, 16)
 		draw_rect(stamp, ThemeFactory.COL_INK, true)

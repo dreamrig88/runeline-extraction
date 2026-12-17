@@ -87,6 +87,7 @@ func show_step(step: int) -> void:
 	paused = _replay and _snapshot_getter.call().phase == "COMBAT"
 	stage.set_process(not paused)
 	var board: RuneGridBoard = _ctx.grid_board
+	board._pointer.guided = step == 1 and not _replay
 	var targets: Array[Control] = []
 	var anchor: Control = null
 	if _ctx.battle_view.visible:
@@ -122,6 +123,7 @@ func _advance() -> void:
 		_ctx.deploy.call()
 
 func close() -> void:
+	_ctx.grid_board._pointer.guided = false
 	overlay.hide()
 	paused = false
 	_ctx.combat_stage.set_process(true)

@@ -26,6 +26,8 @@ var _right := PanelContainer.new()
 var _status := Label.new()
 var _signature := Control.new()
 var _landmarks: Array[HomeLandmark]
+var _safe_start := Vector2.ZERO
+var _safe_end := Vector2.ZERO
 var _time := 0.0
 var _entrance := 1.0
 var _preview := false
@@ -140,13 +142,19 @@ func _build_signature() -> void:
 	stats.add_theme_color_override("font_outline_color", Color("f9fafdce"))
 	stats.add_theme_constant_override("outline_size", 3)
 
+func set_insets(insets: Dictionary) -> void:
+	_safe_start = Vector2(insets.left, insets.top)
+	_safe_end = Vector2(insets.right, insets.bottom)
+	_layout()
+
 func _layout() -> void:
 	cover.pivot_offset = size * CORE
-	launch.origin = Vector2(size.x * 0.5 - 138, size.y - 134)
-	workshop.origin = Vector2(34, 126)
-	archive.origin = Vector2(size.x - 434, 146)
-	settings.origin = Vector2(size.x - 264, size.y * 0.3722)
-	leave.origin = size - Vector2(356, 174)
+	var area := size - _safe_start - _safe_end
+	launch.origin = _safe_start + Vector2(area.x * 0.5 - 138, area.y - 134)
+	workshop.origin = _safe_start + Vector2(34, 126)
+	archive.origin = _safe_start + Vector2(area.x - 434, 146)
+	settings.origin = _safe_start + Vector2(area.x - 264, area.y * 0.3722)
+	leave.origin = size - _safe_end - Vector2(356, 174)
 	_place_controls()
 
 func set_reveal(progress: float, preview: bool) -> void:
@@ -173,13 +181,13 @@ func _place_controls() -> void:
 	_left.modulate.a = bars
 	_right.modulate.a = bars
 	_status.modulate.a = bars
-	_left.position = Vector2(16, 14 - (1.0 - bars) * 10)
-	_right.position = Vector2(size.x - 16 - _right.get_combined_minimum_size().x, _left.position.y)
+	_left.position = _safe_start + Vector2(16, 14 - (1.0 - bars) * 10)
+	_right.position = Vector2(size.x - _safe_end.x - 16 - _right.get_combined_minimum_size().x, _left.position.y)
 	_status.size.x = _right.get_combined_minimum_size().x
 	_status.position = _right.position + Vector2(0, 71)
 	var seal := smoothstep(0.08, 0.75, _entrance)
 	_signature.modulate.a = seal
-	_signature.position = Vector2(28, size.y - 186 + (1.0 - seal) * 14)
+	_signature.position = Vector2(_safe_start.x + 28, size.y - _safe_end.y - 186 + (1.0 - seal) * 14)
 	for i in _landmarks.size():
 		var mark := _landmarks[i]
 		var fade := smoothstep(0.09 + i * 0.09, 0.64 + i * 0.09, _entrance)

@@ -21,16 +21,39 @@ func get_platform_tag() -> String:
 		return "ANDROID_APK"
 	return "DESKTOP_" + OS.get_name().to_upper()
 
+# Safe rectangles from the display are physical pixels. Web CSS reports fractions
+# so devicePixelRatio, page zoom and Godot's internal canvas resolution can differ.
 func get_safe_area_insets() -> Dictionary:
-	var win_size := DisplayServer.window_get_size()
-	var safe := DisplayServer.get_display_safe_area()
-	if win_size.x <= 0 or win_size.y <= 0 or safe.size.x <= 0 or safe.size.y <= 0:
-		return {"top": 0, "bottom": 0, "left": 0, "right": 0}
+	var window := get_window()
+	var pixels := Vector2(DisplayServer.window_get_size())
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	if OS.has_feature("web"):
+		safe = Rect2(Vector2.ZERO, pixels)
+		var js_window = JavaScriptBridge.get_interface("window")
+		if js_window and js_window.runelineSafeArea:
+			var edges = js_window.runelineSafeArea()
+			var begin := Vector2(edges[0], edges[1]) * pixels
+			safe = Rect2(begin, pixels - begin - Vector2(edges[2], edges[3]) * pixels)
+	elif not OS.has_feature("mobile"):
+		# Desktop work areas are monitor-relative, not window-relative.
+		safe = Rect2(Vector2.ZERO, pixels)
+	var layout := safe_layout(pixels, safe)
+	if not is_equal_approx(window.content_scale_factor, layout.factor):
+		window.content_scale_factor = layout.factor
+	return layout
+
+static func safe_layout(pixels: Vector2, safe: Rect2) -> Dictionary:
+	safe = safe.intersection(Rect2(Vector2.ZERO, pixels))
+	if not safe.has_area():
+		return {"top": 0, "bottom": 0, "left": 0, "right": 0, "factor": 1.0}
+	var base := minf(pixels.x / 1280, pixels.y / 720)
+	var fit := minf(safe.size.x / 1280, safe.size.y / 720)
 	return {
-		"top": maxi(0, safe.position.y),
-		"bottom": maxi(0, win_size.y - (safe.position.y + safe.size.y)),
-		"left": maxi(0, safe.position.x),
-		"right": maxi(0, win_size.x - (safe.position.x + safe.size.x)),
+		"top": ceili(safe.position.y / fit),
+		"bottom": ceili((pixels.y - safe.end.y) / fit),
+		"left": ceili(safe.position.x / fit),
+		"right": ceili((pixels.x - safe.end.x) / fit),
+		"factor": fit / base,
 	}
 
 func load_json_resource(res_path: String) -> Dictionary:

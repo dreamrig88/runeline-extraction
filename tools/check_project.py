@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +32,6 @@ EXEMPT_GD_LINE_LIMITS: dict[str, int] = {
     "scenes/Main.gd": 850,
     "ui/CombatStage.gd": 520,
     "sim/sim_world.gd": 950,
-    "ui/RuneGridBoard.gd": 550,
 }
 
 EXCLUDED_DIRS: frozenset[str] = frozenset({
@@ -649,9 +649,9 @@ def run_quick_checks(root: Path) -> list[tuple[str, list[str]]]:
     ]
 
 
-def _run_godot_step(label: str, cmd: list[str], cwd: Path) -> bool:
+def _run_godot_step(label: str, cmd: list[str], cwd: Path, *, env=None) -> bool:
     print(f"[RUN ] {label}", flush=True)
-    proc = subprocess.run(cmd, cwd=str(cwd))
+    proc = subprocess.run(cmd, cwd=str(cwd), env=env)
     if proc.returncode != 0:
         print(f"[FAIL] {label} (exit={proc.returncode})", flush=True)
         return False
@@ -721,12 +721,16 @@ def main(argv: list[str] | None = None) -> int:
 
     smoke_ui = root / "tools" / "smoke_ui.gd"
     if smoke_ui.is_file():
-        if not _run_godot_step(
-            "9. Godot 无头 UI 冒烟 (tools/smoke_ui.gd)",
-            [str(godot_bin), "--headless", "--path", ".", "-s", "res://tools/smoke_ui.gd"],
-            root,
-        ):
-            return 1
+        # A killed smoke test must never leave the player's save or preferences unlinked.
+        with tempfile.TemporaryDirectory(prefix="runeline-smoke-") as profile:
+            env = dict(os.environ, APPDATA=profile, LOCALAPPDATA=profile, XDG_DATA_HOME=profile)
+            if not _run_godot_step(
+                "9. Godot 无头 UI 冒烟 (tools/smoke_ui.gd)",
+                [str(godot_bin), "--headless", "--path", ".", "-s", "res://tools/smoke_ui.gd"],
+                root,
+                env=env,
+            ):
+                return 1
 
     print("RESULT: PASS (全部静态守卫 + Godot 无头回归通过)")
     return 0

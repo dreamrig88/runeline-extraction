@@ -165,6 +165,9 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(not main._transition.visible, "TransitionDirector should hide at portal progress 1.0"):
 		return false
 
+	if not await load("res://tools/smoke_touch.gd").new().exercise(main):
+		return false
+
 	# 5. Blueprint save/apply + GridJuiceLayer headless safety + CombatVfxSystem shake stability + W1 Combat -> REWARD -> EXTRACT -> HUB
 	main._grid_board._juice.trigger_snap(19)
 	main._grid_board._juice.trigger_invalid(10)
@@ -176,7 +179,8 @@ func _exercise_ui() -> bool:
 		return false
 	main._dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": 0})
 	main._dispatch_write("CMD_APPLY_BLUEPRINT", {"slot": 0})
-	main._dispatch_write("CMD_START_WAVE", {})
+	if not await load("res://tools/smoke_builds.gd").new().exercise(main):
+		return false
 	if not _assert_ok(audio._bgm_mode == "battle", "COMBAT should keep battle music"):
 		return false
 	var ticks := 0

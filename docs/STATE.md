@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M2; last_updated=2026-12-17 -->
+<!-- state-meta: current_milestone=M3; last_updated=2026-12-17 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -6,13 +6,16 @@
 
 ## 1. 当前所处位置
 
-- **当前里程碑**：**`M2` — 战斗打击反馈与中后期长线体验精修**（`M1` 已收官，详见 `docs/ROADMAP.md`）
+- **当前里程碑**：**`M3` — 战斗版画、构筑与双模式输入**（暂不上架，详见 `docs/ROADMAP.md`）
 - **当前游戏基线**：Phase 2A / `contract_version = 2.0.0` / `data_version = 2.0.0` / `save_version = 2` / Godot 4.7.2
 - **当前阻塞项**：无（`None`）
 
 ## 2. 最近已完成事项
 
-- **2026-12-17（M1 期间音频更新）**：雪原封面、主页、战斗各用独立循环 MP3，支持风雪切入、返回封面、战斗结算及静音恢复。19 条音效继续由 `tools/gen_audio.py` 维护，母带处理参数见 `docs/rules/03_art_and_audio_bible.md`。下一步仍为 `M1-2`。
+- **2026-12-17（M3）**　`c76f6e5` 合流 Wave 2 并保留 A03 与三轨音乐。`905bc8f` 登记 11 张本机 ComfyUI 战斗精灵、白闪 Shader、连携导管与 Boss 演出。`63a786e` 接入只读构筑预览、风险对比、本机图鉴和三步可跳教学。M3-C 接入点选、拖放、推荐格、横滑与安全区。静态棋盘尺寸仍为 8×6，保留解封档位。
+- **验证入口**　`tools/smoke_ui.gd` 联跑 `smoke_touch.gd` 和 `smoke_builds.gd`。收藏与流派记录从 M3 起写入本机界面偏好，重置档案会同步清空。回放及 SaveV2 格式未变。
+
+- **2026-12-17（M1 期间音频更新）**：雪原封面、主页、战斗各用独立循环 MP3，支持风雪切入、返回封面、战斗结算及静音恢复。19 条音效继续由 `tools/gen_audio.py` 维护，母带处理参数见 `docs/rules/03_art_and_audio_bible.md`。
 - **2026-12-16（第二波：`M1-2 ~ M1-5` 收官 + `M2-1` 战斗打击感与网格操作手感，分支 `feat/m1-decompose-m2-feel`）**：
   1. **`M1-2 ~ M1-4`**：从 `scenes/Main.gd`（原 1,541 行）依次拆出 `ui/TutorialController.gd`（141 行）、`ui/BattleOverlays.gd`（223 行）、`ui/BenchTrayPanel.gd`（220 行）、`ui/HubCoordinator.gd`（169 行）、`ui/BattleInspector.gd`（145 行），将 `Main.gd` 压降至 **826 行**（水位线锁紧至 **850**），同步清理死代码 `_hub_agent_tex` 与 3 张旧时代历史遗留图（`agent_01_neutral.png` / `cover_monolith.png` / `cover_workshop.png`）。
   2. **`M1-5`**：从 `ui/CombatStage.gd`（原 1,125 行）拆出 `ui/CombatVfxSystem.gd`（≤ 400 行）与 `ui/CombatStageRenderer.gd`（298 行），将 `CombatStage.gd` 压降至 **510 行**（水位线锁紧至 **520**），正式收官 `M1`。
@@ -27,11 +30,11 @@
 
 ## 3. 下一步推荐开工入口（Next Up）
 
-1. **优先子项 `M2-2`**：跑通 9,000 局蒙特卡洛压测（`python tools/check_project.py --runs 3000`），与 Codex 协作审视 W5–W10 及 W11+ 无尽模式的构筑多样性与奇物风险收益曲线，完成 `M2` 验收。
-2. **`M2` 收官后进 `M3`**：Windows / Web H5 / Android 三端发布包与 TapTap 测试上架物料准备。
+1. 制作人实机复核首局三步、组合激活、跨波风险和 W10 Boss，检查桌面与触屏两种放置方式。
+2. 对不同设备复核 WebGL 2 帧率和刘海屏安全区。暂不上架，待新决议再排 Android 与商店物料。
 
 ## 4. 长期有效关键决议
 
-- **先测后拆、水位线只减不增**：`Main.gd ≤ 850`、`CombatStage.gd ≤ 520`、`RuneGridBoard.gd ≤ 550`，所有新建 `.gd ≤ 450`。
+- **先测后拆、水位线只减不增**：`Main.gd ≤ 850`、`CombatStage.gd ≤ 520`、`RuneGridBoard.gd ≤ 450`，所有新建 `.gd ≤ 450`。
 - **严守目录独占区**：`sim/`、`tests/`、`tools/balance/` 归 Codex；表现层/配表/资产/工具归 Antigravity；`contracts/` 双 AI 共审。
 - **严禁混用旧美术**：所有视觉改动只准延续 `klein-editorial-snow-v3`，严禁触碰 `tools/_legacy_archive/` 内的淘汰脚本。

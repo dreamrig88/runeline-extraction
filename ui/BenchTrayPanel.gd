@@ -78,23 +78,12 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 		btn.disabled = not is_prep
 		if is_prep:
 			preload("res://ui/BuildGuide.gd").decorate(btn, _grid_board.build_hints.get(iid, {}), false)
-			btn.set_drag_forwarding(_drag_bench_card.bind(b, btn), Callable(), Callable())
+			_grid_board.bind_card(btn, b)
 		btn.pressed.connect(func() -> void:
 			if on_toggle.is_valid():
 				on_toggle.call(iid, tid, kind)
 		)
 		_bench_box.add_child(btn)
-
-func _drag_bench_card(_pos: Vector2, item: Dictionary, button: Button) -> Variant:
-	if button.disabled:
-		return null
-	var ghost := TextureRect.new()
-	ghost.texture = _grid_board.get_icon_for_template(int(item.template_id))
-	ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ghost.size = Vector2(52, 52)
-	ghost.position = Vector2(-26, -26)
-	button.set_drag_preview(ghost)
-	return {"bench_id": int(item.instance_id)}
 
 static func _specimen_stat(m: Dictionary) -> String:
 	match m.role:
