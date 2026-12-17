@@ -5,8 +5,8 @@ signal advance
 signal skip
 
 const PREFS := "user://ui_prefs.json"
-const TITLES := ["先给阵眼通电", "落子前，先看收益", "开局就用这套阵型", "守住城门", "现在撤，还是再守一波？"]
-const TAGS := ["POWER", "PLACEMENT", "FORMATION", "GATE", "EXTRACTION"]
+const TITLES := ["把蚀炎阵塔放进空格", "让两路增益汇入炮台", "首波自动交火"]
+const TAGS := ["PLACEMENT", "SYNERGY", "FIRST CONTACT"]
 const PAPER := ThemeFactory.COL_PAPER_CARD
 const INK := ThemeFactory.COL_INK
 const BLUE := ThemeFactory.COL_KLEIN
@@ -22,7 +22,7 @@ var _step := 1
 var _targets: Array[Control] = []
 var _anchor: Control
 var _board: RuneGridBoard
-var _rules: Dictionary
+var _interactive := false
 var _holes: Array[Rect2] = []
 
 static func _preferences() -> Dictionary:
@@ -93,32 +93,46 @@ func _ready() -> void:
 	_next.focus_neighbor_right = _next.focus_neighbor_left
 
 func present(step: int, targets: Array[Control], anchor: Control, board: RuneGridBoard,
-		rules: Dictionary, action: String) -> void:
+		_rules: Dictionary, action: String, interactive := false) -> void:
 	_step = step
 	_targets = targets
 	_anchor = anchor
 	_board = board
-	_rules = rules
-	_tag.text = "FIELD GUIDE    /    0%d   OF   05    +    %s" % [step, TAGS[step - 1]]
+	_interactive = interactive
+	_tag.text = "FIELD GUIDE    /    0%d   OF   03    +    %s" % [step, TAGS[step - 1]]
 	_title.text = TITLES[step - 1]
 	_next.text = action
 	match step:
 		1:
-			_body.text = "灵石炉是产源，电力只沿上下左右传递，斜角不通。接上聚灵棱镜或疾风调谐器，给炮台供能。\n炼金坩埚负责精炼奇物。红色「断电」表示未供能。"
+			_body.text = "点选 C2 的蚀炎阵塔，再点 C4 空格。也可以直接拖入。" if interactive else "点选暂存卡或阵眼组件，再点目标格。也可以拖放，金色框推荐连携位置。"
+			if not interactive:
+				_title.text = "点选或拖放组件"
 		2:
-			_body.text = "点选暂存卡再点阵眼，或直接拖入。右键阵眼可卸回。\n悬停目标格，顶部立即预览 DPS 升降（▲ / ▼）和精炼收益差。看好再放手。"
+			_body.text = "灵石炉给相邻催化器供能。炮台同时连上棱镜和调谐器，增伤与急速一起生效。"
 		3:
-			_body.text = "灵石炉居中，上接聚灵棱镜，右接疾风调谐器。炮台放右上角，增伤与急速相乘。\n首波可直接出战。拿到奇物后，让炼金坩埚紧贴炉子，再把奇物放在坩埚旁。"
-		4:
-			_body.text = "敌人从左向右推进。漏过的敌人会扣除城门耐久，归零即失守。\n城后炮台通电后，城门轨道激光炮会自动开火。点顶部倍速键切换战斗速度。"
-		5:
-			_body.text = "先把暂存栏里的奇物放上阵眼，才能精炼和带出。选中奇物，点「上保险锁」。\n保险箱有 %d 格，失守时按 %.1f× 抢救已保险的奇物。继续守关可提高撤离倍率。" % [
-				int(rules.safe_vault_slots), float(rules.failed_vault_multiplier_milli) / float(rules.fixed_scale)]
+			_body.text = "激光会自动拦截敌人。过关后，把掉落的奇物放入阵眼，才能带出。"
 	show()
 	_card.reset_size()
 	_strip.queue_redraw()
 	_layout()
 	_next.grab_focus()
+
+func show_link_result(count: int, dps: int) -> void:
+	if count == 2:
+		_title.text = "双路连携已激活"
+		_body.text = "棱镜增伤，调谐器加速。全阵 DPS 已达 %.1f，出战试试火力。" % (dps / 1000.0)
+	elif dps == 0:
+		_title.text = "炮台尚未通电"
+		_body.text = "先跳过教学调整阵型。接通产源、催化器和炮台后再出战。"
+
+func _has_point(point: Vector2) -> bool:
+	if _interactive and _step == 1 and _board:
+		var local := point + global_position - _board.global_position
+		if _board._hit_cell(local) in [10, 26]:
+			return false
+	if _interactive and _step == 2 and not _holes.is_empty() and _holes.back().has_point(point):
+		return false
+	return Rect2(Vector2.ZERO, size).has_point(point)
 
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.is_pressed():
@@ -149,6 +163,12 @@ func _layout() -> void:
 	for target in _targets:
 		if not is_instance_valid(target) or not target.is_visible_in_tree():
 			continue
+		if _interactive and _step == 1 and target == _board:
+			for cell in [10, 26]:
+				var slot := _board._cell_rect(cell)
+				slot.position += _board.global_position - global_position
+				holes.append(slot.grow(2))
+			continue
 		var rect := target.get_global_rect()
 		rect.position -= global_position
 		rect = rect.grow(3).intersection(Rect2(Vector2.ZERO, size).grow(-2))
@@ -175,7 +195,7 @@ func _draw() -> void:
 		pieces = rest
 	for piece in pieces:
 		if piece.has_area():
-			draw_rect(piece, Color(INK, 0.68))
+			draw_rect(piece, Color(INK, 0.34 if _interactive else 0.68))
 	for hole in _holes:
 		draw_rect(hole, PAPER, false, 1)
 		for u in [0, 1]:
@@ -189,27 +209,15 @@ func _draw_strip() -> void:
 	var font := get_theme_default_font()
 	var width := _strip.size.x
 	_strip.draw_rect(Rect2(Vector2.ZERO, _strip.size), ThemeFactory.COL_KLEIN_TINT)
-	var captions: Array
-	match _step:
-		1: captions = ["产源", "催化 / 精炼", "炮台 / 奇物"]
-		2: captions = ["选取", "悬停预览", "放置"]
-		3: captions = ["居中", "上方", "右侧", "右上"]
-		4: captions = ["1×", "2×", "3×"]
-		5:
-			captions = []
-			for wave in range(1, 4):
-				captions.append("W%d   %.1f×" % [wave, float(_rules.extract_multipliers_milli[str(wave)]) / float(_rules.fixed_scale)])
+	var captions: Array = [
+		["点选组件", "查看连携", "落格"],
+		["灵石炉", "增伤 + 急速", "炮台"],
+		["击退敌人", "奇物上阵", "安全撤离"],
+	][_step - 1]
 	var span := width / captions.size()
 	for i in captions.size():
 		var x := span * i
-		if _step == 3:
-			var icon := _board.get_icon_for_template([200001, 200101, 200102, 200201][i])
-			if icon:
-				_strip.draw_texture_rect(icon, Rect2(x + 6, 7, 38, 38), false)
-			_strip.draw_string(font, Vector2(x + 48, 31), captions[i], HORIZONTAL_ALIGNMENT_LEFT, 48, 14, INK)
-		else:
-			if i > 0:
-				_strip.draw_string(font, Vector2(x - 10, 31), "→", HORIZONTAL_ALIGNMENT_CENTER, 20, 15, BLUE)
-			_strip.draw_string(font, Vector2(x, 31), captions[i], HORIZONTAL_ALIGNMENT_CENTER, int(span), 16, BLUE)
-	for i in 5:
-		_strip.draw_rect(Rect2(width * i / 5, 49, width / 5 - 2, 3), BLUE if i < _step else ThemeFactory.COL_LINE_SUBTLE)
+		if i > 0:
+			_strip.draw_string(font, Vector2(x - 10, 31), "→", HORIZONTAL_ALIGNMENT_CENTER, 20, 15, BLUE)
+		_strip.draw_string(font, Vector2(x, 31), captions[i], HORIZONTAL_ALIGNMENT_CENTER, int(span), 16, BLUE)
+		_strip.draw_rect(Rect2(x, 49, span - 2, 3), BLUE if i < _step else ThemeFactory.COL_LINE_SUBTLE)

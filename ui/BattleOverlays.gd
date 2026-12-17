@@ -2,6 +2,8 @@ class_name BattleOverlays
 extends RefCounted
 ## Reward, Run Summary, and Field Manual overlays extracted from scenes/Main.gd (M1-3).
 
+const Guide := preload("res://ui/BuildGuide.gd")
+
 var reward_overlay: ColorRect
 var summary_overlay: ColorRect
 var help_overlay: ColorRect
@@ -29,7 +31,7 @@ func _build_reward(parent: Control) -> void:
 	reward_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(720, 0)
+	panel.custom_minimum_size = Vector2(784, 0)
 	panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 20, 7))
 	center.add_child(panel)
 
@@ -141,8 +143,8 @@ func _build_help(parent: Control, rules: Dictionary) -> void:
 	var m3 := float(int(mults.get("3", 3200))) / 1000.0
 	var m10 := float(int(mults.get("10", 20000))) / 1000.0
 	body.text = "\n\n".join([
-		"01 // 城门后方阵眼产线：右侧阵眼网格通过克莱因蓝能量导管向城门电磁巨炮供能。【产源 → 催化/精炼 → 炮台/奇物】呈严格无环传导；悬停拖放即时 0 延迟预览 DPS 与精炼价差（右键快速卸回）。",
-		"02 // 16 种差异化实体组件：星跃中继核(跨2格通电)、血祭魔炉(献祭8HP换+35%伤)、破甲蚀刻仪(专克重甲)、暴伤共鸣核、霜纹凝滞仪、猩红熔炉(+2层精炼但加速敌人)、雷链天枢(4链闪电)、寒渊冰棱、诛魔破城弩(斩首最高血)、噬魂重炮(击杀成长)。",
+		"01 // 城门后方阵眼产线：右侧阵眼网格通过克莱因蓝能量导管向城门电磁巨炮供能。【产源 → 催化/精炼 → 炮台/奇物】呈严格无环传导；点选或拖放可预览增益，金色标记推荐格，选中后点收回或右键卸回。",
+		"02 // 四种流派可同时生效。棱镜激光用聚灵棱镜与破甲蚀刻仪夹击重甲；传导雷链用暴伤共鸣核放大四目标连跳；散射压制用疾风调谐器加速群攻；深潜精炼让坩埚紧贴奇物。协同标记显示一处可行的增益，换入会将原组件卸回。",
 		"03 // 8 种高危文物奇物：易碎琉璃盏(掉血碎裂折半)、贪婪血玉(吞噬四邻炮台-20%伤)、招灾铜铃(敌+18%HP)、青铜镇魂印(开波回6HP)、虚空星核(禁上保险最高5.0x)、双生灵璧(相邻奇物+40%溢价)、龙渊金印(Boss天价重宝)。",
 		"04 // 10 波战役与无尽深渊：W1 早撤 %.1fx → W2 %.1fx → W3 %.1fx → W10 %.1fx；过第 10 波可凯旋撤离或直闯无尽深渊 W11+！工坊【阵眼解封】可扩展 3×3 → 5×3 → 7×4 → 8×6，并支持 3 槽一键蓝图。" % [m1, m2, m3, m10],
 	])
@@ -179,11 +181,17 @@ func refresh_reward(
 	var drop_names := PackedStringArray()
 	for rid in dropped:
 		drop_names.append("【%s】" % str(relic_map.get(int(rid), {}).get("name", "奇物")))
-	_reward_sub_lbl.text = "本波捕获奇物：%s  //  任选 1 件实体组件入库" % ("、".join(drop_names) if not drop_names.is_empty() else "无")
+	Guide.record_wave(snapshot)
+	var active := Guide.active(snapshot)
+	var forecast: Dictionary = snapshot.get("forecast", {})
+	_reward_sub_lbl.text = "W%02d    /    %s    ·    选一件组件加入暂存栏\n捕获  %s    ·    奇物放上阵眼才能带出" % [
+		snapshot.completed_waves, " + ".join(active) if not active.is_empty() else "未形成连携",
+		"、".join(drop_names) if not drop_names.is_empty() else "无"]
 
 	for i in range(offers.size()):
 		var mid := int(offers[i])
 		var btn := BenchTrayPanel.make_specimen_card({"kind": "MODULE", "template_id": mid}, i, false, module_map, relic_map, icon_provider)
+		Guide.decorate(btn, forecast.get("offers", {}).get(mid, {}), true)
 		var offer_idx := i
 		btn.pressed.connect(func() -> void:
 			if on_pick_offer.is_valid():
@@ -200,6 +208,8 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary) -> void:
 	var raw_lost: Variant = src.get("relics_lost", 0)
 	var sec: int = (raw_sec as Array).size() if typeof(raw_sec) == TYPE_ARRAY else int(raw_sec)
 	var lost: int = (raw_lost as Array).size() if typeof(raw_lost) == TYPE_ARRAY else int(raw_lost)
+	if raw_sec is Array:
+		Guide.record_relics(snapshot, raw_sec)
 	var earn := int(src.get("earned_currency", 0))
 	var h := str(src.get("state_hash", ""))
 

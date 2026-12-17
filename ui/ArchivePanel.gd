@@ -4,6 +4,11 @@ extends HomePanel
 signal reset_confirmed
 
 const METRICS := ["下潜次数", "撤离成功", "城门失守", "最高波次", "归档奇物", "当前灵髓", "核心刻蚀", "已解封阵眼"]
+const Guide := preload("res://ui/BuildGuide.gd")
+var relic_map := {}
+var _collection: Label
+var _catalog: Label
+var _milestones: Array[Label] = []
 var _storage: Label
 var _timestamp: Label
 var _values: Array[Label] = []
@@ -13,7 +18,8 @@ var _reset: Button
 var _armed := false
 
 func _init() -> void:
-	super("档案回溯", "ARCHIVE LOG", 712)
+	super("档案回溯", "ARCHIVE LOG", 784)
+	body.add_theme_constant_override("separation", 10)
 	var info := VBoxContainer.new()
 	body.add_child(info)
 	_storage = label(info, "", 14, INK)
@@ -24,7 +30,7 @@ func _init() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	body.add_child(grid)
 	for i in METRICS.size():
-		var tile := card(grid, 11)
+		var tile := card(grid, 8)
 		var header := HBoxContainer.new()
 		tile.add_child(header)
 		label(header, METRICS[i], 13).size_flags_horizontal = SIZE_EXPAND_FILL
@@ -33,6 +39,17 @@ func _init() -> void:
 		var value := label(tile, "", 20, BLUE)
 		ThemeFactory.heading(value, 20, 1)
 		_values.append(value)
+	_collection = label(body, "", 14, INK)
+	ThemeFactory.heading(_collection, 14, 1)
+	_catalog = label(body, "", 13, BLUE)
+	_catalog.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var paths := HBoxContainer.new()
+	paths.add_theme_constant_override("separation", 8)
+	body.add_child(paths)
+	for title in Guide.PATHS:
+		var tile := card(paths, 8)
+		label(tile, title, 13, INK)
+		_milestones.append(label(tile, "", 14))
 	ThemeFactory.heading(label(body, "阵眼蓝图    //    BLUEPRINTS", 14, INK), 14, 1)
 	var slots := HBoxContainer.new()
 	slots.add_theme_constant_override("separation", 8)
@@ -61,7 +78,23 @@ func _request_reset() -> void:
 		_armed = true
 		_reset.text = "再次点击确认清档"
 
+func clear_collection() -> void:
+	TutorialOverlay.merge_preferences({"secured_relics": {}, "build_waves": {}})
+
 func inspect(snapshot: Dictionary) -> void:
+	var prefs := TutorialOverlay._preferences()
+	var catalog: Dictionary = prefs.get("secured_relics", {})
+	var waves: Dictionary = prefs.get("build_waves", {})
+	var names := PackedStringArray()
+	for id in relic_map:
+		if catalog.has(str(id)):
+			names.append(relic_map[id].name)
+	_collection.text = "已带出  %d / %d 种奇物     //     流派最高过关波次    ·    自 M3 起在本机记录" % [names.size(), relic_map.size()]
+	_catalog.text = "   /   ".join(names) if not names.is_empty() else "撤离或保险抢救成功后，奇物将点亮图鉴。"
+	for i in _milestones.size():
+		var best := int(waves.get(Guide.PATHS[i], 0))
+		_milestones[i].text = "W%02d   已达成" % best if best > 0 else "等待首次过关"
+		_milestones[i].add_theme_color_override("font_color", BLUE if best > 0 else SLATE)
 	var saved := PlatformAdapter.load_state_dict()
 	var time := int(saved.get("updated_unix", 0))
 	var stamp := "尚无记录"

@@ -24,7 +24,7 @@ func invalidate() -> void:
 	_render_key = ""
 
 func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Callable) -> void:
-	var key_parts := PackedStringArray([str(is_prep), str(selected_bench_id)])
+	var key_parts := PackedStringArray([str(is_prep), str(selected_bench_id), str(_grid_board.build_hints.hash())])
 	for b in bench:
 		key_parts.append("%d:%d:%d:%d" % [
 			int(b["instance_id"]), int(b["template_id"]),
@@ -59,7 +59,7 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size.y = 66
-		empty.text = "暂存栏空置 — 过波次奖励或右键阵眼模块将收纳于此"
+		empty.text = "暂存栏空置    ·    点选阵眼组件后可卸回，或用鼠标右键直接收回"
 		empty.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 		empty.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 4))
 		_bench_box.add_child(empty)
@@ -77,6 +77,7 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 			first_relic_card = btn
 		btn.disabled = not is_prep
 		if is_prep:
+			preload("res://ui/BuildGuide.gd").decorate(btn, _grid_board.build_hints.get(iid, {}), false)
 			btn.set_drag_forwarding(_drag_bench_card.bind(b, btn), Callable(), Callable())
 		btn.pressed.connect(func() -> void:
 			if on_toggle.is_valid():
@@ -200,8 +201,9 @@ static func make_specimen_card(
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	column.add_theme_constant_override("separation", 5)
+	column.add_theme_constant_override("separation", 5 if reward else 2)
 	row.add_child(column)
+	btn.set_meta(&"labels", column)
 	var badge_ink := ThemeFactory.COL_GOLD_BRIGHT if stripe == ThemeFactory.COL_OCHRE else stripe
 	if reward:
 		var line := HBoxContainer.new()

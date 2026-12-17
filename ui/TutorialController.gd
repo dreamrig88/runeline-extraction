@@ -1,6 +1,6 @@
 class_name TutorialController
 extends RefCounted
-## 5-step onboarding tutorial state machine extracted from scenes/Main.gd (M1-2).
+## Three spotlights. Only the first-run actions issue real commands, replays are read-only.
 
 var overlay: TutorialOverlay
 var paused := false
@@ -9,12 +9,10 @@ var pending := false
 var _step := 0
 var _replay := false
 var _first_combat_elapsed := 0.0
-var _prep_explained := false
-var _combat_explained := false
+var _can_demonstrate := false
 
 var _ctx: Dictionary = {}
 var _snapshot_getter: Callable = Callable()
-var _relic_card_getter: Callable = Callable()
 
 func _init() -> void:
 	overlay = TutorialOverlay.new()
@@ -22,10 +20,9 @@ func _init() -> void:
 	overlay.skip.connect(finish)
 	pending = DisplayServer.get_name() != "headless" and not TutorialOverlay.seen()
 
-func configure(ctx: Dictionary, snapshot_getter: Callable, relic_card_getter: Callable) -> void:
+func configure(ctx: Dictionary, snapshot_getter: Callable, _relic_card_getter: Callable) -> void:
 	_ctx = ctx
 	_snapshot_getter = snapshot_getter
-	_relic_card_getter = relic_card_getter
 
 func is_visible() -> bool:
 	return overlay != null and overlay.visible
@@ -43,94 +40,91 @@ func reset_run() -> void:
 	_first_combat_elapsed = 0.0
 
 func tick_combat(delta: float) -> void:
-	if pending and not _combat_explained:
+	if pending and not _replay and _step == 3:
 		_first_combat_elapsed += delta
+		if _first_combat_elapsed >= 4.0:
+			finish()
 
 func replay() -> void:
-	var settings_overlay: Control = _ctx.get("settings_overlay") as Control
+	var settings_overlay := _ctx.get("settings_overlay") as Control
 	if settings_overlay != null:
 		settings_overlay.hide()
 	_replay = true
 	show_step(1)
 
+func _starter(snap: Dictionary) -> bool:
+	# On a resumed game never move a player's custom formation.
+	var layout := {}
+	for item in snap.grid:
+		layout[item.cell] = item.template_id
+	if layout.size() != _ctx.rules.starter_default_layout.size():
+		return false
+	for slot in _ctx.rules.starter_default_layout:
+		if layout.get(int(slot.cell)) != int(_ctx.rules.starter_module_ids[int(slot.slot_index)]):
+			return false
+	return layout.get(10) == 200202 and not layout.has(26)
+
 func check_phase(phase: String) -> void:
-	var help_overlay: Control = _ctx.get("help_overlay") as Control
-	var transition: TransitionDirector = _ctx.get("transition") as TransitionDirector
-	if not pending or overlay.visible:
+	if not pending or _replay or _ctx.help_overlay.visible or _ctx.transition.is_busy():
 		return
-	if help_overlay != null and help_overlay.visible:
+	var snap: Dictionary = _snapshot_getter.call()
+	if int(snap.wave) != 1 or phase not in ["PREP", "COMBAT"]:
+		finish()
 		return
-	if transition != null and transition.is_busy():
+	if phase == "COMBAT":
+		if _step != 3:
+			show_step(3)
 		return
-	var snap: Dictionary = _snapshot_getter.call() if _snapshot_getter.is_valid() else {}
-	var wave := int(snap.get("wave", 0))
-	if phase == "PREP" and wave == 1 and not _prep_explained:
-		_prep_explained = true
-		show_step(1)
-	elif phase == "COMBAT" and wave == 1 and not _combat_explained:
-		if _first_combat_elapsed >= 1.0 and not (snap.get("enemies", []) as Array).is_empty():
-			_combat_explained = true
-			show_step(4)
-	elif phase == "PREP" and wave == 2:
-		show_step(5)
+	_can_demonstrate = _starter(snap)
+	if _step == 0:
+		show_step(1 if _can_demonstrate else 2)
+	elif _step == 1 and not _can_demonstrate:
+		show_step(2)
 
 func show_step(step: int) -> void:
 	_step = step
-	var snap: Dictionary = _snapshot_getter.call() if _snapshot_getter.is_valid() else {}
-	var fighting := str(snap.get("phase", "")) == "COMBAT"
-	paused = fighting and DisplayServer.get_name() != "headless"
-	var combat_stage: Control = _ctx.get("combat_stage") as Control
-	if combat_stage != null:
-		combat_stage.set_process(not paused)
-
-	var battle_view: Control = _ctx.get("battle_view") as Control
-	var grid_board: RuneGridBoard = _ctx.get("grid_board") as RuneGridBoard
-	var bench_scroll: ScrollContainer = _ctx.get("bench_scroll") as ScrollContainer
-	var telemetry_lbl: Control = _ctx.get("telemetry_lbl") as Control
-	var top_hp_lbl: Control = _ctx.get("top_hp_lbl") as Control
-	var speed_btn: Control = _ctx.get("speed_btn") as Control
-	var extract_btn: Control = _ctx.get("extract_btn") as Control
-
+	var stage: Control = _ctx.combat_stage
+	paused = _replay and _snapshot_getter.call().phase == "COMBAT"
+	stage.set_process(not paused)
+	var board: RuneGridBoard = _ctx.grid_board
 	var targets: Array[Control] = []
 	var anchor: Control = null
-	if battle_view != null and battle_view.visible:
-		anchor = grid_board if step == 4 else combat_stage
-		match step:
-			1, 3: targets = [grid_board]
-			2: targets = [bench_scroll, grid_board, telemetry_lbl]
-			4: targets = [combat_stage, top_hp_lbl, speed_btn]
-			5:
-				targets = [grid_board, extract_btn]
-				var relic_card: Variant = _relic_card_getter.call() if _relic_card_getter.is_valid() else null
-				if relic_card is Control and is_instance_valid(relic_card):
-					bench_scroll.scroll_horizontal = 0
-					targets.append(relic_card as Control)
-				else:
-					targets.append(bench_scroll)
-	var action := "下一步"
-	if not _replay and step == 3:
-		action = "开始整备"
-	elif not _replay and step == 4:
-		action = "继续交火"
-	elif step == 5:
-		action = "继续交火" if fighting else "完成教学"
-	var rules: Dictionary = _ctx.get("rules", {})
-	overlay.present(step, targets, anchor, grid_board, rules, action)
+	if _ctx.battle_view.visible:
+		anchor = board if step == 3 else stage
+		if step == 1:
+			targets = [board]
+		elif step == 2:
+			targets = [board, _ctx.telemetry_lbl, _ctx.start_btn]
+		else:
+			targets = [stage, _ctx.top_hp_lbl, _ctx.speed_btn]
+	var action := ["一键放置", "开始第一波", "自由交火"][step - 1] as String
+	if _replay:
+		action = "下一步" if step < 3 else "完成教学"
+	overlay.present(step, targets, anchor, board, _ctx.rules, action, not _replay)
+	if not _replay and step == 2:
+		var snap: Dictionary = _snapshot_getter.call()
+		var links := 0
+		for link in snap.links:
+			if link.to_cell == 26 and link.kind == "BUFF_TURRET":
+				links += 1
+		overlay.show_link_result(links, snap.total_dps_milli)
 
 func _advance() -> void:
-	if _step == 5:
+	if _step == 3:
 		finish()
-	elif _replay or _step < 3:
+	elif _replay:
 		show_step(_step + 1)
-	else:
-		close()
+	elif _step == 1 and _starter(_snapshot_getter.call()):
+		_ctx.grid_board.clear_selection()
+		_ctx.move.call(10, 26)
+		_ctx.grid_board._juice.trigger_snap(26)
+	elif _step == 2:
+		_ctx.deploy.call()
 
 func close() -> void:
 	overlay.hide()
 	paused = false
-	var combat_stage: Control = _ctx.get("combat_stage") as Control
-	if combat_stage != null:
-		combat_stage.set_process(true)
+	_ctx.combat_stage.set_process(true)
 	_replay = false
 	_step = 0
 

@@ -2,6 +2,8 @@ class_name BattleInspector
 extends RefCounted
 ## Telemetry readout and cell/bench inspector bar formatter extracted from Main.gd.
 
+const Guide := preload("res://ui/BuildGuide.gd")
+
 static func render_normal_telemetry(telemetry_lbl: RichTextLabel, snapshot: Dictionary) -> void:
 	if snapshot.is_empty():
 		return
@@ -45,6 +47,8 @@ static func refresh_inspector(
 		snapshot: Dictionary, selected_bench_id: int, selected_grid_cell: int,
 		module_map: Dictionary, relic_map: Dictionary) -> void:
 	var is_prep := (str(snapshot.get("phase", "")) == "PREP")
+	var forecast: Dictionary = snapshot.get("forecast", {})
+	inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK_SOFT)
 	insure_btn.visible = false
 	remove_btn.visible = false
 
@@ -61,6 +65,9 @@ static func refresh_inspector(
 				else:
 					var mdef: Dictionary = module_map.get(tid, {})
 					inspector_lbl.text = "暂存【%s】· %s" % [str(mdef.get("name", "模块")), str(mdef.get("desc", ""))]
+				var hint: Dictionary = forecast.get("bench", {}).get(selected_bench_id, {})
+				if not hint.is_empty():
+					inspector_lbl.text = "%s  /  %s\n%s" % [Guide.path(tid), Guide.preview(hint), inspector_lbl.text]
 				return
 
 	if selected_grid_cell >= 0:
@@ -71,23 +78,7 @@ static func refresh_inspector(
 				if kind == "RELIC":
 					var rdef: Dictionary = relic_map.get(tid, {})
 					var st := int(g.get("refine_stacks", 0))
-					var val := int((int(rdef.get("base_value", 100)) * (1000 + st * int(rdef.get("refine_bonus_per_stack_milli", 600)))) / 1000)
-					if bool(g.get("cracked", false)):
-						val = int(val / 2)
-					var pair_b := int(rdef.get("pair_bonus_milli", 0))
-					if pair_b > 0:
-						var has_adj_relic := false
-						var gx: int = selected_grid_cell % 8
-						var gy: int = int(selected_grid_cell / 8)
-						for og in snapshot.get("grid", []):
-							if str(og.get("kind", "")) != "RELIC":
-								continue
-							var oc := int(og.get("cell", -1))
-							if oc != selected_grid_cell and absi((oc % 8) - gx) + absi(int(oc / 8) - gy) == 1:
-								has_adj_relic = true
-								break
-						if has_adj_relic:
-							val = int((val * (1000 + pair_b)) / 1000)
+					var val := int(forecast.get("values", {}).get(selected_grid_cell, 0))
 					var insured := bool(g.get("insured", false))
 					var can_ins := bool(rdef.get("insurable", true))
 					var tag := "碎裂折半" if bool(g.get("cracked", false)) else ("禁保" if not can_ins else ("已保险" if insured else "未保险"))
@@ -97,12 +88,38 @@ static func refresh_inspector(
 					remove_btn.visible = is_prep
 				else:
 					var mdef: Dictionary = module_map.get(tid, {})
+					var incoming := 0
+					for link in snapshot.links:
+						if link.to_cell == selected_grid_cell:
+							incoming += 1
 					var act := "已通电" if bool(g.get("active", false)) else "未通电"
+					if incoming > 0:
+						act = "%s · %d 路连携" % [Guide.path(tid), incoming]
 					inspector_lbl.text = "【%s】(%s) %s" % [str(mdef.get("name", "模块")), act, str(mdef.get("desc", ""))]
 					remove_btn.visible = is_prep
 				return
 
-	inspector_lbl.text = "点选或拖动组件  /  悬停预览收益  /  右键卸回暂存栏" if is_prep else "阵型锁定    /    通电炮台自动交火"
+	var paths := Guide.active(snapshot)
+	var build := "  +  ".join(paths) if not paths.is_empty() else "未通电 · 请连接产源、催化与炮台"
+	if not is_prep:
+		inspector_lbl.text = "阵型锁定    /    " + build
+		return
+	var tip := "暂存栏可横滑  /  点选或拖动 · 蓝框可放 · 金色推荐 · 右键卸回"
+	var info := "点选已放组件查看连携或收回"
+	if snapshot.completed_waves > 0:
+		var values: Dictionary = forecast.get("values", {})
+		var peak := -1
+		var rare := ""
+		for item in snapshot.grid:
+			if item.kind == "RELIC" and int(values.get(item.cell, 0)) > peak:
+				peak = int(values.get(item.cell, 0))
+				rare = "%s %d" % [relic_map[item.template_id].name, peak]
+		var exposed: int = values.size() - snapshot.insured_instance_ids.size()
+		info = "最高估值 %s   /   失守丢失 %d 件未保奇物" % [rare, exposed] if peak >= 0 else "尚未装载奇物   /   暂存栏物品无法带出"
+		if exposed > 0 or peak < 0:
+			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
+	inspector_lbl.text = "%s\n%s\n%s" % [build, info, tip]
+
 
 static func refresh_battle_header(
 		top_wave_lbl: Label, top_hp_lbl: Label, top_mult_lbl: Label,
@@ -138,8 +155,18 @@ static func refresh_battle_header(
 	speed_btn.visible = (phase == "COMBAT")
 
 	var can_extract := is_prep and completed >= 1
-	var board_val := int(snapshot.get("total_board_relic_value", 0))
-	var est_payout := int((board_val * ext_m) / 1000)
+	var forecast: Dictionary = snapshot.get("forecast", {})
 	extract_btn.disabled = not can_extract
-	extract_btn.text = ("安全撤离\n+%d 灵髓" % est_payout) if can_extract else "过 W1 解锁撤离"
+	extract_btn.text = "过 W1 解锁撤离" if completed == 0 else "交战中 · 撤离锁定"
+	extract_btn.tooltip_text = ""
+	start_wave_btn.tooltip_text = ""
+	start_wave_btn.add_theme_font_size_override("font_size", 14 if can_extract else 17)
+	if can_extract:
+		var count: int = forecast.get("values", {}).size()
+		var insured: int = snapshot.insured_instance_ids.size()
+		extract_btn.text = "撤离  /  %d 件奇物\n+%d 灵髓" % [count, int(forecast.get("extract", 0))]
+		extract_btn.tooltip_text = "仅带出阵眼上的奇物。暂存栏物品会遗失。"
+		start_wave_btn.text = "深潜 W%d   ×%.1f\n预计 +%d 灵髓\n失守仅保 %d 件" % [
+			wave, float(nxt_m) / 1000.0, int(forecast.get("next", 0)), insured]
+		start_wave_btn.tooltip_text = "按当前阵型胜利并完成精炼估算，不含新掉落。失守按现值预计抢救 %d 灵髓，易碎品受损后折半。" % int(forecast.get("vault", 0))
 	return {"wave": wave, "hp": hp, "max_hp": max_hp, "wave_name": wave_name, "bg_theme": bg_theme, "is_prep": is_prep}

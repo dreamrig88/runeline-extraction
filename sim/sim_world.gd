@@ -670,6 +670,11 @@ func _finish(outcome: String, events: Array) -> void:
 	events.append(_event("EVT_RUN_ENDED", summary.duplicate(true)))
 
 
+func build_forecast() -> Dictionary:
+	var query := preload("res://sim/build_forecast.gd").new(_dag, grid, metrics, unlocked_cells, _meta_bonus())
+	return query.read(bench, pending_offers, _multiplier(completed_waves), _multiplier(completed_waves + 1))
+
+
 func get_snapshot() -> Dictionary:
 	var cells := []
 	for cell in grid.size():

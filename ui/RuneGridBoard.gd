@@ -20,6 +20,7 @@ var _max_col: int = 4
 var _min_row: int = 1
 var _max_row: int = 3
 
+var build_hints := {}
 var _grid_map: Dictionary = {}
 var _links: Array = []
 var _preview_links: Array = []
@@ -123,6 +124,7 @@ func clear_selection() -> void:
 	queue_redraw()
 
 func update_from_snapshot(snapshot: Dictionary, links: Array) -> void:
+	build_hints = snapshot.get("forecast", {}).get("bench", {})
 	var raw_unlocked: Array = snapshot.get("unlocked_cells", [])
 	if not raw_unlocked.is_empty():
 		var next_cells: Array[int] = []

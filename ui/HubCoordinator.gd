@@ -66,7 +66,7 @@ func _build_settings(parent: Control, cb: Dictionary) -> void:
 	_settings_display = panel.option("显示模式")
 	_settings_display.disabled = OS.has_feature("web")
 	_settings_display.pressed.connect(cb["toggle_fullscreen"] as Callable)
-	panel.action(panel.body, "重新演练 5 步玩法教学").pressed.connect(cb["replay_tutorial"] as Callable)
+	panel.action(panel.body, "重新演练 3 步玩法教学").pressed.connect(cb["replay_tutorial"] as Callable)
 	panel.action(panel.body, "重播雪原开场动画", true).pressed.connect(cb["return_to_title"] as Callable)
 
 func load_preferences(window: Window) -> int:

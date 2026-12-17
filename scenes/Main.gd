@@ -321,6 +321,8 @@ func _build_ui_tree() -> void:
 	add_child(_transition)
 	_transition.transition_finished.connect(func() -> void: _tutorial_ctrl.check_phase(str(_last_snapshot.get("phase", ""))))
 	_tutorial_ctrl.configure({
+		"start_btn": _start_wave_btn, "deploy": func() -> void: _start_wave_btn.pressed.emit(),
+		"move": func(a: int, b: int) -> void: _dispatch_write("CMD_MOVE_ITEM", {"from_cell": a, "to_cell": b}),
 		"battle_view": _battle_view, "combat_stage": _combat_stage, "grid_board": _grid_board,
 		"bench_scroll": _bench_scroll, "telemetry_lbl": _telemetry_lbl, "top_hp_lbl": _top_hp_lbl,
 		"speed_btn": _speed_btn, "extract_btn": _extract_btn, "help_overlay": _help_overlay,
@@ -352,6 +354,7 @@ func _build_hub_view() -> void:
 	_hub_cover_tex = _hub_view.cover
 	_workshop_overlay = _hub.workshop_overlay
 	_archive_overlay = _hub.archive_overlay
+	_archive_overlay.relic_map = _relic_map
 	_settings_overlay = _hub.settings_overlay
 
 func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
@@ -375,6 +378,7 @@ func _reset_archive() -> void:
 	if FileAccess.file_exists(path) and DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_show_toast("清档失败 · 请检查存储权限")
 		return
+	_archive_overlay.clear_collection()
 	_archive_overlay.hide()
 	_last_reward_event = {}
 	_selected_bench_id = -1
@@ -722,6 +726,8 @@ func _refresh_all_views() -> void:
 		_tutorial_ctrl.check_phase(phase)
 
 func _refresh_battle_view(phase: String) -> void:
+	if phase in ["PREP", "REWARD_PICK"]:
+		_last_snapshot["forecast"] = _sim.build_forecast()
 	_combat_stage.sync_links(_last_links)
 	var h := BattleInspector.refresh_battle_header(
 		_top_wave_lbl, _top_hp_lbl, _top_mult_lbl, _start_wave_btn, _speed_btn, _extract_btn,
