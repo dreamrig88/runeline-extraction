@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-《灵纹产线：深渊撤离》物理建模拟音 × 极地风雪声景合成管线 (44.1kHz Stereo)
+《灵纹产线：深渊撤离》19 条物理建模音效合成管线 (44.1 kHz)
 使用 numpy + scipy.signal 构建真实物理声学模型，彻底摒弃廉价正弦/方波电子音：
 - 多频段动态共振粉红/棕噪风雪雕塑（低谷风压 + 呼啸共振峰 + 立体声飘雪沙沙颗粒）
 - 机械精密触感拟音（徕卡快门/钛金属微动开关、石板落槽、磁吸锁扣、木石闷敲）
@@ -249,16 +249,6 @@ def modal_strike(
         env = (1.0 - np.exp(-t / 0.0015)) * np.exp(-t / max(0.004, tau))
         out += amp * env * np.sin(ph + phase0)
     return out
-
-
-def make_seamless_loop(audio: np.ndarray, xfade_sec: float = 2.2, sr: int = SR) -> np.ndarray:
-    """Create a click-free equal-power crossfaded seamless stereo loop."""
-    xf = int(xfade_sec * sr)
-    core = audio[:-xf].copy()
-    tail = audio[-xf:]
-    w = np.linspace(0.0, math.pi * 0.5, xf)[:, None]
-    core[:xf] = core[:xf] * np.sin(w) + tail * np.cos(w)
-    return core
 
 
 # =========================== 1. WINTER WIND & SNOW TRANSITION ===========================
@@ -725,109 +715,6 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
     save_wav_stereo(OUT_DIR / "sfx_fail.wav", acoustic_reverb(fail, SR, wet=0.38, rt60=2.0, damp_hz=3000.0), peak_db=-1.8)
 
 
-# =========================== 4. SEAMLESS STEREO ACOUSTIC AMBIENTS ===========================
-
-def build_snow_ambient(rng: np.random.Generator) -> np.ndarray:
-    """18.0s Seamless Stereo Polar Highland Snowfield Wind + Sparse Distant Felt-Piano Air (32kHz)."""
-    sr = 32000
-    xfade = 2.4
-    dur = 18.0 + xfade
-    n = int(sr * dur)
-    t = np.arange(n, dtype=np.float64) / sr
-
-    # Two gentle natural overlapping wind gusts
-    gust1 = 0.55 + 0.45 * np.sin(2.0 * math.pi * (t / 9.0) + 0.4)
-    gust2 = 0.55 + 0.45 * np.sin(2.0 * math.pi * (t / 6.0) + 2.1)
-
-    p_l, p_r = pink_noise(n, rng), pink_noise(n, rng)
-    b_l, b_r = brown_noise(n, rng), brown_noise(n, rng)
-    w_l, w_r = rng.standard_normal(n), rng.standard_normal(n)
-
-    # Low mountain valley air
-    low_l = butter_bp(b_l, 55.0, 210.0, sr, 2) * (0.30 + 0.25 * gust1)
-    low_r = butter_bp(b_r, 55.0, 215.0, sr, 2) * (0.30 + 0.25 * gust2)
-
-    # Gentle haunting polar breeze formant (never whistling annoyingly)
-    f_l = 260.0 + 190.0 * gust1 + 65.0 * gust2
-    f_r = 285.0 + 185.0 * gust2 + 55.0 * gust1
-    wind_l = dynamic_resonant_bp(p_l, f_l, np.full(n, 2.8), sr) * (0.28 + 0.30 * gust1)
-    wind_r = dynamic_resonant_bp(p_r, f_r, np.full(n, 2.8), sr) * (0.28 + 0.30 * gust2)
-
-    # Delicate distant snow grains rustling softly across air
-    snow_l = butter_bp(w_l, 3200.0, 8800.0, sr, 2) * (0.04 + 0.06 * (gust1 ** 2))
-    snow_r = butter_bp(w_r, 3400.0, 9000.0, sr, 2) * (0.04 + 0.06 * (gust2 ** 2))
-
-    # Ultra-sparse, warm distant felt-piano / winter chime notes bathed in snowy hall reverb
-    notes = np.zeros((n, 2), dtype=np.float64)
-    for st_s, hz, amp, pan in [
-        (1.8, 293.66, 0.11, -0.30),  # D4
-        (3.4, 440.00, 0.09, 0.25),   # A4
-        (7.2, 329.63, 0.10, -0.15),  # E4
-        (8.9, 523.25, 0.08, 0.32),   # C5
-        (12.6, 349.23, 0.09, -0.22), # F4
-        (14.5, 440.00, 0.08, 0.18),  # A4
-    ]:
-        s0 = int(st_s * sr)
-        rem = min(n - s0, int(4.2 * sr))
-        if rem > 64:
-            note = karplus_plucked(hz, rem / sr, rng, brightness=0.18, damping=0.9985, sr=sr)
-            notes[s0 : s0 + len(note), 0] += note * amp * (0.78 - 0.30 * pan)
-            notes[s0 : s0 + len(note), 1] += note * amp * (0.78 + 0.30 * pan)
-
-    mix = np.zeros((n, 2), dtype=np.float64)
-    mix[:, 0] = low_l * 0.45 + wind_l * 0.56 + snow_l * 0.72 + notes[:, 0]
-    mix[:, 1] = low_r * 0.45 + wind_r * 0.56 + snow_r * 0.72 + notes[:, 1]
-    mix = butter_lp(mix, 5200.0, sr, 2)
-    mix = acoustic_reverb(mix, sr, wet=0.46, rt60=2.5, damp_hz=3800.0)
-    return make_seamless_loop(mix, xfade, sr), sr
-
-
-def build_fortress_ambient(rng: np.random.Generator) -> tuple[np.ndarray, int]:
-    """16.0s Seamless Stereo Concrete Fortress Wind + Deep Bowed Acoustic Pulse (32kHz)."""
-    sr = 32000
-    xfade = 2.0
-    dur = 16.0 + xfade
-    n = int(sr * dur)
-    t = np.arange(n, dtype=np.float64) / sr
-
-    p_l, p_r = pink_noise(n, rng), pink_noise(n, rng)
-    b_l, b_r = brown_noise(n, rng), brown_noise(n, rng)
-
-    swell = 0.55 + 0.45 * np.sin(2.0 * math.pi * t / 8.0)
-    hall_l = butter_bp(b_l, 48.0, 175.0, sr, 2) * (0.45 + 0.25 * swell)
-    hall_r = butter_bp(b_r, 48.0, 180.0, sr, 2) * (0.45 + 0.25 * (1.0 - 0.4 * swell))
-    draft_l = dynamic_resonant_bp(p_l, 195.0 + 95.0 * swell, np.full(n, 3.2), sr) * 0.24
-    draft_r = dynamic_resonant_bp(p_r, 210.0 + 90.0 * swell, np.full(n, 3.2), sr) * 0.24
-
-    # Distant muted mechanical clockwork / fortress pulse every 2.0s + dark felt-piano notes
-    acc = np.zeros((n, 2), dtype=np.float64)
-    for beat in range(9):
-        s0 = int((beat * 2.0 + 0.2) * sr)
-        if s0 + 4000 < n:
-            thud = modal_strike(0.18, [(73.42, 0.35, 0.08), (146.83, 0.14, 0.04)], rng, strike_noise_hz=(220, 900), strike_ms=7.0, sr=sr)
-            acc[s0 : s0 + len(thud), 0] += thud * 0.22
-            acc[s0 : s0 + len(thud), 1] += thud * 0.20
-
-    for st_s, hz, amp, pan in [
-        (0.6, 146.83, 0.16, -0.20),
-        (4.6, 174.61, 0.14, 0.20),
-        (8.6, 220.00, 0.15, -0.15),
-        (12.6, 164.81, 0.14, 0.25),
-    ]:
-        s0 = int(st_s * sr)
-        rem = min(n - s0, int(3.8 * sr))
-        if rem > 64:
-            note = karplus_plucked(hz, rem / sr, rng, brightness=0.14, damping=0.9982, sr=sr)
-            acc[s0 : s0 + len(note), 0] += note * amp * (0.80 - 0.25 * pan)
-            acc[s0 : s0 + len(note), 1] += note * amp * (0.80 + 0.25 * pan)
-
-    mix = np.zeros((n, 2), dtype=np.float64)
-    mix[:, 0] = hall_l * 0.52 + draft_l + acc[:, 0]
-    mix[:, 1] = hall_r * 0.52 + draft_r + acc[:, 1]
-    mix = acoustic_reverb(mix, sr, wet=0.40, rt60=2.1, damp_hz=3200.0)
-    return make_seamless_loop(mix, xfade, sr), sr
-
-
 def build_all() -> None:
     rng = np.random.default_rng(20261214)
 
@@ -842,14 +729,7 @@ def build_all() -> None:
     # 2. All 13 Gameplay Physical Foley SFX
     build_gameplay_sfx(rng)
 
-    # 3. Dual Seamless Stereo Acoustic Ambient Loops
-    snow_amb, snow_sr = build_snow_ambient(rng)
-    save_wav_stereo(OUT_DIR / "bgm_snow_ambient.wav", snow_amb, snow_sr, peak_db=-4.5)
-
-    fort_amb, fort_sr = build_fortress_ambient(rng)
-    save_wav_stereo(OUT_DIR / "bgm_workshop.wav", fort_amb, fort_sr, peak_db=-5.0)
-
-    wavs = sorted(OUT_DIR.glob("*.wav"))
+    wavs = sorted(OUT_DIR.glob("sfx_*.wav"))
     total_kb = sum(p.stat().st_size for p in wavs) / 1024.0
     print(f"Generated {len(wavs)} physical-modeling acoustic WAVs ({total_kb:.1f} KB total) in {OUT_DIR}")
 

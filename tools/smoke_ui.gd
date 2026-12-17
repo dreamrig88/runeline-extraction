@@ -49,6 +49,7 @@ func _run_smoke() -> void:
 	quit(0)
 
 func _exercise_ui() -> bool:
+	var audio := root.get_node("AudioManager")
 	var packed: PackedScene = load("res://scenes/Main.tscn")
 	if not _assert_ok(packed != null, "Failed to load res://scenes/Main.tscn"):
 		return false
@@ -82,6 +83,9 @@ func _exercise_ui() -> bool:
 	for beat in [0.0, 0.28, 0.62, 1.0, 1.38, 1.72, 2.0]:
 		main._title_intro.set_preview_state(float(beat))
 		await process_frame
+		var expected := "title" if main._title_intro.blocks_home() else "home"
+		if not _assert_ok(audio._bgm_mode == expected, "Unexpected BGM at title beat %s" % beat):
+			return false
 	if not _assert_ok(not main._title_intro.visible, "TitleIntroOverlay should hide at progress 2.0"):
 		return false
 
@@ -106,6 +110,8 @@ func _exercise_ui() -> bool:
 
 	main._settings_overlay.present()
 	await process_frame
+	if not _assert_ok(audio._bgm_mode == "home", "Home modals should keep home music"):
+		return false
 	if not _assert_ok(main._settings_overlay.visible, "Settings modal failed to open"):
 		return false
 	main._on_android_back()
@@ -137,6 +143,8 @@ func _exercise_ui() -> bool:
 		return false
 	if not _assert_ok(main._battle_view.visible and not main._hub_view.visible, "Battle view should be visible in PREP"):
 		return false
+	if not _assert_ok(audio._bgm_mode == "battle", "PREP should start battle music"):
+		return false
 	for p in [0.0, 0.22, 0.45, 0.72, 1.0]:
 		main._transition.set_preview_portal(float(p), 0)
 		await process_frame
@@ -152,6 +160,8 @@ func _exercise_ui() -> bool:
 	# 5. Blueprint save + W1 Combat -> REWARD_PICK -> pick -> EXTRACT -> RUN_SUMMARY -> HUB
 	main._dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": 0})
 	main._dispatch_write("CMD_START_WAVE", {})
+	if not _assert_ok(audio._bgm_mode == "battle", "COMBAT should keep battle music"):
+		return false
 	var ticks := 0
 	while str(main._last_snapshot.get("phase", "")) == "COMBAT" and ticks < 1200:
 		main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
@@ -159,6 +169,8 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "REWARD_PICK", "Expected REWARD_PICK after W1"):
 		return false
 	if not _assert_ok(main._reward_overlay.visible, "Reward overlay should be visible in REWARD_PICK"):
+		return false
+	if not _assert_ok(audio._bgm_mode == "battle", "Reward should keep battle music"):
 		return false
 
 	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
@@ -170,10 +182,14 @@ func _exercise_ui() -> bool:
 	await process_frame
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "RUN_SUMMARY" and main._summary_overlay.visible, "Summary overlay should be visible in RUN_SUMMARY"):
 		return false
+	if not _assert_ok(audio._bgm_mode == "battle", "Summary should keep battle music"):
+		return false
 
 	main._dispatch_write("CMD_CONFIRM_SUMMARY", {})
 	await process_frame
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "HUB" and main._hub_view.visible, "Expected return to HUB after summary confirm"):
+		return false
+	if not _assert_ok(audio._bgm_mode == "home", "HUB should restore home music"):
 		return false
 
 	main.queue_free()

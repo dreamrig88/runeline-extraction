@@ -1,6 +1,6 @@
 extends SceneTree
 
-const SUITES := ["test_grid", "test_combat", "test_economy", "test_replay"]
+const SUITES := ["test_grid", "test_combat", "test_economy", "test_replay", "test_audio"]
 const Balance := preload("res://tools/balance/monte_carlo.gd")
 
 
@@ -12,10 +12,13 @@ func _initialize() -> void:
 func _run_headless() -> void:
 	for player in root.find_children("*", "AudioStreamPlayer", true, false):
 		player.stop()
-	# Default to failure even when a script aborts before returning a result.
-	quit(1)
+	# Default to failure even if a test aborts. Give the dummy audio driver
+	# several mix cycles to retire the stopped players before shutdown.
+	var cleanup := create_timer(0.6)
+	cleanup.timeout.connect(quit.bind(1))
 	if _run():
-		quit(0)
+		cleanup.timeout.disconnect(quit.bind(1))
+		cleanup.timeout.connect(quit.bind(0))
 
 
 func _run() -> bool:

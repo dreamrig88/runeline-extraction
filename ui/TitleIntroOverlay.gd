@@ -158,14 +158,21 @@ func set_preview_state(progress_val: float) -> void:
 func blocks_home() -> bool:
 	return visible and _progress < HOME_READY
 
+func hub_bgm() -> String:
+	return "title" if blocks_home() and not _entering else "home"
+
 func _input(event: InputEvent) -> void:
 	if not visible or _preview or mouse_filter == MOUSE_FILTER_IGNORE:
 		return
+	# This overlay consumes input before it reaches the autoload.
+	if event.is_pressed():
+		AudioManager.ensure_bgm_playing()
 	if not _entering and event.is_pressed():
 		if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) \
 				or event is InputEventScreenTouch \
 				or (event is InputEventKey and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]):
 			_entering = true
+			AudioManager.set_bgm("home")
 			AudioManager.play_snow_transition()
 	get_viewport().set_input_as_handled()
 
@@ -198,6 +205,7 @@ func _seek(value: float) -> void:
 	if not _returning:
 		progress_changed.emit(value, _preview)
 	if locked != blocks_home():
+		AudioManager.set_bgm(hub_bgm())
 		home_lock_changed.emit()
 
 func _update_paper() -> void:

@@ -106,9 +106,9 @@ func _ready() -> void:
 	_load_preferences()
 	_init_simulation()
 	_home_portal = DisplayServer.get_name() != "headless"
-	_refresh_all_views()
-	if _hub_view.visible:
+	if _home_portal:
 		_title_intro.show_title()
+	_refresh_all_views()
 
 func _apply_safe_area_margins() -> void:
 	var insets := PlatformAdapter.get_safe_area_insets()
@@ -983,7 +983,7 @@ func _refresh_all_views() -> void:
 	var phase := str(_last_snapshot.get("phase", "HUB"))
 	var show_home := (phase == "HUB") or _home_portal
 	_hub_view.visible = show_home
-	AudioManager.set_ambient("snow" if show_home else "battle")
+	AudioManager.set_bgm(_title_intro.hub_bgm() if show_home else "battle")
 	$AtmosphereVignette.visible = not show_home and not _title_intro.visible
 	$CorridorBackdrop.visible = not show_home
 	_battle_view.visible = not show_home

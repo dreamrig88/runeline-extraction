@@ -1,24 +1,27 @@
 extends Node
-## Physical-modeling foley & dual-scene winter ambient audio manager.
-## - Seamless crossfade between polar snowfield ambient ("snow") and concrete fortress ambient ("battle").
+## Streaming music and physical-modeling foley.
 ## - Dedicated stereo channel for the 2.85s snow-submersion transition so rapid clicks never clip it.
 ## - Organic pitch micro-variation & hover throttling for physical mechanical UI cues (zero electronic beeps).
 
 var muted: bool = false
-var _ambient_mode: String = "snow"
-var _snow_mix: float = 1.0
+var _bgm_mode := "title"
+var _bgm: Dictionary[String, AudioStreamPlayer] = {}
+var _power: Dictionary[String, float] = {}
+var _from_power: Dictionary[String, float] = {}
+var _fade_time := 0.0
 
-var _bgm_snow: AudioStreamPlayer
-var _bgm_battle: AudioStreamPlayer
 var _transition_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
 var _sfx_cursor: int = 0
 var _last_hover_ms: int = 0
 
-const SNOW_VOL_DB := -11.5
-const BATTLE_VOL_DB := -13.0
-const SILENT_DB := -54.0
+const FADE_SECONDS := 1.35
+const MUSIC := {
+	"title": {"path": "res://assets/audio/bgm_title_serene.mp3", "db": -10.0},
+	"home": {"path": "res://assets/audio/bgm_home_scifi.mp3", "db": -9.0},
+	"battle": {"path": "res://assets/audio/bgm_battle_epic.mp3", "db": -8.0},
+}
 
 const SFX_NAMES := [
 	"sfx_snow_transition",
@@ -43,8 +46,17 @@ const SFX_NAMES := [
 ]
 
 func _ready() -> void:
-	_bgm_snow = _make_ambient_player("res://assets/audio/bgm_snow_ambient.wav", SNOW_VOL_DB)
-	_bgm_battle = _make_ambient_player("res://assets/audio/bgm_workshop.wav", SILENT_DB)
+	for mode: String in MUSIC:
+		var stream := load(MUSIC[mode].path) as AudioStreamMP3
+		stream.loop = true
+		var player := AudioStreamPlayer.new()
+		# Avoid expanding minutes of music into full PCM samples on Web.
+		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		player.stream = stream
+		add_child(player)
+		_bgm[mode] = player
+		_power[mode] = 1.0 if mode == _bgm_mode else 0.0
+		_apply_power(mode)
 
 	_transition_player = AudioStreamPlayer.new()
 	_transition_player.volume_db = -2.0
@@ -61,58 +73,69 @@ func _ready() -> void:
 		if ResourceLoader.exists(path):
 			_streams[sfx_name] = load(path)
 
-	if not _is_headless():
-		_ensure_ambient_playing()
-	else:
-		set_process(false)
+	# Main applies the saved mute preference before the first note.
+	set_process(false)
 
 func _is_headless() -> bool:
 	return OS.has_feature("headless") or DisplayServer.get_name() == "headless"
 
-func _make_ambient_player(res_path: String, initial_db: float) -> AudioStreamPlayer:
-	var p := AudioStreamPlayer.new()
-	p.volume_db = initial_db
-	add_child(p)
-	if ResourceLoader.exists(res_path):
-		var stream: AudioStream = load(res_path)
-		if stream is AudioStreamWAV:
-			(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-		p.stream = stream
-	return p
+func _input(event: InputEvent) -> void:
+	if event.is_pressed():
+		ensure_bgm_playing()
 
-func _ensure_ambient_playing() -> void:
+func ensure_bgm_playing() -> void:
 	if muted or _is_headless():
 		return
-	if _bgm_snow and _bgm_snow.stream and not _bgm_snow.playing:
-		_bgm_snow.play()
-	if _bgm_battle and _bgm_battle.stream and not _bgm_battle.playing:
-		_bgm_battle.play()
+	var player := _bgm[_bgm_mode]
+	if not player.playing:
+		player.play(0.0)
 
 func set_ambient(mode: String) -> void:
-	if mode != "snow" and mode != "battle":
+	set_bgm("home" if mode == "snow" else mode)
+
+func set_bgm(mode: String) -> void:
+	if not _bgm.has(mode):
 		return
-	_ambient_mode = mode
-	_ensure_ambient_playing()
+	if mode != _bgm_mode:
+		_bgm_mode = mode
+		_from_power = _power.duplicate()
+		_fade_time = 0.0
+		# While muted, retire the previous scene without replaying it on unmute.
+		if muted:
+			_mix_bgm(1.0)
+		else:
+			set_process(true)
+	ensure_bgm_playing()
 
 func _process(delta: float) -> void:
-	if muted or _is_headless():
+	if muted:
 		return
-	var target: float = 1.0 if _ambient_mode == "snow" else 0.0
-	if not is_equal_approx(_snow_mix, target):
-		_snow_mix = move_toward(_snow_mix, target, delta * 0.90)
-	_apply_ambient_volumes()
+	_fade_time = minf(_fade_time + delta, FADE_SECONDS)
+	_mix_bgm(_fade_time / FADE_SECONDS)
 
-func _apply_ambient_volumes() -> void:
-	if _bgm_snow:
-		_bgm_snow.volume_db = lerpf(SILENT_DB, SNOW_VOL_DB, _snow_mix) if _snow_mix > 0.01 else SILENT_DB
-	if _bgm_battle:
-		var b_mix := 1.0 - _snow_mix
-		_bgm_battle.volume_db = lerpf(SILENT_DB, BATTLE_VOL_DB, b_mix) if b_mix > 0.01 else SILENT_DB
+func _mix_bgm(progress: float) -> void:
+	# Interpolate power, preserving the current mix even if a third scene interrupts.
+	var blend := 0.5 - 0.5 * cos(PI * progress)
+	for mode in _bgm:
+		var target := 1.0 if mode == _bgm_mode else 0.0
+		_power[mode] = target if progress >= 1.0 else lerpf(_from_power[mode], target, blend)
+		_apply_power(mode)
+	if progress >= 1.0:
+		set_process(false)
+
+func _apply_power(mode: String) -> void:
+	var player := _bgm[mode]
+	if _power[mode] > 0.0:
+		player.volume_db = MUSIC[mode].db + linear_to_db(sqrt(_power[mode]))
+	else:
+		player.volume_db = -80.0
+		if player.has_stream_playback():
+			player.stop()
 
 func play_snow_transition() -> void:
 	if muted or _is_headless():
 		return
-	_ensure_ambient_playing()
+	ensure_bgm_playing()
 	if not _streams.has("sfx_snow_transition"):
 		return
 	_transition_player.stream = _streams["sfx_snow_transition"]
@@ -144,7 +167,7 @@ func play_ui_launch() -> void:
 func play_sfx(sfx_name: String, pitch_scale: float = 1.0, volume_offset_db: float = 0.0) -> void:
 	if muted or _is_headless():
 		return
-	_ensure_ambient_playing()
+	ensure_bgm_playing()
 	if not _streams.has(sfx_name):
 		return
 	var player := _sfx_players[_sfx_cursor]
@@ -156,12 +179,11 @@ func play_sfx(sfx_name: String, pitch_scale: float = 1.0, volume_offset_db: floa
 
 func set_muted(value: bool) -> void:
 	muted = value
-	if _bgm_snow:
-		_bgm_snow.stream_paused = muted
-	if _bgm_battle:
-		_bgm_battle.stream_paused = muted
-	if _transition_player and muted:
+	for player in _bgm.values():
+		player.stream_paused = muted
+	if muted:
 		_transition_player.stop()
-	if not muted:
-		_ensure_ambient_playing()
-		_apply_ambient_volumes()
+		for player in _sfx_players:
+			player.stop()
+	else:
+		ensure_bgm_playing()

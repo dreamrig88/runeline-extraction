@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M1; last_updated=2026-12-16 -->
+<!-- state-meta: current_milestone=M1; last_updated=2026-12-17 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -12,6 +12,7 @@
 
 ## 2. 最近已完成事项
 
+- **2026-12-17（M1 期间音频更新）**：雪原封面、主页、战斗各用独立循环 MP3，支持风雪切入、返回封面、战斗结算及静音恢复。19 条音效继续由 `tools/gen_audio.py` 维护，母带处理参数见 `docs/rules/03_art_and_audio_bible.md`。下一步仍为 `M1-2`。
 - **2026-12-16（`M1-1` + 第一波 ComfyUI 质感与转场升级，分支 `feat/m1-1-comfy-transitions`）**：
   1. 落地无头 UI 冒烟安全网 `tools/smoke_ui.gd` 并接入 `tools/check_project.py` 第 9 道门禁（验证 `Main.tscn`、Title 节拍、4 层 2.5D 视差、主页弹窗、传送门预览、开局/战斗/奖励/结算全链路零报错）。
   2. 接入本地 ComfyUI 现行管线 `tools/gen_comfy_textures.py`（通过环境变量 `COMFY_URL` 调用 `NoobAI-XL + GameArtTile + FolioPlate/FolioImpose/FolioPrint #0E2EFF + BiRefNet`），生成 2 张 512×512 四方无缝风雪/网点消融贴图与 4 层 2.5D 主页透明视差层，全部登记至 `assets/ASSET_MANIFEST.json`（4 张锁定原画 SHA-256 零触碰）。

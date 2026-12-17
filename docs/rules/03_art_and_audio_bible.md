@@ -11,9 +11,18 @@
 3. **图标与敌人矢量规范**：
    - 模块 / 奇物 / 保险锁图标：256×256 实体物理机械、科学仪器与古物图鉴版画手绘墨线 SVG（粗黑外轮廓 + 机械排线 + 纸白立体面 + 克莱因蓝/冷金/朱红点缀），**严禁紫金卡通厚涂风或泛光 AI 味**。
    - 敌人模型：256×256 高对比度机械墨影矢量 SVG（深墨黑主体 + 冷银钢甲切面 + 极细白边 + 少量绯红核心点，统一朝右冲向城门）。
-4. **物理建模音频规范（21 条资产：2 BGM + 19 SFX）**：
-   - 统一由 `tools/gen_audio.py` 生成 44.1kHz 立体声物理建模风雪声景与机械拟音（金属棘轮、齿轮卡扣、晶体共振、低频风压）。
+4. **音频规范（3 首 BGM + 19 条 SFX）**
+   - 制作人提供 Gemini Lyria 3.5 原曲。按下表裁取首尾有效段（10 ms 窗，约 −45 dBFS），重采样后将尾部以等功率正弦、余弦曲线叠入开头，移除重复段。在交叠区选择双声道低振幅点作为文件起点，保留战斗前奏。
+   - 母带采用 44.1 kHz 立体声、128 kbps MP3。联动双声道限峰，编码后回读核对综合 RMS 约 −16 dBFS、峰值 ≤ −1.5 dBFS，确认引擎解码跨过接缝无静默。
+   - `AudioManager` 流式播放，导入和运行时均启用循环。切换界面时进行 1.35 秒等功率交叉淡化，零权重即停播。风雪开始时切到主页，战斗从备战延续到结算。
+   - `tools/gen_audio.py` 只生成 19 条 44.1 kHz 风雪与机械拟音（金属棘轮、齿轮卡扣、晶体共振、低频风压）。
    - **绝对红线：严禁使用廉价正弦波/方波电子哔哔声（electronic beeps）**。
+
+| 场景 | 文件（`assets/audio/`） | 原曲保留段（秒） | 交叠（秒） | 播放增益 |
+| :--- | :--- | ---: | ---: | ---: |
+| 雪原封面 | `bgm_title_serene.mp3` | 0.97–165.12 | 3.50 | −10 dB |
+| 主页及弹窗 | `bgm_home_scifi.mp3` | 0.12–201.42 | 3.45 | −9 dB |
+| 深渊战斗 | `bgm_battle_epic.mp3` | 0.83–167.40 | 3.40 | −8 dB |
 
 ## 2. 资产分级与防混用边界（以 `assets/ASSET_MANIFEST.json` 为准）
 
@@ -33,7 +42,7 @@
 | `tools/gen_title_calligraphy.py` | `assets/art/title_runeline_italic.png`、`assets/art/home_title_emblem.png` |
 | `tools/gen_icons_editorial.py` | `assets/icons/mod_*.svg`、`relic_*.svg`、`vault_lock.svg`（25 枚） |
 | `tools/gen_enemies_plp.py` | `assets/enemies/enemy_*.svg`（10 枚） |
-| `tools/gen_audio.py` | `assets/audio/bgm_*.wav`、`sfx_*.wav`（21 条） |
+| `tools/gen_audio.py` | `assets/audio/sfx_*.wav`（19 条） |
 | `tools/gen_comfy_textures.py` | `assets/textures/snow_*.png`（2 张无缝贴图）与 `assets/art/home_layers/layer_0..3.png`（4 层 2.5D 主页透明层） |
 
 ### C. 已物理隔离的 6 个淘汰脚本（严禁运行）

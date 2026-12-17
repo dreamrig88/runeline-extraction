@@ -25,10 +25,9 @@
     },
     "tools/gen_audio.py": {
       "outputs": [
-        "assets/audio/bgm_*.wav",
         "assets/audio/sfx_*.wav"
       ],
-      "description": "44.1kHz 立体声物理建模极地风雪与机械拟音生成器（严禁电子哔哔音）"
+      "description": "19 条 44.1 kHz 风雪与机械拟音，不生成或覆盖 BGM"
     },
     "tools/gen_comfy_textures.py": {
       "outputs": [
@@ -130,7 +129,9 @@
       "assets/enemies/enemy_*.svg"
     ],
     "audio": [
-      "assets/audio/bgm_*.wav",
+      "assets/audio/bgm_title_serene.mp3",
+      "assets/audio/bgm_home_scifi.mp3",
+      "assets/audio/bgm_battle_epic.mp3",
       "assets/audio/sfx_*.wav"
     ],
     "shaders": [
