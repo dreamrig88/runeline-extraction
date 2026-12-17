@@ -21,33 +21,30 @@
 
 | 文件范围 | 硬上限（行） | 当前基线 | 管理策略 |
 | :--- | :---: | :---: | :--- |
-| **所有新建与普通 `.gd` 文件** | **450** | ≤ 354 | 严格封顶，超线即拆分 |
-| `scenes/Main.gd`（历史豁免） | **1550** | 1536 | **只减不增水位线**，每拆完一块须同步下调上限 |
-| `ui/CombatStage.gd`（历史豁免） | **1140** | 1125 | **只减不增水位线**，每拆完一块须同步下调上限 |
+| **所有新建与普通 `.gd` 文件** | **450** | ≤ 395 | 严格封顶，超线即拆分 |
+| `scenes/Main.gd`（M1 已瘦身） | **850** | 826 | **只减不增水位线**（原 1,541 行，已拆出 5 个子模块） |
+| `ui/CombatStage.gd`（M1 已瘦身） | **520** | 510 | **只减不增水位线**（原 1,125 行，已拆出 2 个子模块） |
 | `sim/sim_world.gd`（核心调度） | **950** | 870 | Codex 核心调度上限，超线须拆出子模块 |
-| `ui/RuneGridBoard.gd`（历史豁免） | **550** | 535 | **只减不增水位线**，新增绘制交互须抽子组件 |
+| `ui/RuneGridBoard.gd`（历史豁免） | **550** | 549 | **只减不增水位线**，新增交互反馈已外置至 `ui/GridJuiceLayer.gd` |
 
 **防继续塞代码铁律**：严禁向 `scenes/Main.gd` 或 `ui/CombatStage.gd` 新增任何独立功能模块、新弹窗、新新手步骤或新特效系统；新功能必须新建独立小脚本（≤ 450 行）并通过清晰信号/方法接入。
 
-## 3. 现存大文件职责拆分地图
+## 3. 大文件职责拆分落地台账（M1 已完成）
 
-### `scenes/Main.gd`（当前 1,536 行，混杂 7 块职责）
-1. **仿真桥接与持久化**（核心保留）：`_load_ssot_data`、`_init_simulation`、`_dispatch_write`、`_dispatch_preview`、`_handle_events`、`_persist_save`
-2. **5 步新手教学状态机**（优先抽出 → `ui/TutorialController.gd`）：`_tutorial_*`、`_check_tutorial`、`_show_tutorial`、`_advance_tutorial`、`_finish_tutorial`
-3. **奖励 / 结算 / 帮助三大弹窗**（抽出 → `ui/BattleOverlays.gd`）：`_build_*_overlay`、`_refresh_*_overlay`
-4. **暂存标本卡构建与拖拽**（抽出 → `ui/BenchTrayPanel.gd`）：`_drag_bench_card`、`_specimen_stat`、`_specimen_card`、`_refresh_bench_tray`
-5. **主页 / 工坊 / 设置与偏好绑定**（抽出 → `ui/HubCoordinator.gd`）：`_build_hub_view`、`_build_workshop`、`_build_settings`、`_load_preferences`、`_refresh_hub_view`
-6. **战斗主视图布局与遥测检查栏**：`_build_battle_view`、`_refresh_battle_view`、`_render_*_telemetry`、`_refresh_inspector_bar`
-7. **全局输入与 Toast 通知**：`_unhandled_input`、`_on_android_back`、`_show_toast`
+### `scenes/Main.gd`（1,541 行 → 826 行，水位线锁定 ≤ 850）
+1. **仿真桥接、战斗主视图组装与持久化**（保留在 `Main.gd`）：`_load_ssot_data`、`_init_simulation`、`_dispatch_write`、`_dispatch_preview`、`_handle_events`、`_persist_save`、`_build_battle_view`
+2. **5 步新手教学状态机**（已抽出 → `ui/TutorialController.gd`）
+3. **奖励 / 结算 / 帮助三大弹窗**（已抽出 → `ui/BattleOverlays.gd`）
+4. **暂存标本卡构建与拖拽**（已抽出 → `ui/BenchTrayPanel.gd`）
+5. **主页 / 工坊 / 档案 / 设置与偏好绑定**（已抽出 → `ui/HubCoordinator.gd`，已清理死代码 `_hub_agent_tex` 与 3 张旧图）
+6. **战斗顶部标题与遥测检查栏格式化**（已抽出 → `ui/BattleInspector.gd`）
 
-### `ui/CombatStage.gd`（当前 1,125 行，混杂 4 块职责）
-1. **战斗事件消费与敌方状态同步**（核心保留）：`apply_events`、`sync_enemies_from_snapshot`、`_track_enemy`
-2. **粒子消散与闪光 VFX 系统**（优先抽出 → `ui/CombatVfxSystem.gd`）：`_push_particle`、`_spawn_*_dissipation`、`_spawn_flare`、`_draw_fx_layers`、`_draw_cross_flare`
-3. **5 层背景、城门与激光炮台渲染**（抽出 → `ui/CombatStageRenderer.gd`）：`_draw_sky`、`_draw_engraving`、`_draw_causeway`、`_draw_fortress_gate`、`_draw_scifi_laser_turret`
-4. **敌方模型与血条 / Boss 横幅 HUD**：`_draw_enemies`、`_draw_enemy_meter`、`_draw_boss_banner`、`_draw_overlay_hud`
+### `ui/CombatStage.gd`（1,125 行 → 510 行，水位线锁定 ≤ 520）
+1. **战斗事件消费、视觉顿帧与敌方状态同步**（保留在 `CombatStage.gd`）
+2. **粒子消散、震屏弹簧、双环冲击波与防重叠弹字**（已抽出 → `ui/CombatVfxSystem.gd`）
+3. **5 层背景、城门与科幻电磁激光炮台渲染**（已抽出 → `ui/CombatStageRenderer.gd`）
 
-## 4. 阶段二安全瘦身执行顺序（先测后拆）
+## 4. 瘦身验收准则（M1 已收官）
 
-1. **前置安全网**：先新增最小无头 UI 冒烟测试（验证 `Main.tscn` 实例化、切主页/弹窗/开局/战斗零报错），没有冒烟测试保护前不重构大文件。
-2. **小步拆分**：按上述地图每次仅拆 1 个独立子模块；拆分 `HubCoordinator` 时顺带清理 `Main.gd:430-433` 死代码 `_hub_agent_tex` 及旧立绘 `assets/art/agent_01_neutral.png`。
-3. **拆完即锁**：每拆出 1 块后，跑通全量验证、让制作人实机确认无回归，并立刻下调 `tools/check_project.py` 中对应文件的水位线。
+- 已上线 `tools/smoke_ui.gd` 并固化为 `tools/check_project.py` 第 9 道门禁；
+- 所有拆出与新增表现层脚本均严格 ≤ 450 行并成对提交 `.uid`，水位线已在 `tools/check_project.py` 锁紧。

@@ -15,28 +15,22 @@
 
 ---
 
-## M1: 无头 UI 冒烟安全网与表现层大脚本分步瘦身（当前里程碑 🎯）
+## M1: 无头 UI 冒烟安全网与表现层大脚本分步瘦身（已完成 ✅）
 
-- **状态**：当前推进中（对应 `AGENTS.md` `active_milestone=M1`）
-- **核心目标**：在**零玩法/零视觉回归**的前提下，消除 `scenes/Main.gd`（1,536 行）与 `ui/CombatStage.gd`（1,125 行）的单文件膨胀风险，杜绝后期“改一处崩三处”。
-- **分步交付物**（严格遵循“先测后拆、每次仅拆 1 块、拆完立刻下调水位线”）：
-  1. **M1-1 无头 UI 冒烟安全网**：在 Antigravity 独占区 `tools/` 新增无头场景/UI 冒烟脚本（加载 `Main.tscn`，验证标题过渡、主页/工坊/档案/设置切换、开局布阵、进入战斗、弹窗开关全程零引擎报错与零空引用），接入 `check_project.py` 可选/完整回归。
-  2. **M1-2 拆分 `Main.gd` 新手教学控制器**：抽出 `ui/TutorialController.gd`（≤ 450 行），下调 `Main.gd` 水位线。
-  3. **M1-3 拆分 `Main.gd` 战斗三大弹窗与暂存标本栏**：依次抽出 `ui/BattleOverlays.gd` 与 `ui/BenchTrayPanel.gd`（各 ≤ 450 行），每次拆分独立提交并下调水位线。
-  4. **M1-4 拆分 `Main.gd` 主页协调器并清理历史残留**：抽出 `ui/HubCoordinator.gd`，同步移除 `Main.gd:430-433` 隐藏死代码 `_hub_agent_tex`，经制作人确认后清理或归档 `agent_01_neutral.png` 并同步更新 `assets/ASSET_MANIFEST.json`。
-  5. **M1-5 拆分 `CombatStage.gd` 粒子特效与场景渲染**：依次抽出 `ui/CombatVfxSystem.gd` 与 `ui/CombatStageRenderer.gd`，将 `Main.gd` 与 `CombatStage.gd` 均压回安全可维护体量。
-- **出关 DoD**：
-  - 自动验收：`python tools/check_project.py` + 无头 UI 冒烟全绿；所有新拆出 `.gd` ≤ 450 行且成对提交 `.uid`；`Main.gd` 与 `CombatStage.gd` 水位线大幅下调锁定。
-  - 制作人实机验收：Windows / Web H5 双端实机走完“开场雪淹 → 首次 5 步教学 → 工坊升级 → 蓝图存取 → 战斗撤离/翻车结算”，手感与视觉零退化。
+- **状态**：已完成（`M1-1` 已并入 `main@19306b9`，`M1-2 ~ M1-5` 落地于 `feat/m1-decompose-m2-feel`）
+- **核心成果**：
+  1. **M1-1**：落地无头 UI 冒烟安全网 `tools/smoke_ui.gd` 并接入 `tools/check_project.py` 第 9 道门禁。
+  2. **M1-2 ~ M1-4**：将 `scenes/Main.gd` 从 1,541 行瘦身至 **823 行**（水位线锁紧至 **850**），拆出 `ui/TutorialController.gd`、`ui/BattleOverlays.gd`、`ui/BenchTrayPanel.gd`、`ui/HubCoordinator.gd`、`ui/BattleInspector.gd`，彻底清除死代码 `_hub_agent_tex` 与 3 张历史遗留旧图。
+  3. **M1-5**：将 `ui/CombatStage.gd` 从 1,125 行瘦身至 **506 行**（水位线锁紧至 **520**），拆出 `ui/CombatVfxSystem.gd` 与 `ui/CombatStageRenderer.gd`。
 
 ---
 
-## M2: 战斗打击反馈与中后期长线体验精修（待启动 ⏳）
+## M2: 战斗打击反馈与中后期长线体验精修（当前里程碑 🎯）
 
-- **状态**：待 `M1` 收官后启动
+- **状态**：当前推进中（对应 `AGENTS.md` `active_milestone=M2`）
 - **核心交付物**：
-  - 炮台开火、暴击、破甲、奇物精炼与城门受击的视听打击反馈与信息可读性打磨（严守 `klein-editorial-snow-v3` 美学与物理拟音红线）。
-  - 第 5–10 波与 W11+ 无尽模式的构筑多样性、奇物风险收益张力调优（涉及 `sim/` 或 `contracts/` 时按双 AI 契约流程推进）。
+  - **M2-1（已完成，同批落地于 `feat/m1-decompose-m2-feel`）**：炮台开火/暴击/击杀/Boss 击破/城门受击纯表现层分级顿帧（Visual Hitstop）、方向性阻尼微震屏、双环版画冲击波、受击击退与暴击印章弹字，以及 `ui/GridJuiceLayer.gd` 网格放置阻尼回弹、DAG 供能逐跳波纹与奇物精炼/碎裂反馈。
+  - **M2-2（下一站）**：第 5–10 波与 W11+ 无尽模式的构筑多样性、奇物风险收益张力调优与 9,000 局蒙特卡洛（`--runs 3000`）压测验收（涉及 `sim/` 或 `contracts/` 时按双 AI 契约流程与 Codex 协同推进）。
 - **出关 DoD**：`python tools/check_project.py --runs 3000`（9,000 局蒙特卡洛零异常种子、无退化刷分套路）+ 制作人实机 3 局完整战役体验签收。
 
 ---

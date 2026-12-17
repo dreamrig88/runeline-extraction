@@ -72,6 +72,10 @@ func _exercise_ui() -> bool:
 		return false
 	if not _assert_ok(main._transition != null, "TransitionDirector missing"):
 		return false
+	if not _assert_ok(main._tutorial_ctrl != null and main._overlays != null and main._bench_tray != null and main._hub != null, "M1 extracted controllers missing"):
+		return false
+	if not _assert_ok(main._combat_stage._vfx != null and main._grid_board._juice != null, "CombatVfxSystem or GridJuiceLayer missing"):
+		return false
 	if not _assert_ok(main._combat_stage._bg_textures.size() == 3, "Expected 3 combat stage biome textures"):
 		return false
 	if not _assert_ok(main._grid_board._icons.size() >= 24, "Expected >= 24 SVG icons loaded"):
@@ -157,8 +161,17 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(not main._transition.visible, "TransitionDirector should hide at portal progress 1.0"):
 		return false
 
-	# 5. Blueprint save + W1 Combat -> REWARD_PICK -> pick -> EXTRACT -> RUN_SUMMARY -> HUB
+	# 5. Blueprint save/apply + GridJuiceLayer headless safety + CombatVfxSystem shake stability + W1 Combat -> REWARD -> EXTRACT -> HUB
+	main._grid_board._juice.trigger_snap(19)
+	main._grid_board._juice.trigger_invalid(10)
+	if not _assert_ok(main._grid_board._juice._pulses.is_empty() and main._grid_board._juice._waves.is_empty(), "GridJuiceLayer must not accumulate FX in headless mode"):
+		return false
+	main._combat_stage._vfx.add_kick(Vector2(82.0, 16.0), 6.5, 0.26)
+	var shake_sample: Vector2 = main._combat_stage._vfx.step_shake(0.5)
+	if not _assert_ok(shake_sample.is_finite() and shake_sample.length() <= 9.01, "CombatVfxSystem shake spring diverged on large delta"):
+		return false
 	main._dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": 0})
+	main._dispatch_write("CMD_APPLY_BLUEPRINT", {"slot": 0})
 	main._dispatch_write("CMD_START_WAVE", {})
 	if not _assert_ok(audio._bgm_mode == "battle", "COMBAT should keep battle music"):
 		return false

@@ -313,13 +313,14 @@ class CheckProjectTests(unittest.TestCase):
             errs = check_project.check_gd_line_limits(repo)
             self.assertTrue(any("ui/Foo.gd" in e and "450" in e for e in errs), errs)
 
-            # Restore Foo.gd; test exempt scenes/Main.gd 1550 passes, 1551 fails
+            # Restore Foo.gd; test exempt scenes/Main.gd waterline passes at cap, fails at cap + 1
+            main_cap = check_project.EXEMPT_GD_LINE_LIMITS["scenes/Main.gd"]
             _write(repo / "ui" / "Foo.gd", "pass\n", newline="\n")
-            _write(repo / "scenes" / "Main.gd", "pass\n" * 1550, newline="\r\n")
+            _write(repo / "scenes" / "Main.gd", "pass\n" * main_cap, newline="\r\n")
             self.assertEqual(check_project.check_gd_line_limits(repo), [])
-            _write(repo / "scenes" / "Main.gd", "pass\n" * 1551, newline="\r\n")
+            _write(repo / "scenes" / "Main.gd", "pass\n" * (main_cap + 1), newline="\r\n")
             errs = check_project.check_gd_line_limits(repo)
-            self.assertTrue(any("scenes/Main.gd" in e and "1550" in e for e in errs), errs)
+            self.assertTrue(any("scenes/Main.gd" in e and str(main_cap) in e for e in errs), errs)
 
             # Restore Main.gd to valid fixture content; verify missing explicit --godot fails clearly
             _write(

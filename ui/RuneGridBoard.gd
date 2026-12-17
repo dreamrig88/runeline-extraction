@@ -41,9 +41,13 @@ var _drag_press_pos: Vector2 = Vector2.ZERO
 var _drag_cur_pos: Vector2 = Vector2.ZERO
 var _last_hover_cell: int = -1
 var _link_time: float = 0.0
+var _juice: GridJuiceLayer
 
 func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
+	_juice = GridJuiceLayer.new()
+	_juice.bind_board(self)
+	add_child(_juice)
 
 func _on_mouse_exited() -> void:
 	if _last_hover_cell >= 0 or not _preview_links.is_empty():
@@ -134,7 +138,13 @@ func update_from_snapshot(snapshot: Dictionary, links: Array) -> void:
 	_links = links.duplicate(true)
 	if _selected_cell >= 0 and not _grid_map.has(_selected_cell):
 		_selected_cell = -1
+	if _juice != null:
+		_juice.on_snapshot_updated(_grid_map, _links)
 	queue_redraw()
+
+func notify_sim_events(events: Array) -> void:
+	if _juice != null:
+		_juice.apply_events(events)
 
 func set_preview_links(links: Array) -> void:
 	_preview_links = links.duplicate(true)
@@ -144,7 +154,9 @@ func get_icon_for_template(template_id: int) -> Texture2D:
 	return _icons.get(template_id, null)
 
 func _process(delta: float) -> void:
-	if not _links.is_empty() or not _preview_links.is_empty():
+	if not is_visible_in_tree():
+		return
+	if not _links.is_empty() or not _preview_links.is_empty() or _last_hover_cell >= 0:
 		_link_time += delta
 		queue_redraw()
 
@@ -196,8 +208,10 @@ func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
 
 func _drop_data(at_position: Vector2, data: Variant) -> void:
 	if _can_drop_data(at_position, data):
+		var tc := _hit_cell(at_position)
 		clear_selection()
-		place_requested.emit(int(data.bench_id), _hit_cell(at_position))
+		_juice.trigger_snap(tc)
+		place_requested.emit(int(data.bench_id), tc)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_END and _bench_drag:
@@ -215,6 +229,7 @@ func _gui_input(event: InputEvent) -> void:
 				if hit < 0:
 					return
 				if _selected_bench_id > 0:
+					_juice.trigger_snap(hit)
 					place_requested.emit(_selected_bench_id, hit)
 					_selected_bench_id = -1
 					_preview_links.clear()
@@ -229,6 +244,7 @@ func _gui_input(event: InputEvent) -> void:
 				elif _selected_cell >= 0 and _grid_map.has(_selected_cell):
 					var from_c := _selected_cell
 					_selected_cell = hit
+					_juice.trigger_snap(hit)
 					move_requested.emit(from_c, hit)
 					_preview_links.clear()
 					preview_cleared.emit()
@@ -243,6 +259,7 @@ func _gui_input(event: InputEvent) -> void:
 						var drop := _hit_cell(mb.position)
 						if drop >= 0 and drop != from_c:
 							_selected_cell = drop
+							_juice.trigger_snap(drop)
 							move_requested.emit(from_c, drop)
 						_preview_links.clear()
 						preview_cleared.emit()
@@ -250,6 +267,7 @@ func _gui_input(event: InputEvent) -> void:
 						if _selected_cell >= 0 and _selected_cell != from_c and _grid_map.has(_selected_cell):
 							var prev_sel := _selected_cell
 							_selected_cell = from_c
+							_juice.trigger_snap(from_c)
 							move_requested.emit(prev_sel, from_c)
 							cell_selected.emit(from_c)
 						else:
@@ -400,10 +418,20 @@ func _draw() -> void:
 		draw_rect(rect, bd, false, bw)
 
 		if item != null and not (_dragging and c == _drag_from_cell):
-			_draw_cell_item(rect, item, cs, font)
+			var jv := _juice.cell_visual(c) if _juice != null else {"scale": 1.0, "offset": Vector2.ZERO}
+			var sc: float = float(jv["scale"])
+			var off: Vector2 = jv["offset"]
+			if not is_equal_approx(sc, 1.0) or off != Vector2.ZERO:
+				var ctr := rect.get_center()
+				draw_set_transform(ctr + off, 0.0, Vector2(sc, sc))
+				_draw_cell_item(Rect2(-rect.size * 0.5, rect.size), item, cs, font)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			else:
+				_draw_cell_item(rect, item, cs, font)
 
 		if is_sel or is_hover:
-			_draw_corner_brackets(rect.grow(1.0), 8.0, ThemeFactory.COL_KLEIN, 2.0)
+			var pulse_grow := 1.0 + (1.4 * sin(_link_time * 7.5) if is_hover else 0.0)
+			GridJuiceLayer.draw_corner_brackets(self, rect.grow(pulse_grow), 8.5, ThemeFactory.COL_KLEIN, 2.0)
 
 	# 4. Crisp Klein-Blue & Archival Ink Circuit Links
 	_draw_link_list(_links, false)
@@ -423,20 +451,6 @@ func _draw() -> void:
 		var stamp := Rect2(frame.end.x - 154, frame.position.y - 13, 154, 16)
 		draw_rect(stamp, ThemeFactory.COL_INK, true)
 		draw_string(font, Vector2(stamp.position.x + 6, stamp.end.y - 4), "L O C K   /   阵型实时供能", HORIZONTAL_ALIGNMENT_LEFT, 144, 10, ThemeFactory.COL_PAPER_CARD)
-
-func _draw_corner_brackets(r: Rect2, arm: float, col: Color, w: float) -> void:
-	var x0 := r.position.x
-	var y0 := r.position.y
-	var x1 := r.end.x
-	var y1 := r.end.y
-	draw_line(Vector2(x0, y0), Vector2(x0 + arm, y0), col, w)
-	draw_line(Vector2(x0, y0), Vector2(x0, y0 + arm), col, w)
-	draw_line(Vector2(x1, y0), Vector2(x1 - arm, y0), col, w)
-	draw_line(Vector2(x1, y0), Vector2(x1, y0 + arm), col, w)
-	draw_line(Vector2(x0, y1), Vector2(x0 + arm, y1), col, w)
-	draw_line(Vector2(x0, y1), Vector2(x0, y1 - arm), col, w)
-	draw_line(Vector2(x1, y1), Vector2(x1 - arm, y1), col, w)
-	draw_line(Vector2(x1, y1), Vector2(x1, y1 - arm), col, w)
 
 func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
 	var kind := str(item.get("kind", "MODULE"))

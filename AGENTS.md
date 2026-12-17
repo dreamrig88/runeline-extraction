@@ -1,10 +1,10 @@
-<!-- governance-meta: project_phase=Phase 2A; active_milestone=M1; contract_version=2.0.0; data_version=2.0.0; save_version=2; godot_version=4.7.2 -->
+<!-- governance-meta: project_phase=Phase 2A; active_milestone=M2; contract_version=2.0.0; data_version=2.0.0; save_version=2; godot_version=4.7.2 -->
 
 # 《灵纹产线：深渊撤离》AI 编程规范总纲（AGENTS.md）
 
 本文件是本仓库唯一的顶层研发规范与路由总纲（`CLAUDE.md` 仅指向本文件，不重复维护）。任何 AI 编程代理进入本仓库后，**必须先读本文件与 `docs/STATE.md`**，再执行第 0 步提示词重构并按需加载 `docs/rules/` 细则。
 
-## 1. 当前项目现实快照（v2.0.0 · 当前里程碑 M1）
+## 1. 当前项目现实快照（v2.0.0 · 当前里程碑 M2）
 
 - **定位**：Godot 4.7.2（`GL Compatibility` / WebGL 2）双端策略塔防 × 奇物占格精炼 × 撤离游戏（Windows PC + 单线程 Web H5，后续适配移动端/TapTap）。
 - **现行版本**：**Phase 2A / v2.0.0**（已全面超越旧 Phase 1 最小闭环限制）：
@@ -50,7 +50,7 @@
 
 1. **禁止跨独占区写入**：Antigravity 绝不私改 `sim/`/`tests/`/`tools/balance/`；Codex 绝不私改 `scenes/`/`ui/`/`assets/`。
 2. **禁止版本或里程碑漂移**：修改 `data_version`、`contract_version`、`save_version` 或切换当前里程碑时，必须同批次同步本文件顶部 `governance-meta` 与 `docs/STATE.md` 的 `state-meta`（且里程碑编号须在 `docs/ROADMAP.md` 中存在）。
-3. **禁止大文件继续膨胀**：普通及新建 `.gd` 上限 **450 行**；现存 4 个大文件采用“只减不增水位线”（`scenes/Main.gd` ≤ 1550、`ui/CombatStage.gd` ≤ 1140、`sim/sim_world.gd` ≤ 950、`ui/RuneGridBoard.gd` ≤ 550），严禁再往 `Main.gd` / `CombatStage.gd` 塞新系统或新弹窗。
+3. **禁止大文件继续膨胀**：普通及新建 `.gd` 上限 **450 行**；现存 4 个大文件采用“只减不增水位线”（`scenes/Main.gd` ≤ 850、`ui/CombatStage.gd` ≤ 520、`sim/sim_world.gd` ≤ 950、`ui/RuneGridBoard.gd` ≤ 550），严禁再往 `Main.gd` / `CombatStage.gd` 塞新系统或新弹窗。
 4. **禁止美术混用与覆盖原画**：严禁运行 `tools/_legacy_archive/` 下任何脚本；4 张受保护精修原画受 SHA-256 校验保护，新增或更换资产必须同步更新 `assets/ASSET_MANIFEST.json`。
 5. **禁止写死本机绝对路径、遗漏 `.uid` 或中大型改动直推 `main`**：所有脚本支持 `GODOT_BIN` 或自动探测；`.gd`/`.gdshader` 必配 `.uid`；非微调改动一律走独立分支/worktree 与原子提交。
 
