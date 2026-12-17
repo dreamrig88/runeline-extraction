@@ -101,9 +101,9 @@ func reset_stage() -> void:
 
 func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
 	if eid == _boss_id:
-		return 0.435
+		return 0.41
 	if eid == 400008:
-		return 0.54 + float(uid % 2) * 0.13
+		return 0.655 + float(uid % 2) * 0.11
 	if eid in [400003, 400004, 400006]:
 		return 0.34 + float(uid % 3) * 0.12
 	if is_elite:
@@ -300,7 +300,8 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		if is_crit or mid in [200202, 200204, 200205, 200206]:
 			_vfx.add_ring(tpos, ThemeFactory.COL_CRIMSON if is_crit else bcol, 58.0 if is_crit else 48.0, 0.30, 2.5 if is_crit else 2.0, is_crit)
 		_vfx.spawn_burst_dissipation(tpos, ThemeFactory.COL_CRIMSON if is_crit else bcol, 11 if is_crit else 6, 125.0 if is_crit else 80.0, shape)
-		_vfx.add_popup(tpos + Vector2(randf_range(-14.0, 14.0), -30.0), ("CRIT %d!" % dmg) if is_crit else str(dmg), ThemeFactory.COL_CRIMSON if is_crit else ThemeFactory.COL_INK, 0.51 if is_crit else 0.43, 1.06 if is_crit else 0.94, is_crit)
+		var stamp_pos := tpos + Vector2(-44, -Plates.extent(e) * 0.54 - 14)
+		_vfx.add_damage(tuid, stamp_pos, dmg, is_crit)
 	if mid == 200203 and chain_pts.size() >= 2:
 		_vfx.add_chain(chain_pts, bcol, 0.20)
 
@@ -466,7 +467,7 @@ func _draw_enemy_meter(e: Dictionary, model: Rect2, elite: bool, font: Font) -> 
 		for i in 3:
 			var ray := Vector2.from_angle(i * PI / 3) * 5.0
 			draw_line(frost - ray, frost + ray, Color.WHITE, 1.5)
-	if elite:
+	if elite and int(e.enemy_id) != 400008:
 		var tag := Rect2(x - 9, y - 20, width + 18, 16)
 		draw_rect(tag, ink)
 		draw_string(font, tag.position + Vector2(0, 12), _enemy_defs[int(e.enemy_id)].name, HORIZONTAL_ALIGNMENT_CENTER, int(tag.size.x), 11, paper)

@@ -179,26 +179,19 @@ func add_ring(pos: Vector2, col: Color, max_radius: float, ttl: float = 0.28, ri
 func add_slash(pos: Vector2, length: float, col: Color, ttl: float = 0.26) -> void:
 	_push_capped(slashes, {"pos": pos, "len": length, "ang": randf_range(-0.28, 0.28), "color": col, "ttl": ttl, "max_ttl": ttl}, 32)
 
-func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_val: float = 1.0, is_badge: bool = false) -> void:
-	var adj := pos
-	# Use rectangular footprints for stamps. Only coalesce rapid hits on the same target.
-	for existing in popups:
-		if existing.text == text and existing.origin.distance_to(pos) < 32 and existing.ttl > ttl - 0.12:
-			existing.count += 1
+func add_damage(uid: int, pos: Vector2, amount: int, critical: bool) -> void:
+	# Simultaneous area hits share one total per victim. Crit stamps keep their own sum.
+	for pop in popups:
+		if pop.uid == uid and pop.badge == critical and pop.ttl >= 0.24:
+			pop.amount += amount
 			return
-	for lane in 6:
-		var busy := false
-		for existing in popups:
-			var delta := Vector2(existing.pos) - adj
-			if absf(delta.x) < (108 if is_badge or existing.badge else 45) and absf(delta.y) < 29:
-				busy = true
-				break
-		if not busy:
-			break
-		adj.y -= 31
-		if adj.y < 106:
-			adj = Vector2(pos.x - 115, pos.y)
-	_push_capped(popups, {"pos": adj, "origin": pos, "count": 1, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge}, 48)
+	add_popup(pos, "", ThemeFactory.COL_CRIMSON if critical else ThemeFactory.COL_INK, 0.43, 1.0, critical)
+	popups.back().uid = uid
+	popups.back().amount = amount
+
+func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_val: float = 1.0, is_badge: bool = false) -> void:
+	_push_capped(popups, {"pos": pos, "uid": -1, "amount": 0, "text": text, "color": col,
+		"ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge}, 32)
 
 func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: float, hp_ratio: float) -> void:
 	for m in ambient_motes:
@@ -412,7 +405,10 @@ static func draw_cross_flare(canvas: Control, pos: Vector2, rx: float, ry: float
 	canvas.draw_circle(pos, 3.0, Color.WHITE * Color(1, 1, 1, col.a))
 
 func draw_popups(canvas: Control, font: Font) -> void:
-	for pop in popups:
+	var used: Array[Rect2] = []
+	# Resolve collisions after edge clamping, newest hit first.
+	for i in range(popups.size() - 1, -1, -1):
+		var pop: Dictionary = popups[i]
 		var max_ttl := maxf(0.01, float(pop["max_ttl"]))
 		var a := clampf(float(pop["ttl"]) / max_ttl, 0.0, 1.0)
 		var age := 1.0 - a
@@ -420,13 +416,29 @@ func draw_popups(canvas: Control, font: Font) -> void:
 		var col: Color = pop["color"]
 		var fsz := int(round(15.0 * float(pop["scale"]) * punch))
 		var txt := str(pop["text"])
-		if pop.count > 1:
-			txt += " ×%d" % pop.count
+		if pop.uid >= 0:
+			txt = ("CRIT %d" if pop.badge else "%d") % pop.amount
 		var pos: Vector2 = pop["pos"]
-		pos.x = clampf(pos.x, 8, canvas.size.x - font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x - 12)
+		var width := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x + 14
+		pos.x = clampf(pos.x, 8, canvas.size.x - width)
+		var box := Rect2(pos.x - 5, maxf(82, pos.y - fsz), width, fsz + 8)
+		var free := false
+		for lane in 6:
+			free = true
+			for previous in used:
+				if previous.intersects(box):
+					free = false
+					box.position.y = previous.position.y - box.size.y - 2
+					if box.position.y < 82:
+						box.position = Vector2(box.position.x - width - 8, maxf(82, pos.y - fsz))
+					break
+			if free:
+				break
+		if not free or box.position.x < 8:
+			continue
+		used.append(box)
+		pos = box.position + Vector2(5, fsz)
 		if bool(pop.get("badge", false)):
-			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x + 12.0
-			var box := Rect2(pos.x - 5.0, pos.y - float(fsz) + 1.0, tw, float(fsz) + 6.0)
 			canvas.draw_rect(box, Color(ThemeFactory.COL_INK, a * 0.90), true)
 			canvas.draw_rect(Rect2(box.position, Vector2(3.0, box.size.y)), Color(col, a), true)
 			canvas.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, Color(Color.WHITE, a))
