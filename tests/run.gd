@@ -1,6 +1,6 @@
 extends SceneTree
 
-const SUITES := ["test_grid", "test_combat", "test_economy", "test_replay", "test_audio", "test_builds", "test_escort", "test_adversarial", "test_diagnosis"]
+const SUITES := ["test_grid", "test_combat", "test_economy", "test_replay", "test_audio", "test_builds", "test_escort", "test_adversarial", "test_diagnosis", "test_overload", "test_extraction_finale"]
 const Balance := preload("res://tools/balance/monte_carlo.gd")
 
 

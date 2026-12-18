@@ -40,6 +40,13 @@ func advance() -> void:
 	send("PICK_REWARD", {"offer_index": 0})
 
 
+func extract_and_defend() -> Array[Dictionary]:
+	var events := send("EXTRACT")
+	if world.phase == "COMBAT" and world.extraction_active:
+		events.append_array(step(400))
+	return events
+
+
 func easy_waves() -> void:
 	for spec in data.waves.enemies:
 		spec.max_hp = 1

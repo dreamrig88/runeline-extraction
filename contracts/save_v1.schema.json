@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RuneLine Save Schema v3 (migrates v1 and v2)",
-  "contract_version": "2.1.0",
+  "contract_version": "2.2.0",
   "save_version": 3,
   "type": "object",
   "required": ["save_version", "data_version", "updated_unix", "meta", "active_run", "checksum"],
@@ -34,6 +34,7 @@
       "properties": {
         "commands": { "type": "array", "minItems": 1 },
         "initial_blueprints": { "type": "array", "minItems": 3, "maxItems": 3 },
+        "instant_receipt": { "type": "boolean", "description": "仅重存旧版已结算的撤离单，命令末尾为 CMD_EXTRACT" },
         "legacy_commands": { "type": "integer", "minimum": 0 },
         "state_hash": { "type": "string", "pattern": "^fnv1a64:[0-9a-f]{16}$" }
       }
@@ -44,11 +45,12 @@
     "读取时允许 save_version 为 1、2 或 3，并强制校验 checksum 与去除 checksum 字段后的规范化 JSON 字符串的 FNV-1a 64-bit 摘要一致。",
     "save_version == 1 自动迁移：补齐 upgrades['500002'] = 0、blueprints = [[],[],[]] 并丢弃旧版不兼容 active_run。",
     "V2 (2.0.0) 在隔离世界按旧抽样与旧哈希验证，重建奇物战历。V3 的 active_run.legacy_commands 是旧日志前缀长度，后续命令使用新规则。",
+    "2.1.0 SaveV3 按原版哈希隔离验证，仅已出具的旧撤离凭据保持即时结算。新日志以确定性命令重建交战及归航。",
     "货币与各升级等级必须在各自表配置的合法闭区间内；校验失败返回 SAVE_CORRUPTED 且不污染内存。"
   ],
   "example": {
     "save_version": 3,
-    "data_version": "2.1.0",
+    "data_version": "2.2.0",
     "updated_unix": 1797147600,
     "meta": {
       "currencies": { "100001": 420 },
@@ -71,6 +73,6 @@
       }
     },
     "active_run": null,
-    "checksum": "fnv1a64:181342f0271eb71c"
+    "checksum": "fnv1a64:6b27a5c220415e49"
   }
 }

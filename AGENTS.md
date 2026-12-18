@@ -1,15 +1,15 @@
-<!-- governance-meta: project_phase=Phase 2A; active_milestone=M4; contract_version=2.1.0; data_version=2.1.0; save_version=3; godot_version=4.7.2 -->
+<!-- governance-meta: project_phase=Phase 2A; active_milestone=M5; contract_version=2.2.0; data_version=2.2.0; save_version=3; godot_version=4.7.2 -->
 
 # 《灵纹产线：深渊撤离》AI 编程规范总纲（AGENTS.md）
 
 本文件是本仓库唯一的顶层研发规范与路由总纲（`CLAUDE.md` 仅指向本文件，不重复维护）。任何 AI 编程代理进入本仓库后，**必须先读本文件与 `docs/STATE.md`**，再执行第 0 步提示词重构并按需加载 `docs/rules/` 细则。
 
-## 1. 当前项目现实快照（v2.1.0 · 当前里程碑 M4）
+## 1. 当前项目现实快照（v2.2.0 · 当前里程碑 M5）
 
 - **定位**：Godot 4.7.2（`GL Compatibility` / WebGL 2）双端策略塔防 × 奇物占格精炼 × 撤离游戏（Windows PC + 单线程 Web H5，后续适配移动端/TapTap）。
-- **现行版本**：**Phase 2A / v2.1.0**（已全面超越旧 Phase 1 最小闭环限制）：
+- **现行版本**：**Phase 2A / v2.2.0**（已全面超越旧 Phase 1 最小闭环限制）：
   - 8×6 底层棋盘（通过局外升级 `500002` 从 3×3 → 5×3 → 7×4 → 8×6 逐步解封）；
-  - 16 种模块、8 种奇物、10 波战役 + W11+ 无尽模式、双永久升级线（`500001` 灵纹核心刻蚀 + `500002` 阵眼解封）、3 槽位一键蓝图、`SaveV3`（自动兼容迁移 V1 / V2）。
+  - 交战过载阀、偶数波撤离窗口与 20 秒归航战、16 种模块、8 种奇物、10 波战役 + W11+ 无尽模式、双永久升级线（`500001` 灵纹核心刻蚀 + `500002` 阵眼解封）、3 槽位一键蓝图、`SaveV3`（自动兼容迁移 V1 / V2）。
 - **权威真相源**：进度与下一站以 `docs/STATE.md` 与 `docs/ROADMAP.md` 为准；接口以 `contracts/README.md` 与 `contracts/*.schema.json` 为准；数值以 `data/*.json` 为准；资产归属以 `assets/ASSET_MANIFEST.json` 为准。
 
 ## 2. 第 0 步：提示词重构与进度续接（开工前必做）

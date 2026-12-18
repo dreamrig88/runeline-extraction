@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Sim Events & Snapshot v2.1.0",
-  "contract_version": "2.1.0",
+  "title": "RuneLine Sim Events & Snapshot v2.2.0",
+  "contract_version": "2.2.0",
   "type": "object",
   "required": ["type", "tick", "payload"],
   "properties": {
@@ -21,7 +21,25 @@
       "example": { "acquired_wave": 1, "escort_waves": 1, "peak_refine": 1 }
     }
   },
+  "snapshot_example": {
+    "extract_available": false, "next_extract_wave": 4,
+    "extraction_active": true, "extraction_ticks_left": 400, "extraction_duration_ticks": 400, "extraction_load": 1,
+    "overload_heat_milli": 450, "overload_charges": 2, "overload_ticks_left": 60, "overload_cooldown_left": 80,
+    "overload_source_cell": 19, "overload_cells": [10, 11, 12, 18, 19, 20, 27, 28],
+    "overload_offline_cell": -1, "overload_risky": false
+  },
   "events": {
+    "EVT_OVERLOAD_TRIGGERED": {
+      "required_fields": ["source_cell", "cells"],
+      "example": { "source_cell": 19, "cells": [10, 11, 12, 18, 19, 20, 27, 28] }
+    },
+    "EVT_OVERLOAD_ENDED": { "required_fields": ["source_cell"], "example": { "source_cell": 19 } },
+    "EVT_OVERLOAD_BURNOUT": {
+      "required_fields": ["source_cell", "cell"], "example": { "source_cell": 19, "cell": 11 }
+    },
+    "EVT_EXTRACTION_STARTED": {
+      "required_fields": ["duration_ticks", "load"], "example": { "duration_ticks": 400, "load": 1 }
+    },
     "EVT_COMMAND_REJECTED": {
       "required_fields": ["seq", "cmd_type", "code", "detail"],
       "codes": [
@@ -36,6 +54,9 @@
         "RELIC_NOT_INSURABLE",
         "VAULT_FULL",
         "EXTRACT_NOT_AVAILABLE",
+        "OVERLOAD_UNPOWERED",
+        "OVERLOAD_COOLDOWN",
+        "OVERLOAD_EMPTY",
         "INSUFFICIENT_CURRENCY",
         "MAX_UPGRADE_REACHED",
         "UNKNOWN_UPGRADE_ID",
@@ -73,7 +94,7 @@
     "EVT_BLUEPRINT_SAVED": { "required_fields": ["slot", "module_count"] },
     "EVT_BLUEPRINT_APPLIED": { "required_fields": ["slot", "placed_count", "skipped_count"] },
     "EVT_ENEMY_SPAWNED": { "required_fields": ["enemy_uid", "enemy_id", "hp", "max_hp", "lane_pos_milli"] },
-    "EVT_TURRET_FIRED": { "required_fields": ["cell", "module_id", "target_uids", "damages", "is_crit"] },
+    "EVT_TURRET_FIRED": { "required_fields": ["cell", "module_id", "target_uids", "damages", "is_crit", "overloaded"] },
     "EVT_ENEMY_KILLED": { "required_fields": ["enemy_uid", "enemy_id"] },
     "EVT_WALL_DAMAGED": { "required_fields": ["enemy_uid", "damage", "wall_hp", "wall_max_hp"] },
     "EVT_WALL_HEALED": { "required_fields": ["amount", "wall_hp", "wall_max_hp"] },
@@ -85,7 +106,7 @@
     },
     "EVT_RUN_ENDED": {
       "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "payouts", "combat", "legacy_receipt", "state_hash"],
-      "combat_example": { "damage_by_module": { "200201": 2440, "200202": 985 }, "breach_defense": 55, "breach_max_hp": 520 },
+      "combat_example": { "extraction": false, "damage_by_module": { "200201": 2440, "200202": 985 }, "breach_defense": 55, "breach_max_hp": 520 },
       "payout_example": { "instance_id": 11, "template_id": 300001, "base": 160, "escort_waves": 1, "amount": 272 }
     },
     "EVT_META_UPGRADED": { "required_fields": ["upgrade_id", "new_level", "cost_paid", "remaining_currency"] }

@@ -35,8 +35,17 @@ func test_extraction_multipliers_and_confirmation() -> bool:
 			advance()
 		var id: int = world.bench.back().template_id
 		place(world.bench.back().instance_id, 26)
-		var result: Dictionary = only(send("EXTRACT"), "RUN_ENDED")[0].payload
 		var mult: int = data.rules.extract_multipliers_milli[str(w)]
+		if world.get_snapshot().extract_multiplier_milli != mult:
+			return false
+		if w % 2:
+			if not rejected("EXTRACT", {}, "EXTRACT_NOT_AVAILABLE"):
+				return false
+			continue
+		var receipts := only(extract_and_defend(), "RUN_ENDED")
+		if receipts.size() != 1:
+			return false
+		var result: Dictionary = receipts[0].payload
 		if world.phase != "RUN_SUMMARY" or result.completed_waves != w or result.multiplier_milli != mult:
 			return false
 		if result.earned_currency != value_of(id) or result.state_hash != world.compute_state_hash() or world.currency_essence != 0:
@@ -55,8 +64,9 @@ func test_bench_only_zero() -> bool:
 	easy_waves()
 	setup()
 	advance()
-	send("EXTRACT")
-	return world.summary.earned_currency == 0 and world.summary.relics_lost == [11, 12]
+	advance()
+	extract_and_defend()
+	return world.summary.outcome == "EXTRACTED_EARLY" and world.summary.earned_currency == 0 and world.summary.relics_lost == [11, 12, 14, 15]
 
 
 func test_insurance_unload_and_swap() -> bool:
@@ -152,7 +162,8 @@ func test_grid_expansion_all_levels() -> bool:
 					return false
 				send("MOVE_ITEM", {"from_cell": cell, "to_cell": 19})
 		advance()
-		send("EXTRACT")
+		advance()
+		extract_and_defend()
 		send("CONFIRM_SUMMARY")
 		previous = row.unlocked_cells
 	return previous.size() == GridDag.SIZE and rejected("BUY_META_UPGRADE", cmd, "MAX_UPGRADE_REACHED")
@@ -164,7 +175,8 @@ func test_currency_cap() -> bool:
 	world.currency_essence = data.currencies.currencies[0].max_cap - 1
 	advance()
 	place(11, 26)
-	send("EXTRACT")
+	advance()
+	extract_and_defend()
 	send("CONFIRM_SUMMARY")
 	return world.currency_essence == data.currencies.currencies[0].max_cap
 
@@ -268,7 +280,7 @@ func test_cracked_only_once_and_vault_value() -> bool:
 
 func test_pair_only_once_extraction_and_failure() -> bool:
 	easy_waves()
-	layout({})
+	layout({27: 200001, 28: 200101, 20: 200201})
 	for failed in [false, true]:
 		setup()
 		add_relic(300007, 19)
@@ -279,13 +291,15 @@ func test_pair_only_once_extraction_and_failure() -> bool:
 		var value: int = value_of(300007) * (s + relic(300007).pair_bonus_milli) / s
 		var mult: int = data.rules.failed_vault_multiplier_milli
 		if failed:
+			send("REMOVE_ITEM", {"from_cell": 27})
 			world.wall_hp = 1
 			fight()
 		else:
 			advance()
-			send("EXTRACT")
+			advance()
+			extract_and_defend()
 			value += 2 * value_of(300001)
-			mult = data.rules.extract_multipliers_milli["1"]
+			mult = data.rules.extract_multipliers_milli["2"]
 		if world.summary.earned_currency != value * mult / s:
 			return false
 	return true
@@ -326,7 +340,7 @@ func test_campaign_endless_bells_and_loot() -> bool:
 		if world.pending_relic_templates.size() != 1 or world.pending_relic_templates[0] not in data.rules.endless_drop_relic_pool:
 			return false
 		send("PICK_REWARD", {"offer_index": 0})
-	send("EXTRACT")
+	extract_and_defend()
 	return world.summary.multiplier_milli == mini(data.rules.endless_mult_cap_milli, last + 2 * data.rules.endless_mult_step_milli) and (
 		world._multiplier(n + data.rules.endless_mult_cap_milli) == data.rules.endless_mult_cap_milli)
 

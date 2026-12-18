@@ -1,5 +1,5 @@
 {
-  "data_version": "2.1.0",
+  "data_version": "2.2.0",
   "enemies": [
     { "id": 400001, "code": "ASH_HOUND", "name": "灰烬巡犬", "domain": "cs", "is_elite": false, "max_hp": 240, "defense": 0, "speed_milli_per_tick": 42, "wall_damage": 8 },
     { "id": 400002, "code": "BRONZE_WARDEN", "name": "青铜守俑", "domain": "cs", "is_elite": true, "max_hp": 1100, "defense": 20, "speed_milli_per_tick": 28, "wall_damage": 22 },

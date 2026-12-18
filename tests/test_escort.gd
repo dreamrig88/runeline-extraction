@@ -1,6 +1,76 @@
 extends "res://tests/sim_case.gd"
 
 
+# Shared prefix captured from 0c3be36 and c9dab67 with seed 42.
+func _legacy_w1_pick() -> Dictionary:
+	var commands := [
+		{"type": "CMD_START_RUN", "seq": "1", "payload": {"run_seed": "42"}},
+		{"type": "CMD_START_WAVE", "seq": "2", "payload": {}},
+		{"type": "CMD_STEP_TICKS", "seq": "3", "payload": {"ticks": 1200}},
+		{"type": "CMD_PICK_REWARD", "seq": "4", "payload": {"offer_index": 0}},
+	]
+	return {"updated_unix": 123,
+		"meta": {"blueprints": [[], [], []], "currencies": {"100001": 0}, "upgrades": {"500001": 0, "500002": 0},
+			"stats": {"highest_wave_cleared": 0, "misplace_count": 0, "relics_extracted_total": 0,
+				"runs_extracted": 0, "runs_failed": 0, "runs_started": 1}},
+		"active_run": {"commands": commands, "initial_blueprints": [[], [], []]}}
+
+
+# Original V3 checksums and hashes from c9dab67, before and after W1 extraction.
+func _m4_save(receipt: bool) -> Dictionary:
+	var save := _legacy_w1_pick()
+	save.save_version = 3
+	save.data_version = "2.1.0"
+	save.active_run.legacy_commands = 0
+	save.active_run.commands.append_array([
+		{"type": "CMD_PLACE_ITEM", "seq": "5", "payload": {"instance_id": 11, "target_cell": 26}},
+		{"type": "CMD_TOGGLE_INSURE", "seq": "6", "payload": {"cell": 26}},
+	])
+	if receipt:
+		save.active_run.commands.append({"type": "CMD_EXTRACT", "seq": "7", "payload": {}})
+	save.active_run.state_hash = "fnv1a64:784f076513b942ae" if receipt else "fnv1a64:fbfc66b58dc57abc"
+	save.checksum = "fnv1a64:47fd3501b768a572" if receipt else "fnv1a64:0fc88748258b1f17"
+	return save
+
+
+func test_m4_v3_prep_and_issued_receipt_migrate_losslessly() -> bool:
+	for receipt in [false, true]:
+		setup(false)
+		var old := _m4_save(receipt)
+		if not world.import_save_v1(old).ok or world.compute_state_hash(false, true) != old.active_run.state_hash:
+			return false
+		if world.grid[26].template_id != 300007 or not world.grid[26].insured or world.grid[26].escort_waves != 0:
+			return false
+		var migrated := world.export_save_v3(123)
+		if migrated.data_version != SimWorld.VERSION or migrated.meta != old.meta or migrated.active_run.commands != old.active_run.commands:
+			return false
+		var before := world.get_snapshot()
+		setup(false)
+		if not world.import_save_v1(migrated).ok or world.get_snapshot() != before:
+			return false
+		if receipt:
+			if world.phase != "RUN_SUMMARY" or world.summary.earned_currency != 130 or world.summary.legacy_receipt:
+				return false
+			send("CONFIRM_SUMMARY")
+			if world.currency_essence != 130 or not rejected("CONFIRM_SUMMARY", {}, "INVALID_PHASE"):
+				return false
+		else:
+			if world.phase != "PREP" or not rejected("EXTRACT", {}, "EXTRACT_NOT_AVAILABLE"):
+				return false
+			advance()
+			send("EXTRACT")
+			if not world.extraction_active or world.grid[26].escort_waves != 1:
+				return false
+		var bad := _m4_save(receipt)
+		bad.active_run.state_hash = "fnv1a64:0000000000000000"
+		bad.erase("checksum")
+		bad.checksum = SimWorld._fnv1a64(JSON.stringify(bad, "", true))
+		before = world.get_snapshot()
+		if world.import_save_v1(bad).ok or world.get_snapshot() != before:
+			return false
+	return true
+
+
 func test_v2_real_reward_journal_and_v3_resume() -> bool:
 	setup(false)
 	# 0c3be36: an actual save with a blueprint, an insured seal and a benched disc.
@@ -65,27 +135,31 @@ func test_mixed_cargo_escort_forecast_and_hash() -> bool:
 		return false
 	place(11, 26)
 	var now := world.build_forecast()
-	send("EXTRACT")
-	return world.summary.earned_currency == now.extract and now.extract == 832
+	if now.extract != 832 or not rejected("EXTRACT", {}, "EXTRACT_NOT_AVAILABLE"):
+		return false
+	advance()
+	extract_and_defend()
+	return world.summary.earned_currency == now.next and jade.escort_waves == 2
 
 
 func test_legacy_empty_receipts_retain_their_issued_rates() -> bool:
+	# Actual V2 receipts, including the old 0.7x W1 rate.
 	for failure in [false, true]:
-		setup()
-		world._legacy_commands = 20
-		advance()
-		if failure:
-			send("REMOVE_ITEM", {"from_cell": 19})
-			fight()
-		else:
-			send("EXTRACT")
-		var save := world.export_save_v3(123)
-		save.active_run.erase("legacy_commands")
-		save.active_run.state_hash = world.compute_state_hash(true)
+		var save := _legacy_w1_pick()
 		save.save_version = 2
 		save.data_version = "2.0.0"
-		save.erase("checksum")
-		save.checksum = SimWorld._fnv1a64(JSON.stringify(save, "", true))
+		if failure:
+			save.active_run.commands.append_array([
+				{"type": "CMD_REMOVE_ITEM", "seq": "5", "payload": {"from_cell": 19}},
+				{"type": "CMD_START_WAVE", "seq": "6", "payload": {}},
+				{"type": "CMD_STEP_TICKS", "seq": "7", "payload": {"ticks": 1200}},
+			])
+			save.active_run.state_hash = "fnv1a64:a2666aa5058acf38"
+			save.checksum = "fnv1a64:8b16bf55644d4f9b"
+		else:
+			save.active_run.commands.append({"type": "CMD_EXTRACT", "seq": "5", "payload": {}})
+			save.active_run.state_hash = "fnv1a64:e2e36b219e6774d3"
+			save.checksum = "fnv1a64:f28b50c1c7c76cbf"
 		setup(false)
 		if not world.import_save_v1(save).ok or not world.summary.legacy_receipt:
 			return false

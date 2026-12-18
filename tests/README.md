@@ -16,4 +16,8 @@ $godot = "E:\Edge下载\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_
 - `test_economy.gd` 检查成长、掉落、蓝图、奇物、保险、战役与无尽结算。
 - `test_replay.gd` 检查 RNG 向量、规范化哈希、事件、命令幂等性、迁移与回放。
 
+- `test_overload.gd` 检查支路归属、伤害、熔断与回放。
+- `test_extraction_finale.gd` 检查窗口、负重、计时、无炮破门和最后一 tick 裁定。
+- `test_escort.gd` 和 `test_adversarial.gd` 检查历史存档、逐件估值和对抗策略。
+
 每个用例独立复制配表。部分用例调整刷怪时间、敌人属性或初始布局来隔离机制。蒙特卡洛压测直接使用原始配表，方法见 `tools/balance/README.md`。

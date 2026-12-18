@@ -15,8 +15,8 @@ Godot 4.7.2 · WebGL 2 · 单线程 Web 版 / Single-threaded Web build
 | --- | --- |
 | 进入终端 | 点击、轻触，或按空格 / Enter |
 | 布阵 | 点选暂存卡再点阵眼，或直接拖入。悬停预览伤害与精炼收益，右键卸回 |
-| 战斗 | 通电炮台自动开火，点击顶部倍速键调整速度 |
-| 保险与撤离 | 选中棋盘上的奇物并点「上保险锁」。过关后决定是否撤离 |
+| 战斗 | 轻点通电格让支路炮台在 3 秒内造成 1.85 倍伤害。每场可用 3 次，等高热警告消失再按 |
+| 保险与撤离 | 选中棋盘上的奇物并点「上保险锁」。偶数波领奖后可启动归航。保留火力，坚守 20 秒 |
 
 雪白封面上的 Copperplate 花体字在 2.50 秒变速积雪着色器中逐渐隐没，过渡到以半调网点与拉丝钛金属为主的前卫主界面。物理建模的冬季风声与细腻的操作拟音贯穿其间。
 
@@ -30,8 +30,8 @@ Win at least one wave with a relic on the board to earn the current multiplier. 
 | --- | --- |
 | Enter | Click, tap, or press Space / Enter |
 | Build | Select a reserve card and a cell, or drag it into place. Hover to preview damage and refinement gains. Right-click to return a piece |
-| Fight | Powered turrets fire automatically. Use the speed control at the top |
-| Insure and extract | Select a placed relic and lock it for insurance. Decide whether to extract after each wave |
+| Fight | Tap a powered cell for 1.85× branch damage for 3 seconds. Wait for the heat warning to clear |
+| Insure and extract | Select a placed relic and lock it for insurance. After even waves, keep your guns and hold the gate for 20 seconds to extract |
 
 A 2.50-second speed-ramp shader buries the snow-white cover’s Copperplate lettering under snow. The Home screen pairs avant-garde halftone prints with brushed titanium, backed by physically modeled winter wind and tactile Foley.
 
@@ -41,7 +41,7 @@ A 2.50-second speed-ramp shader buries the snow-white cover’s Copperplate lett
 | --- | --- |
 | [sim/](sim/) | 纯确定性仿真内核，千分制定点数 / Pure deterministic simulation with integer fixed-point math at scale 1000 |
 | [data/](data/) | 数值与规则的唯一数据源 / JSON source of truth for balance and rules |
-| [contracts/](contracts/README.md) | v2.1.0 命令、事件与存档契约 / Command, event and save contracts |
+| [contracts/](contracts/README.md) | v2.2.0 命令、事件与存档契约 / Command, event and save contracts |
 | [ui/](ui/) | 棋盘、战斗与主界面表现层 / Grid, combat and Home presentation |
 
 ## 本地运行与验证 / Local development

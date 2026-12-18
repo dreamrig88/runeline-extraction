@@ -1,7 +1,11 @@
 class_name SimWorld
 extends RefCounted
 ## The host owns persistence and the clock. Only successful writes advance last_seq.
-const VERSION := "2.1.0"
+const VERSION := "2.2.0"
+const M4_DATA := "2.1.0"
+const Finale := preload("res://sim/extraction_finale.gd")
+const SaveValidation := preload("res://sim/save_validation.gd")
+const OVERLOAD := "CMD_TRIGGER_OVERLOAD"
 const V2_DATA := "2.0.0"
 const CORE := 500001
 const GRID := 500002
@@ -12,7 +16,7 @@ const PHASES := {
 	"CMD_START_RUN": "HUB", "CMD_BUY_META_UPGRADE": "HUB",
 	"CMD_PLACE_ITEM": "PREP", "CMD_MOVE_ITEM": "PREP", "CMD_REMOVE_ITEM": "PREP",
 	"CMD_TOGGLE_INSURE": "PREP", PREVIEW: "PREP", "CMD_START_WAVE": "PREP",
-	"CMD_EXTRACT": "PREP", "CMD_STEP_TICKS": "COMBAT",
+	"CMD_EXTRACT": "PREP", "CMD_STEP_TICKS": "COMBAT", OVERLOAD: "COMBAT",
 	"CMD_PICK_REWARD": "REWARD_PICK", "CMD_CONFIRM_SUMMARY": "RUN_SUMMARY",
 }
 const FIELDS := {
@@ -21,7 +25,7 @@ const FIELDS := {
 	"CMD_PLACE_ITEM": ["instance_id", "target_cell"], "CMD_MOVE_ITEM": ["from_cell", "to_cell"],
 	"CMD_REMOVE_ITEM": ["from_cell"], "CMD_TOGGLE_INSURE": ["cell"],
 	PREVIEW: ["source_kind", "instance_id", "from_cell", "to_cell"],
-	"CMD_STEP_TICKS": ["ticks"], "CMD_PICK_REWARD": ["offer_index"],
+	OVERLOAD: ["cell"], "CMD_STEP_TICKS": ["ticks"], "CMD_PICK_REWARD": ["offer_index"],
 }
 const EMPTY_STATS := {"runs_started": 0, "runs_extracted": 0, "runs_failed": 0,
 	"relics_extracted_total": 0, "highest_wave_cleared": 0, "misplace_count": 0}
@@ -72,6 +76,11 @@ var _spawned := []
 var _remaining := 0
 var _journal := []
 var _legacy_commands := 0
+var _instant_receipt := false
+var overload := preload("res://sim/overload_valve.gd").new()
+var extraction_active := false
+var extraction_load := 0
+var extraction_ticks_left := 0
 var _damage_by_module := {}
 var _breach_defense := 0
 var _breach_max_hp := 0
@@ -160,6 +169,11 @@ func _clear_run() -> void:
 	pending_relic_templates.clear()
 	_journal.clear()
 	_legacy_commands = 0
+	_instant_receipt = false
+	overload.reset()
+	extraction_active = false
+	extraction_load = 0
+	extraction_ticks_left = 0
 	_spawned.clear()
 	_remaining = 0
 	_next_instance_id = 1
@@ -196,6 +210,10 @@ func _insured_ids() -> Array:
 		if item != null and item.insured:
 			ids.append(item.instance_id)
 	return ids
+
+
+func can_extract() -> bool:
+	return phase == "PREP" and completed_waves > 0 and Finale.next_window(_rules, completed_waves - 1) == completed_waves
 
 
 func _validate(kind: String, seq: int, p: Dictionary) -> String:
@@ -265,8 +283,10 @@ func _validate(kind: String, seq: int, p: Dictionary) -> String:
 			if not item.insured and _insured_ids().size() >= _rules.safe_vault_slots:
 				return "VAULT_FULL"
 		"CMD_EXTRACT":
-			if completed_waves < 1:
+			if not can_extract() and not (_instant_receipt and completed_waves > 0):
 				return "EXTRACT_NOT_AVAILABLE"
+		OVERLOAD:
+			return overload.validate(self, p.cell)
 		"CMD_STEP_TICKS":
 			if p.ticks < 1 or p.ticks > 1200:
 				return "INVALID_PAYLOAD"
@@ -279,11 +299,13 @@ func _validate(kind: String, seq: int, p: Dictionary) -> String:
 func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 	var kind: String = cmd.type if cmd.get("type") is String else ""
 	var seq: int = cmd.seq if cmd.get("seq") is int else -1
-	var code := _validate(kind, seq, cmd.payload) if cmd.get("payload") is Dictionary else "INVALID_PAYLOAD"
+	var p: Dictionary = cmd.payload if cmd.get("payload") is Dictionary else {}
+	if kind == OVERLOAD and p.has("source_cell"):
+		p = {} if p.has("cell") else {"cell": p.source_cell}
+	var code := _validate(kind, seq, p) if cmd.get("payload") is Dictionary else "INVALID_PAYLOAD"
 	if not code.is_empty():
 		return [_event("EVT_COMMAND_REJECTED", {
 			"seq": seq, "cmd_type": kind, "code": code, "detail": "%s / %s / %s" % [phase, kind, code]})]
-	var p: Dictionary = cmd.payload
 	if kind == PREVIEW:
 		return [_event("EVT_PREVIEW_RESULT", _preview(p))]
 	last_seq = seq
@@ -328,6 +350,8 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 			events.append(_event("EVT_GRID_RECOMPUTED", metrics.duplicate(true)))
 		"CMD_START_WAVE":
 			_start_wave(events)
+		OVERLOAD:
+			overload.trigger(self, p.cell, events)
 		"CMD_STEP_TICKS":
 			for i in p.ticks:
 				_tick(events)
@@ -343,7 +367,10 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 			wave_tick = 0
 			_transition("PREP", events)
 		"CMD_EXTRACT":
-			_finish("EXTRACTED_FULL" if completed_waves >= _rules.campaign_waves else "EXTRACTED_EARLY", events)
+			if _instant_receipt:
+				_finish("EXTRACTED_FULL" if completed_waves >= _rules.campaign_waves else "EXTRACTED_EARLY", events)
+			else:
+				Finale.start(self, events)
 		"CMD_CONFIRM_SUMMARY":
 			currency_essence = mini(_currency.max_cap, currency_essence + summary.earned_currency)
 			if summary.outcome == "FAILED_VAULT_ONLY":
@@ -422,7 +449,11 @@ func _meta_bonus() -> int:
 
 
 func _recompute(events: Variant = null) -> void:
-	var result := _dag.evaluate(grid, _meta_bonus())
+	var live := grid
+	if overload.offline >= 0:
+		live = grid.duplicate()
+		live[overload.offline] = null
+	var result := _dag.evaluate(live, _meta_bonus())
 	metrics = result.metrics
 	_turrets = result.turrets
 	if events != null:
@@ -444,6 +475,7 @@ func _preview(p: Dictionary) -> Dictionary:
 
 
 func _start_wave(events: Array) -> void:
+	overload.reset(_rules.overload_max_charges_per_wave)
 	_breach_defense = 0
 	_breach_max_hp = 0
 	wave_tick = 0
@@ -462,18 +494,21 @@ func _start_wave(events: Array) -> void:
 		if item.kind == "RELIC":
 			var relic: Dictionary = _relics[item.template_id]
 			_hp_bonus += relic.enemy_hp_bonus_milli
-			if relic.start_wave_wall_heal > 0:
+			if not extraction_active and relic.start_wave_wall_heal > 0:
 				var heal := mini(_rules.wall_max_hp - wall_hp, relic.start_wave_wall_heal)
 				wall_hp += heal
 				events.append(_event("EVT_WALL_HEALED", {"amount": heal, "wall_hp": wall_hp,
 					"wall_max_hp": _rules.wall_max_hp}))
 		elif cell in metrics.active_cells:
 			var spec: Dictionary = _modules[item.template_id]
-			wall_hp = maxi(1, wall_hp - spec.start_wave_wall_cost)
+			if not extraction_active:
+				wall_hp = maxi(1, wall_hp - spec.start_wave_wall_cost)
 			_speed_bonus = mini(_rules.max_enemy_speed_bonus_milli, _speed_bonus + spec.enemy_speed_bonus_milli)
 	_spawned.clear()
 	_remaining = 0
 	_groups = _waves[mini(wave, _rules.campaign_waves)].spawns
+	if extraction_active:
+		_groups = Finale.groups(self, _groups)
 	for group in _groups:
 		_spawned.append(0)
 		_remaining += group.count
@@ -492,6 +527,8 @@ func _spawn_due(events: Array) -> void:
 		var extra := maxi(0, wave - _rules.campaign_waves)
 		var hp: int = spec.max_hp * (SCALE + extra * _rules.endless_hp_step_milli) / SCALE
 		hp = hp * (SCALE + _hp_bonus) / SCALE
+		if extraction_active:
+			hp = Finale.health(self, hp)
 		var enemy := {"enemy_uid": _next_enemy_uid, "enemy_id": spec.id, "hp": hp,
 			"max_hp": hp, "lane_pos_milli": 0}
 		_next_enemy_uid += 1
@@ -526,6 +563,9 @@ func _fire(gun: Dictionary, item: Dictionary, events: Array) -> void:
 	if item.wave_kill_stacks > 0:
 		var mult: int = gun.mult + gun.ramp * item.wave_kill_stacks
 		d2 = gun.d1 * maxi(_rules.min_dmg_mult_milli, mult) / SCALE
+	var overloaded: bool = overload.remaining > 0 and gun.cell in overload.cells
+	if overloaded:
+		d2 = d2 * _rules.overload_dmg_mult_milli / SCALE
 	var d3: int = d2 * (SCALE + (gun.crit_damage if crit else 0)) / SCALE
 	var d4 := d3 * jitter / SCALE
 	var ids := []
@@ -543,7 +583,7 @@ func _fire(gun: Dictionary, item: Dictionary, events: Array) -> void:
 		ids.append(enemy.enemy_uid)
 		damages.append(damage)
 	events.append(_event("EVT_TURRET_FIRED", {"cell": gun.cell, "module_id": gun.module_id,
-		"target_uids": ids, "damages": damages, "is_crit": crit}))
+		"target_uids": ids, "damages": damages, "is_crit": crit, "overloaded": overloaded}))
 	for i in count:
 		var enemy: Dictionary = targets[i]
 		if enemy.hp <= 0:
@@ -612,6 +652,11 @@ func _tick(events: Array) -> void:
 				enemies.remove_at(i)
 			else:
 				i += 1
+	if overload.heat > 0 or overload.cooldown > 0:
+		overload.tick(self, events)
+	if extraction_active:
+		Finale.resolve(self, events)
+		return
 	if wall_hp > 0 and wave_tick >= _rules.max_wave_ticks and (_remaining > 0 or not enemies.is_empty()):
 		_timeout(events)
 	if wall_hp <= 0:
@@ -642,6 +687,7 @@ func _win_wave(events: Array) -> void:
 			"old_stacks": old, "new_stacks": item.refine_stacks, "new_base_value": _dag.relic_value(grid, link.to_cell, item.refine_stacks)}))
 	if changed:
 		_recompute(events)
+	overload.recover(self, events)
 	_transition("REWARD_PICK", events)
 	# Only the V2 prefix replays with replacement, preserving earlier choices.
 	var weights := _weights.duplicate()
@@ -673,10 +719,12 @@ func _multiplier(cleared: int) -> int:
 
 func _finish(outcome: String, events: Array) -> void:
 	var failed := outcome == "FAILED_VAULT_ONLY"
+	overload.recover(self, events)
 	summary = preload("res://sim/relic_economy.gd").settle(_dag, grid, bench, failed,
 		_multiplier(completed_waves), _journal.size() < _legacy_commands)
-	summary.combat = {"damage_by_module": _damage_by_module.duplicate(),
+	summary.combat = {"extraction": extraction_active, "damage_by_module": _damage_by_module.duplicate(),
 		"breach_defense": _breach_defense, "breach_max_hp": _breach_max_hp}
+	extraction_active = false
 	_transition("RUN_SUMMARY", events)
 	summary.merge({"outcome": outcome, "completed_waves": completed_waves, "state_hash": compute_state_hash()})
 	events.append(_event("EVT_RUN_ENDED", summary.duplicate(true)))
@@ -695,7 +743,10 @@ func get_snapshot() -> Dictionary:
 			item.cell = cell
 			item.active = cell in metrics.active_cells
 			cells.append(item)
-	var snapshot := {"contract_version": VERSION, "data_version": _rules.data_version,
+	var snapshot := {"extract_available": can_extract(), "next_extract_wave": Finale.next_window(_rules, completed_waves),
+		"extraction_active": extraction_active, "extraction_load": extraction_load,
+		"extraction_duration_ticks": _rules.extraction_duration_ticks, "extraction_ticks_left": extraction_ticks_left,
+		"contract_version": VERSION, "data_version": _rules.data_version,
 		"phase": phase, "wave": wave, "completed_waves": completed_waves,
 		"wave_tick": wave_tick, "wall_hp": wall_hp, "wall_max_hp": _rules.wall_max_hp,
 		"currency_essence": currency_essence, "meta_level": meta_level, "last_seq": last_seq,
@@ -708,6 +759,7 @@ func get_snapshot() -> Dictionary:
 		"pending_offers": pending_offers.duplicate(), "pending_relic_templates": pending_relic_templates.duplicate(),
 		"state_hash": compute_state_hash()}
 	snapshot.merge(metrics.duplicate(true))
+	snapshot.merge(overload.snapshot(_rules))
 	return snapshot
 
 
@@ -722,7 +774,7 @@ static func _fnv1a64(input: String) -> String:
 	return "fnv1a64:" + bytes.hex_encode()
 
 
-func compute_state_hash(legacy := false) -> String:
+func compute_state_hash(legacy := false, m4 := false) -> String:
 	var cells := PackedStringArray()
 	for cell in grid.size():
 		var item = grid[cell]
@@ -746,10 +798,17 @@ func compute_state_hash(legacy := false) -> String:
 		live.append("%d:%d:%d:%d:%d:%d" % [enemy.enemy_uid, enemy.enemy_id, enemy.hp, enemy.lane_pos_milli,
 			enemy.slow_milli, enemy.slow_ticks])
 	var header := ["v2", V2_DATA, V2_DATA] if legacy else ["v3", VERSION, _rules.data_version, _legacy_commands]
-	return _fnv1a64("|".join(header + [phase, wave, completed_waves,
+	if m4:
+		header = ["v3", M4_DATA, M4_DATA, _legacy_commands]
+	var canonical := "|".join(header + [phase, wave, completed_waves,
 		wave_tick, wall_hp, currency_essence, meta_level, last_seq, _next_instance_id,
 		combat_rng.state, loot_rng.state, meta_grid_level, "G:" + ",".join(cells), "B:" + ",".join(items),
-		"E:" + ",".join(live), "O:" + ",".join(pending_offers), "R:" + ",".join(pending_relic_templates)]))
+		"E:" + ",".join(live), "O:" + ",".join(pending_offers), "R:" + ",".join(pending_relic_templates)])
+	if not legacy and not m4:
+		canonical += "|M5:" + ":".join([int(_instant_receipt), int(extraction_active), extraction_load,
+			extraction_ticks_left, overload.heat, overload.charges, overload.cooldown, overload.remaining,
+			overload.source, overload.offline, ",".join(overload.cells)])
+	return _fnv1a64(canonical)
 
 
 func export_save_v1(updated_unix: int) -> Dictionary:
@@ -770,66 +829,10 @@ func export_save_v3(updated_unix: int) -> Dictionary:
 	if phase != "HUB":
 		save.active_run = {"legacy_commands": _legacy_commands, "commands": _journal.duplicate(true), "state_hash": compute_state_hash(),
 			"initial_blueprints": _initial_blueprints.duplicate(true)}
+		if _instant_receipt:
+			save.active_run.instant_receipt = true
 	save.checksum = _fnv1a64(JSON.stringify(save, "", true))
 	return save
-
-
-static func _valid_number(value: Variant, cap: int = 0x7fffffffffffffff) -> bool:
-	return value is int and value >= 0 and value <= cap
-
-
-func _valid_blueprints(slots: Variant) -> bool:
-	if not slots is Array or slots.size() != _rules.blueprint_slots:
-		return false
-	for layout in slots:
-		if not layout is Array or layout.size() > GridDag.SIZE:
-			return false
-		var seen := {}
-		for entry in layout:
-			if not entry is Dictionary or not _valid_number(entry.get("cell"), GridDag.SIZE - 1):
-				return false
-			if seen.has(entry.cell) or not entry.get("template_id") is int or not _modules.has(entry.template_id):
-				return false
-			seen[entry.cell] = true
-	return true
-
-
-func _valid_save(save: Dictionary) -> bool:
-	if not save.get("checksum") is String or not save.get("save_version") is int or save.save_version not in [1, 2, 3]:
-		return false
-	if not save.get("data_version") is String or save.data_version.is_empty():
-		return false
-	if save.save_version >= 2 and save.data_version != (V2_DATA if save.save_version == 2 else _rules.data_version):
-		return false
-	if save.has("last_seq") and not _positive_decimal(save.last_seq):
-		return false
-	if not _valid_number(save.get("updated_unix")) or not save.has("active_run") or not save.get("meta") is Dictionary:
-		return false
-	var meta: Dictionary = save.meta
-	for key in ["currencies", "upgrades", "stats"]:
-		if not meta.get(key) is Dictionary:
-			return false
-	if not _valid_number(meta.currencies.get(str(_currency.id)), _currency.max_cap):
-		return false
-	if not _valid_number(meta.upgrades.get(str(CORE)), _upgrades[CORE].max_level):
-		return false
-	for key in EMPTY_STATS:
-		if not _valid_number(meta.stats.get(key)):
-			return false
-	if save.active_run != null and not save.active_run is Dictionary:
-		return false
-	if save.save_version >= 2:
-		if not _valid_number(meta.upgrades.get(str(GRID)), _upgrades[GRID].max_level):
-			return false
-		if not _valid_blueprints(meta.get("blueprints")):
-			return false
-	var checksum: String = save.checksum
-	save.erase("checksum")
-	return checksum == _fnv1a64(JSON.stringify(save, "", true))
-
-
-static func _positive_decimal(value: Variant) -> bool:
-	return value is String and value.is_valid_int() and int(value) > 0 and str(int(value)) == value
 
 
 func _restore(save: Dictionary, commands: Array) -> void:
@@ -844,6 +847,8 @@ func _restore(save: Dictionary, commands: Array) -> void:
 	stats = meta.stats.duplicate()
 	if not commands.is_empty():
 		_legacy_commands = commands.size() if save.save_version == 2 else save.active_run.get("legacy_commands", 0)
+		_instant_receipt = commands.back().type == "CMD_EXTRACT" and (
+			save.data_version in [V2_DATA, M4_DATA] or save.active_run.get("instant_receipt", false))
 		# Replay from the slots as they existed before any in-run overwrite.
 		blueprints = save.active_run.get("initial_blueprints", meta.blueprints).duplicate(true)
 		stats.runs_started -= 1
@@ -857,7 +862,7 @@ func _restore(save: Dictionary, commands: Array) -> void:
 func import_save_v1(save_dict: Dictionary) -> Dictionary:
 	var save: Dictionary = _normalize_json(save_dict)
 	var corrupt := {"ok": false, "code": "SAVE_CORRUPTED"}
-	if not _valid_save(save):
+	if not SaveValidation.valid_save(self, save):
 		return corrupt
 	if save.save_version == 1:
 		save.meta.upgrades[str(GRID)] = 0
@@ -868,32 +873,38 @@ func import_save_v1(save_dict: Dictionary) -> Dictionary:
 	if active != null:
 		if not active is Dictionary or not active.get("commands") is Array or active.commands.is_empty():
 			return corrupt
-		if not _valid_number(active.get("legacy_commands", 0), active.commands.size()):
+		if not SaveValidation._valid_number(active.get("legacy_commands", 0), active.commands.size()):
 			return corrupt
 		if not active.get("state_hash") is String or save.meta.stats.runs_started < 1:
 			return corrupt
-		if not _valid_blueprints(active.get("initial_blueprints", save.meta.blueprints)):
+		if not SaveValidation.valid_blueprints(self, active.get("initial_blueprints", save.meta.blueprints)):
 			return corrupt
 		for cmd in active.commands:
 			if not cmd is Dictionary or not cmd.get("type") is String or not cmd.get("payload") is Dictionary:
 				return corrupt
-			if not _positive_decimal(cmd.get("seq")):
+			if not SaveValidation._positive_decimal(cmd.get("seq")):
 				return corrupt
 			cmd.seq = int(cmd.seq)
 			if commands.is_empty():
-				if cmd.type != "CMD_START_RUN" or not _positive_decimal(cmd.payload.get("run_seed")):
+				if cmd.type != "CMD_START_RUN" or not SaveValidation._positive_decimal(cmd.payload.get("run_seed")):
 					return corrupt
 				cmd.payload.run_seed = int(cmd.payload.run_seed)
 			elif not PHASES.has(cmd.type) or PHASES[cmd.type] == "HUB" or cmd.type in [PREVIEW, "CMD_CONFIRM_SUMMARY"]:
 				return corrupt
+			if cmd.type == OVERLOAD and save.data_version != VERSION:
+				return corrupt
 			commands.append(cmd)
+		if not active.get("instant_receipt", false) is bool:
+			return corrupt
+		if active.get("instant_receipt", false) and commands.back().type != "CMD_EXTRACT":
+			return corrupt
 		# Reject even correctly checksummed journals that cannot reproduce their state.
 		var trial := SimWorld.new()
 		trial.init_from_data(_data)
 		trial._restore(save, commands)
 		if trial.blueprints != save.meta.blueprints:
 			return corrupt
-		if trial._journal.size() != commands.size() or trial.compute_state_hash(save.save_version == 2) != active.state_hash:
+		if trial._journal.size() != commands.size() or trial.compute_state_hash(save.save_version == 2, save.data_version == M4_DATA) != active.state_hash:
 			return corrupt
 	_restore(save, commands)
 	return {"ok": true}

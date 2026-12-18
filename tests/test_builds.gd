@@ -47,7 +47,11 @@ func test_forecast_tracks_refining_pairs_and_excludes_bench() -> bool:
 	advance()
 	if world.build_forecast().extract != forecast.next:
 		return false
-	send("EXTRACT")
+	forecast = world.build_forecast()
+	advance()
+	if world.build_forecast().extract != forecast.next:
+		return false
+	extract_and_defend()
 	return world.summary.earned_currency == forecast.next
 
 

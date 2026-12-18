@@ -33,7 +33,8 @@ func test_fnv_and_canonical_board() -> bool:
 	for i in GridDag.SIZE:
 		cells.append("0:EMPTY:0:0:0:0:0:0:0:0")
 	var header := "v3|%s|%s|0|HUB|0|0|0|%d|0|0|0|1|0|0|0|" % [SimWorld.VERSION, data.rules.data_version, data.rules.wall_max_hp]
-	if world.compute_state_hash() != SimWorld._fnv1a64(header + "G:" + ",".join(cells) + "|B:|E:|O:|R:"):
+	var tail := "|B:|E:|O:|R:|M5:0:0:0:0:0:0:0:0:-1:-1:"
+	if world.compute_state_hash() != SimWorld._fnv1a64(header + "G:" + ",".join(cells) + tail):
 		return false
 	send("START_RUN", {"run_seed": 42})
 	send("REMOVE_ITEM", {"from_cell": 19})
@@ -59,7 +60,9 @@ func test_replay_every_command_and_event_schema() -> bool:
 		["REMOVE_ITEM", {"from_cell": 26}],
 		["START_WAVE", {}], ["STEP_TICKS", {"ticks": 123}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}],
 		["PICK_REWARD", {"offer_index": 1}], ["PLACE_ITEM", {"instance_id": 11, "target_cell": 26}],
-		["TOGGLE_INSURE", {"cell": 26}], ["EXTRACT", {}], ["CONFIRM_SUMMARY", {}],
+		["TOGGLE_INSURE", {"cell": 26}], ["START_WAVE", {}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}],
+		["PICK_REWARD", {"offer_index": 0}], ["EXTRACT", {}], ["TRIGGER_OVERLOAD", {"cell": 19}],
+		["STEP_TICKS", {"ticks": 400}], ["CONFIRM_SUMMARY", {}],
 		["BUY_META_UPGRADE", {"upgrade_id": 500001}], ["START_RUN", {"run_seed": 333}],
 		["START_WAVE", {}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}], ["PICK_REWARD", {"offer_index": 2}],
 		["PLACE_ITEM", {"instance_id": 11, "target_cell": 26}], ["PLACE_ITEM", {"instance_id": 9, "target_cell": 18}],
@@ -170,7 +173,8 @@ func test_v2_replay_blueprint_overwrite_and_hub_seq() -> bool:
 	send("MOVE_ITEM", {"from_cell": 19, "to_cell": 9})
 	send("SAVE_BLUEPRINT", {"slot": 0})
 	advance()
-	send("EXTRACT")
+	advance()
+	extract_and_defend()
 	send("CONFIRM_SUMMARY")
 	var copy := SimWorld.new()
 	copy.init_from_data(data)
@@ -180,12 +184,15 @@ func test_v2_replay_blueprint_overwrite_and_hub_seq() -> bool:
 	send("APPLY_BLUEPRINT", {"slot": 0})
 	send("REMOVE_ITEM", {"from_cell": 9})
 	send("SAVE_BLUEPRINT", {"slot": 0})
+	# Restore power after overwriting the slot, without changing the saved blueprint.
+	place(1, 19)
 	for phase in ["PREP", "REWARD_PICK", "RUN_SUMMARY"]:
 		if phase == "REWARD_PICK":
 			fight()
 		elif phase == "RUN_SUMMARY":
 			send("PICK_REWARD", {"offer_index": 0})
-			send("EXTRACT")
+			advance()
+			extract_and_defend()
 		var saved = JSON.parse_string(JSON.stringify(world.export_save_v1(3)))
 		if world.phase != phase or not copy.import_save_v1(saved).ok or copy.get_snapshot() != world.get_snapshot():
 			return false
@@ -252,6 +259,7 @@ func test_live_replay_hash_field_order() -> bool:
 		SimWorld.VERSION, data.rules.data_version, world.wave_tick, data.rules.wall_max_hp, world.combat_rng.state, world.loot_rng.state]
 	var tail := "|B:|E:1:%d:%d:%d:%d:%d|O:|R:" % [
 		enemy.enemy_id, enemy.hp, enemy.lane_pos_milli, module(200106).aura_slow_milli, module(200106).aura_slow_ticks - 1]
+	tail += "|M5:0:0:0:0:0:3:0:0:-1:-1:"
 	return world.compute_state_hash() == SimWorld._fnv1a64(header + "G:" + ",".join(cells) + tail)
 
 
@@ -266,6 +274,9 @@ func test_endless_save_resume_replay() -> bool:
 		return false
 	if copy.get_snapshot() != world.get_snapshot() or not copy.get_snapshot().endless_active:
 		return false
-	send("EXTRACT")
+	if not rejected("EXTRACT", {}, "EXTRACT_NOT_AVAILABLE"):
+		return false
+	advance()
+	extract_and_defend()
 	send("CONFIRM_SUMMARY")
-	return copy.import_save_v1(world.export_save_v1(0)).ok and copy.stats.highest_wave_cleared == data.rules.campaign_waves + 1
+	return copy.import_save_v1(world.export_save_v1(0)).ok and copy.stats.highest_wave_cleared == data.rules.campaign_waves + 2

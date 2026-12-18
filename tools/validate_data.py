@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-SSOT 配置表与契约自动化检验脚本（v2.1.0 — Phase 2A 全量强检）
+SSOT 配置表与契约自动化检验脚本（v2.2.0 — Phase 2A 全量强检）
 检查项：
 1. JSON 语法与 data_version / contract_version 一致性
 2. 6 位分段 ID 合规与全局主键唯一（永不冲突）
@@ -300,6 +300,21 @@ def main() -> int:
         if str(w_idx) not in rules["extract_multipliers_milli"]:
             fail(errors, f"缺少 Wave {w_idx} 的撤离倍率配置")
 
+    if (rules.get("extract_window_waves") != list(range(2, len(waves) + 1, 2))
+            or rules.get("endless_extract_interval") != 2
+            or rules.get("extraction_duration_ticks") != 20 * rules["tick_hz"]):
+        fail(errors, "撤离信标须在偶数波开启，归航时间须为 20 秒")
+    intervals = rules.get("extraction_interval_ticks")
+    if not isinstance(intervals, list) or len(intervals) != 4 or not all(type(i) is int and i > 0 for i in intervals):
+        fail(errors, "归航四段刷怪间隔须为正整数")
+    for key in ("extraction_speed_bonus_milli", "extraction_load_step_milli", "extraction_load_cap_milli",
+                "extraction_hp_milli", "extraction_hp_step_milli", "overload_duration_ticks", "overload_dmg_mult_milli",
+                "overload_cooldown_ticks", "overload_heat_gain_milli", "overload_heat_decay_milli", "overload_max_charges_per_wave"):
+        if type(rules.get(key)) is not int or rules[key] <= 0:
+            fail(errors, f"{key} 须为正整数")
+    if (rules.get("overload_max_charges_per_wave") != 3 or
+            rules.get("overload_duration_ticks", 0) > rules.get("overload_cooldown_ticks", 0)):
+        fail(errors, "每场三次过载，持续时间不可超过冷却")
     rates = [rules["extract_multipliers_milli"].get(str(i), 0) for i in range(1, len(waves) + 1)]
     if not rates or rates[0] != 1000 or rules.get("unescorted_multiplier_milli") != 1000 or not (
         all(a < b for a, b in zip(rates, rates[1:]))
