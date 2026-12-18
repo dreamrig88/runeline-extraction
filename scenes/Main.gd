@@ -732,7 +732,7 @@ func _refresh_all_views() -> void:
 				_dispatch_write("CMD_PICK_REWARD", {"offer_index": offer_idx})
 			)
 		elif phase == "RUN_SUMMARY":
-			_overlays.refresh_summary(_last_summary_event, _last_snapshot)
+			_overlays.refresh_summary(_last_summary_event, _last_snapshot, _module_map, _relic_map)
 		TransitionDirector.set_modal_open(_reward_overlay, phase == "REWARD_PICK")
 		TransitionDirector.set_modal_open(_summary_overlay, phase == "RUN_SUMMARY")
 		_tutorial_ctrl.check_phase(phase)

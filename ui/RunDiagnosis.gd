@@ -1,0 +1,88 @@
+extends RefCounted
+## The last board may have been dismantled for extraction. Use damage actually
+## dealt throughout the run to name the leading build, even after a reload.
+
+const Guide := preload("res://ui/BuildGuide.gd")
+const GOLD := Color("d4a853")
+const RED := Color("d92b3a")
+
+static func _dominant(damage: Dictionary) -> String:
+	var totals := {}
+	for id in damage:
+		var path := Guide.path(int(id))
+		totals[path] = totals.get(path, 0) + damage[id]
+	var best := ""
+	for path in Guide.PATHS:
+		if totals.get(path, 0) > totals.get(best, 0):
+			best = path
+	return best
+
+
+static func describe(result: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var combat: Dictionary = result.combat
+	var unpowered := 0
+	for item in snapshot.grid:
+		if item.kind == "MODULE" and not item.active and int(modules[item.template_id].dag_tier) == 2:
+			unpowered += 1
+	if result.outcome == "FAILED_VAULT_ONLY":
+		if unpowered > 0:
+			lines.append("供电断链 · %d 座炮台未接入灵石炉供能。检查相邻催化器。" % unpowered)
+		if combat.breach_defense >= 55 or combat.breach_max_hp >= 1500:
+			lines.append("破甲 / 火力缺口 · 漏怪最高防御 %d，最高生命 %d。用破甲蚀刻仪或双催化夹击主炮。" % [
+				combat.breach_defense, combat.breach_max_hp])
+		var lost: int = result.relics_lost.size()
+		if lost >= 2:
+			lines.append("贪婪失衡 · 损失 %d 件未保奇物。先锁高价件，城门告急时及时撤离。" % lost)
+		if lines.is_empty():
+			lines.append("防线告急 · 把群攻炮台接入疾风调谐器，优先清理冲到城门前的敌群。")
+		return lines
+
+	var best := {}
+	var bonus := 0
+	for item in result.payouts:
+		if item.escort_waves > 0:
+			bonus += item.amount - item.base
+			if item.amount > best.get("amount", 0):
+				best = item
+	var lead := _dominant(combat.damage_by_module)
+	if not lead.is_empty():
+		lines.append("主导流派 · %s" % lead)
+	if result.legacy_receipt:
+		lines.append("已保留旧版结算金额。下次出发，奇物随阵获胜即可享受护航倍率。")
+	elif not best.is_empty():
+		lines.append("头号藏品 · %s   /   护航 %d 波   /   +%d 灵髓" % [
+			relics[best.template_id].name, best.escort_waves, best.amount])
+		lines.append("护航增收 · 本局比基础估值多带出 %d 灵髓。" % bonus)
+	elif result.payouts.is_empty():
+		lines.append("空仓撤离 · 奇物留在暂存栏无法带出。下次撤离前先放入阵眼。")
+	else:
+		lines.append("原值带出 · 奇物尚未护航。下次带着它守住一波，就能拿到当期倍率。")
+	return lines
+
+
+static func card() -> PanelContainer:
+	var panel := PanelContainer.new()
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	for key in ["Title", "Lines"]:
+		var label := Label.new()
+		label.name = key
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_font_size_override("font_size", 16)
+		label.add_theme_color_override("font_color", ThemeFactory.COL_INK)
+		label.add_theme_constant_override("line_spacing", 4)
+		column.add_child(label)
+	return panel
+
+
+static func render(panel: PanelContainer, result: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary) -> void:
+	var failed: bool = result.outcome == "FAILED_VAULT_ONLY"
+	var box := ThemeFactory.make_box(ThemeFactory.COL_CRIMSON_BG if failed else ThemeFactory.COL_OCHRE_BG,
+		RED if failed else GOLD, 0, 0, 14)
+	box.border_width_left = 5
+	panel.add_theme_stylebox_override("panel", box)
+	var column := panel.get_child(0)
+	column.get_node("Title").text = "战局复盘    /    " + ("防线诊断" if failed else "护航档案")
+	column.get_node("Lines").text = "\n".join(describe(result, snapshot, modules, relics))

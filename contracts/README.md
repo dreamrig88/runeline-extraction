@@ -24,6 +24,7 @@
 - B 为含精炼、碎裂与相邻共鸣的单件基础估值。护航为零取 unescorted_multiplier_milli = 1000，否则取已通过波次的当前倍率 R。主动收益 A = floor(B × R / 1000)，逐件向下取整再求和。无损过关预测在当前阵型上逐件加护航与封顶精炼，不含新掉落。
 - 失守先处理碎裂，未锁赔 0。锁定件赔 min(B, floor(A × failed_vault_multiplier_milli / 1000))，系数 600。对任意正 A，floor(0.6 × A) < A。W2 起 R ≥ 1700，现有奇物最低 B ≥ 90，同估值护航严格胜过临装。W1 刚掉落尚无护航机会，两者都按原值。空仓收益均为 0。
 - EVT_RUN_ENDED 的 multiplier_milli 表示当期护航倍率或保底系数。payouts 按阵眼升序给出带出件的 instance_id、template_id、base、escort_waves、amount。例为护航一波的古玉在 W2 精炼至一层，B=160，A=272，保底 160。
+- EVT_RUN_ENDED.combat 的 damage_by_module 按模块 ID 累加全局实际扣血，排除溢出伤害。breach_defense、breach_max_hp 分别统计最后一波突破防线的敌人的最高防御与最高生命，无漏怪为 0。复盘读取这份回放可重建的摘要。
 - V2 先验原校验和，按原抽样、原 v2 哈希和蓝图隔离回放。老奇物从命令恢复战历，已出具的旧结算单标记 legacy_receipt 并保留原金额。V3 写回 active_run.legacy_commands 记录旧日志长度，只对旧命令应用兼容规则。存档路径与旧导入导出入口保留。
 
 ## 2. 新增命令与事件摘要

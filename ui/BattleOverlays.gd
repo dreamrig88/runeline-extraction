@@ -2,6 +2,7 @@ class_name BattleOverlays
 extends RefCounted
 ## Reward, Run Summary, and Field Manual overlays extracted from scenes/Main.gd (M1-3).
 
+const Diagnosis := preload("res://ui/RunDiagnosis.gd")
 const Guide := preload("res://ui/BuildGuide.gd")
 
 var reward_overlay: ColorRect
@@ -17,6 +18,7 @@ var _summary_panel: PanelContainer
 var _summary_title_lbl: Label
 var _summary_body_lbl: Label
 var _summary_hash_lbl: Label
+var _diagnosis: PanelContainer
 var _help_panel: PanelContainer
 var _help_scroll: ScrollContainer
 var _help_vb: VBoxContainer
@@ -96,6 +98,7 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	_summary_panel.add_child(vb)
 
 	_summary_title_lbl = Label.new()
+	_summary_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary_title_lbl.add_theme_font_size_override("font_size", 24)
 	vb.add_child(_summary_title_lbl)
@@ -105,6 +108,9 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	_summary_body_lbl.add_theme_font_size_override("font_size", 16)
 	_summary_body_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 	vb.add_child(_summary_body_lbl)
+
+	_diagnosis = Diagnosis.card()
+	vb.add_child(_diagnosis)
 
 	_summary_hash_lbl = Label.new()
 	_summary_hash_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -244,7 +250,7 @@ func refresh_reward(
 		_reward_cards_box.add_child(btn)
 	set_viewport_metrics(_viewport_size, _insets)
 
-func refresh_summary(summary_event: Dictionary, snapshot: Dictionary) -> void:
+func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary) -> void:
 	var src: Dictionary = summary_event if not summary_event.is_empty() else snapshot.get("summary", {})
 	var out := str(src.get("outcome", "EXTRACTED_EARLY"))
 	var cw := int(src.get("completed_waves", 0))
@@ -260,13 +266,13 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary) -> void:
 
 	match out:
 		"EXTRACTED_FULL":
-			_summary_title_lbl.text = "ARCHIVE COMPLETE // 深渊征服凯旋"
+			_summary_title_lbl.text = "深渊凯旋    /    EXTRACTED"
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_KLEIN)
 		"EXTRACTED_EARLY":
 			_summary_title_lbl.text = ("EXTRACTED // 无尽撤离 (W%d)" % cw) if cw >= 10 else "EXTRACTED // 安全撤离"
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 		_:
-			_summary_title_lbl.text = "BREACHED // 城门失守 · 保险箱抢救"
+			_summary_title_lbl.text = "城门失守    /    BREACHED"
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
 
 	_summary_body_lbl.text = "\n".join([
@@ -275,4 +281,5 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary) -> void:
 		"带出奇物：%d 件   /   深渊遗失：%d 件" % [sec, lost],
 		"本局实得灵髓：+%d" % earn,
 	])
+	Diagnosis.render(_diagnosis, src, snapshot, modules, relics)
 	_summary_hash_lbl.text = "DETERMINISTIC HASH // %s" % h

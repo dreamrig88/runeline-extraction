@@ -72,6 +72,9 @@ var _spawned := []
 var _remaining := 0
 var _journal := []
 var _legacy_commands := 0
+var _damage_by_module := {}
+var _breach_defense := 0
+var _breach_max_hp := 0
 
 
 ## Godot's JSON parser can return integral tokens as doubles. Normalize exclusively
@@ -144,6 +147,7 @@ func _empty_blueprints() -> Array:
 
 
 func _clear_run() -> void:
+	_damage_by_module.clear()
 	_initial_blueprints = []
 	_groups = []
 	_speed_bonus = 0
@@ -440,6 +444,8 @@ func _preview(p: Dictionary) -> Dictionary:
 
 
 func _start_wave(events: Array) -> void:
+	_breach_defense = 0
+	_breach_max_hp = 0
 	wave_tick = 0
 	_speed_bonus = 0
 	_hp_bonus = 0
@@ -532,6 +538,7 @@ func _fire(gun: Dictionary, item: Dictionary, events: Array) -> void:
 		var damage := maxi(1, d4 * ratio / SCALE)
 		enemy.slow_milli = maxi(enemy.slow_milli, gun.slow_milli)
 		enemy.slow_ticks = maxi(enemy.slow_ticks, gun.slow_ticks)
+		_damage_by_module[gun.module_id] = _damage_by_module.get(gun.module_id, 0) + mini(enemy.hp, damage)
 		enemy.hp -= damage
 		ids.append(enemy.enemy_uid)
 		damages.append(damage)
@@ -545,7 +552,10 @@ func _fire(gun: Dictionary, item: Dictionary, events: Array) -> void:
 			events.append(_event("EVT_ENEMY_KILLED", {"enemy_uid": enemy.enemy_uid, "enemy_id": enemy.enemy_id}))
 
 
-func _leak(uid: int, damage: int, events: Array) -> void:
+func _leak(uid: int, enemy: Dictionary, events: Array) -> void:
+	var damage: int = enemy.wall_damage
+	_breach_defense = maxi(_breach_defense, enemy.defense)
+	_breach_max_hp = maxi(_breach_max_hp, enemy.max_hp)
 	wall_hp -= damage
 	events.append(_event("EVT_WALL_DAMAGED", {"enemy_uid": uid, "damage": damage,
 		"wall_hp": wall_hp, "wall_max_hp": _rules.wall_max_hp}))
@@ -562,12 +572,12 @@ func _leak(uid: int, damage: int, events: Array) -> void:
 
 func _timeout(events: Array) -> void:
 	for enemy in enemies:
-		_leak(enemy.enemy_uid, enemy.wall_damage, events)
+		_leak(enemy.enemy_uid, enemy, events)
 	enemies.clear()
 	for i in _groups.size():
 		var group: Dictionary = _groups[i]
 		while _spawned[i] < group.count:
-			_leak(_next_enemy_uid, _enemy_specs[group.enemy_id].wall_damage, events)
+			_leak(_next_enemy_uid, _enemy_specs[group.enemy_id], events)
 			_next_enemy_uid += 1
 			_spawned[i] += 1
 	_remaining = 0
@@ -598,7 +608,7 @@ func _tick(events: Array) -> void:
 		while i < enemies.size():
 			var enemy: Dictionary = enemies[i]
 			if enemy.lane_pos_milli >= _rules.lane_length_milli:
-				_leak(enemy.enemy_uid, enemy.wall_damage, events)
+				_leak(enemy.enemy_uid, enemy, events)
 				enemies.remove_at(i)
 			else:
 				i += 1
@@ -665,6 +675,8 @@ func _finish(outcome: String, events: Array) -> void:
 	var failed := outcome == "FAILED_VAULT_ONLY"
 	summary = preload("res://sim/relic_economy.gd").settle(_dag, grid, bench, failed,
 		_multiplier(completed_waves), _journal.size() < _legacy_commands)
+	summary.combat = {"damage_by_module": _damage_by_module.duplicate(),
+		"breach_defense": _breach_defense, "breach_max_hp": _breach_max_hp}
 	_transition("RUN_SUMMARY", events)
 	summary.merge({"outcome": outcome, "completed_waves": completed_waves, "state_hash": compute_state_hash()})
 	events.append(_event("EVT_RUN_ENDED", summary.duplicate(true)))

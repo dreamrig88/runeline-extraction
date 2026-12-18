@@ -84,7 +84,8 @@
       "example": { "wave": 1, "module_offers": [200201, 200101, 200202], "dropped_relic_templates": [300001, 300001] }
     },
     "EVT_RUN_ENDED": {
-      "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "payouts", "state_hash"],
+      "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "payouts", "combat", "state_hash"],
+      "combat_example": { "damage_by_module": { "200201": 2440, "200202": 985 }, "breach_defense": 55, "breach_max_hp": 520 },
       "payout_example": { "instance_id": 11, "template_id": 300001, "base": 160, "escort_waves": 1, "amount": 272 }
     },
     "EVT_META_UPGRADED": { "required_fields": ["upgrade_id", "new_level", "cost_paid", "remaining_currency"] }

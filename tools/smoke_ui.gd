@@ -203,6 +203,9 @@ func _exercise_ui() -> bool:
 	await process_frame
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "RUN_SUMMARY" and main._summary_overlay.visible, "Summary overlay should be visible in RUN_SUMMARY"):
 		return false
+	var report: Label = main._overlays._diagnosis.get_child(0).get_node("Lines")
+	if not _assert_ok(report.text.contains("空仓撤离"), "Missing empty cargo diagnosis"):
+		return false
 	if not _assert_ok(audio._bgm_mode == "battle", "Summary should keep battle music"):
 		return false
 
