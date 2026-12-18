@@ -1,5 +1,5 @@
 {
-  "data_version": "2.0.0",
+  "data_version": "2.1.0",
   "modules": [
     {
       "id": 200001, "code": "SPIRIT_FURNACE", "name": "灵石炉", "role": "TIER_0_SOURCE", "dag_tier": 0, "domain": "cs",

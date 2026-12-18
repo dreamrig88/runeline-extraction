@@ -37,7 +37,7 @@ func test_extraction_multipliers_and_confirmation() -> bool:
 		var mult: int = data.rules.extract_multipliers_milli[str(w)]
 		if world.phase != "RUN_SUMMARY" or result.completed_waves != w or result.multiplier_milli != mult:
 			return false
-		if result.earned_currency != value_of(id) * mult / data.rules.fixed_scale or result.state_hash != world.compute_state_hash() or world.currency_essence != 0:
+		if result.earned_currency != value_of(id) or result.state_hash != world.compute_state_hash() or world.currency_essence != 0:
 			return false
 		if (result.outcome == "EXTRACTED_FULL") != (w == data.rules.campaign_waves):
 			return false
@@ -96,7 +96,7 @@ func test_failure_two_insured_only() -> bool:
 	send("REMOVE_ITEM", {"from_cell": 19})
 	fight()
 	var id: int = data.waves.waves[0].drop_relic_id
-	var expected: int = (value_of(id, module(200103).refine_stacks_per_wave) + value_of(id)) * data.rules.failed_vault_multiplier_milli / data.rules.fixed_scale
+	var expected: int = value_of(id, module(200103).refine_stacks_per_wave) + value_of(id) * data.rules.failed_vault_multiplier_milli / data.rules.fixed_scale
 	if world.summary.relics_secured != [11, 12] or world.summary.relics_lost != [14, 15] or world.summary.earned_currency != expected:
 		return false
 	send("CONFIRM_SUMMARY")
@@ -170,8 +170,6 @@ func test_currency_cap() -> bool:
 func test_save_golden_and_json_roundtrip() -> bool:
 	setup(false)
 	var save: Dictionary = SimWorld._normalize_json(JSON.parse_string(FileAccess.get_file_as_string("res://contracts/save_v1.schema.json")).example)
-	save.erase("checksum")
-	save.checksum = SimWorld._fnv1a64(JSON.stringify(save, "", true))
 	if not world.import_save_v1(save).ok or world.meta_grid_level != save.meta.upgrades["500002"]:
 		return false
 	return world.export_save_v1(save.updated_unix) == save

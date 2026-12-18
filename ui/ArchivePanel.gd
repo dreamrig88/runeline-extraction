@@ -120,7 +120,7 @@ func inspect(snapshot: Dictionary) -> void:
 	if time > 0:
 		stamp = Time.get_datetime_string_from_unix_time(time, true) + " UTC"
 	_storage.text = "%s    /    %s    /    SaveV%d" % [
-		PlatformAdapter.get_platform_tag(), PlatformAdapter.SAVE_PATH, int(saved.get("save_version", 2))]
+		PlatformAdapter.get_platform_tag(), PlatformAdapter.SAVE_PATH, int(saved.get("save_version", 3))]
 	_timestamp.text = "上次归档    " + stamp
 	var stats: Dictionary = snapshot.stats
 	var values := [stats.runs_started, stats.runs_extracted, stats.runs_failed, stats.highest_wave_cleared,

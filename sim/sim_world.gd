@@ -1,7 +1,8 @@
 class_name SimWorld
 extends RefCounted
 ## The host owns persistence and the clock. Only successful writes advance last_seq.
-const VERSION := "2.0.0"
+const VERSION := "2.1.0"
+const V2_DATA := "2.0.0"
 const CORE := 500001
 const GRID := 500002
 const SCALE := 1000
@@ -70,6 +71,7 @@ var _next_enemy_uid := 1
 var _spawned := []
 var _remaining := 0
 var _journal := []
+var _legacy_commands := 0
 
 
 ## Godot's JSON parser can return integral tokens as doubles. Normalize exclusively
@@ -153,6 +155,7 @@ func _clear_run() -> void:
 	pending_offers.clear()
 	pending_relic_templates.clear()
 	_journal.clear()
+	_legacy_commands = 0
 	_spawned.clear()
 	_remaining = 0
 	_next_instance_id = 1
@@ -359,6 +362,8 @@ func _grant(kind: String, id: int) -> void:
 	bench.append({"instance_id": _next_instance_id, "kind": kind, "template_id": id,
 		"refine_stacks": 0, "insured": false, "cooldown": 0, "prd_miss_count": 0,
 		"cracked": false, "wave_kill_stacks": 0})
+	if kind == "RELIC":
+		bench.back().merge({"acquired_wave": completed_waves, "escort_waves": 0, "peak_refine": 0})
 	_next_instance_id += 1
 
 
@@ -607,6 +612,9 @@ func _tick(events: Array) -> void:
 
 func _win_wave(events: Array) -> void:
 	completed_waves += 1
+	for item in grid:
+		if item != null and item.kind == "RELIC":
+			item.escort_waves += 1
 	# Pass 2 emitted these links in refiner cell order, then U/R/D/L.
 	var changed := false
 	for link in metrics.links:
@@ -618,6 +626,7 @@ func _win_wave(events: Array) -> void:
 			continue
 		var spec: Dictionary = _modules[grid[link.from_cell].template_id]
 		item.refine_stacks = mini(_relics[item.template_id].max_refine_stacks, old + spec.refine_stacks_per_wave)
+		item.peak_refine = maxi(item.peak_refine, item.refine_stacks)
 		changed = true
 		events.append(_event("EVT_RELIC_REFINED", {"cell": link.to_cell, "instance_id": item.instance_id,
 			"old_stacks": old, "new_stacks": item.refine_stacks, "new_base_value": _dag.relic_value(grid, link.to_cell, item.refine_stacks)}))
@@ -647,26 +656,10 @@ func _multiplier(cleared: int) -> int:
 
 func _finish(outcome: String, events: Array) -> void:
 	var failed := outcome == "FAILED_VAULT_ONLY"
-	var multiplier: int = _rules.failed_vault_multiplier_milli if failed else _multiplier(completed_waves)
-	var secured := []
-	var lost := []
-	var value := 0
-	for cell in grid.size():
-		var item = grid[cell]
-		if item == null or item.kind != "RELIC":
-			continue
-		if failed and not item.insured:
-			lost.append(item.instance_id)
-		else:
-			secured.append(item.instance_id)
-			value += _dag.relic_value(grid, cell, item.refine_stacks)
-	for item in bench:
-		if item.kind == "RELIC":
-			lost.append(item.instance_id)
+	summary = preload("res://sim/relic_economy.gd").settle(_dag, grid, bench, failed,
+		_multiplier(completed_waves), _journal.size() < _legacy_commands)
 	_transition("RUN_SUMMARY", events)
-	summary = {"outcome": outcome, "completed_waves": completed_waves, "multiplier_milli": multiplier,
-		"relics_secured": secured, "relics_lost": lost, "earned_currency": value * multiplier / SCALE,
-		"state_hash": compute_state_hash()}
+	summary.merge({"outcome": outcome, "completed_waves": completed_waves, "state_hash": compute_state_hash()})
 	events.append(_event("EVT_RUN_ENDED", summary.duplicate(true)))
 
 
@@ -710,7 +703,7 @@ static func _fnv1a64(input: String) -> String:
 	return "fnv1a64:" + bytes.hex_encode()
 
 
-func compute_state_hash() -> String:
+func compute_state_hash(legacy := false) -> String:
 	var cells := PackedStringArray()
 	for cell in grid.size():
 		var item = grid[cell]
@@ -720,34 +713,43 @@ func compute_state_hash() -> String:
 			cells.append("%d:%s:%d:%d:%d:%d:%d:%d:%d:%d" % [item.instance_id, item.kind, item.template_id,
 				int(cell in metrics.active_cells), item.refine_stacks, int(item.insured), item.cooldown, item.prd_miss_count,
 				int(item.cracked), item.wave_kill_stacks])
+			if not legacy and item.kind == "RELIC":
+				cells[-1] += ":%d:%d:%d" % [item.acquired_wave, item.escort_waves, item.peak_refine]
 	var sorted := bench.duplicate()
 	sorted.sort_custom(func(a, b): return a.instance_id < b.instance_id)
 	var items := PackedStringArray()
 	for item in sorted:
 		items.append("%d:%s:%d:%d" % [item.instance_id, item.kind, item.template_id, item.refine_stacks])
+		if not legacy and item.kind == "RELIC":
+			items[-1] += ":%d:%d:%d:%d" % [int(item.cracked), item.acquired_wave, item.escort_waves, item.peak_refine]
 	var live := PackedStringArray()
 	for enemy in enemies:
 		live.append("%d:%d:%d:%d:%d:%d" % [enemy.enemy_uid, enemy.enemy_id, enemy.hp, enemy.lane_pos_milli,
 			enemy.slow_milli, enemy.slow_ticks])
-	return _fnv1a64("|".join(["v2", VERSION, _rules.data_version, phase, wave, completed_waves,
+	var header := ["v2", V2_DATA, V2_DATA] if legacy else ["v3", VERSION, _rules.data_version, _legacy_commands]
+	return _fnv1a64("|".join(header + [phase, wave, completed_waves,
 		wave_tick, wall_hp, currency_essence, meta_level, last_seq, _next_instance_id,
 		combat_rng.state, loot_rng.state, meta_grid_level, "G:" + ",".join(cells), "B:" + ",".join(items),
 		"E:" + ",".join(live), "O:" + ",".join(pending_offers), "R:" + ",".join(pending_relic_templates)]))
 
 
 func export_save_v1(updated_unix: int) -> Dictionary:
-	return export_save_v2(updated_unix)
+	return export_save_v3(updated_unix)
 
 
 func export_save_v2(updated_unix: int) -> Dictionary:
-	var save := {"save_version": 2, "data_version": _rules.data_version, "updated_unix": updated_unix,
+	return export_save_v3(updated_unix)
+
+
+func export_save_v3(updated_unix: int) -> Dictionary:
+	var save := {"save_version": 3, "data_version": _rules.data_version, "updated_unix": updated_unix,
 		"meta": {"currencies": {str(_currency.id): currency_essence},
 			"upgrades": {str(CORE): meta_level, str(GRID): meta_grid_level},
 			"blueprints": blueprints.duplicate(true), "stats": stats.duplicate()}, "active_run": null}
 	if phase == "HUB" and last_seq > 0:
 		save.last_seq = str(last_seq)
 	if phase != "HUB":
-		save.active_run = {"commands": _journal.duplicate(true), "state_hash": compute_state_hash(),
+		save.active_run = {"legacy_commands": _legacy_commands, "commands": _journal.duplicate(true), "state_hash": compute_state_hash(),
 			"initial_blueprints": _initial_blueprints.duplicate(true)}
 	save.checksum = _fnv1a64(JSON.stringify(save, "", true))
 	return save
@@ -774,11 +776,11 @@ func _valid_blueprints(slots: Variant) -> bool:
 
 
 func _valid_save(save: Dictionary) -> bool:
-	if not save.get("checksum") is String or not save.get("save_version") is int or save.save_version not in [1, 2]:
+	if not save.get("checksum") is String or not save.get("save_version") is int or save.save_version not in [1, 2, 3]:
 		return false
 	if not save.get("data_version") is String or save.data_version.is_empty():
 		return false
-	if save.save_version == 2 and save.data_version != _rules.data_version:
+	if save.save_version >= 2 and save.data_version != (V2_DATA if save.save_version == 2 else _rules.data_version):
 		return false
 	if save.has("last_seq") and not _positive_decimal(save.last_seq):
 		return false
@@ -797,7 +799,7 @@ func _valid_save(save: Dictionary) -> bool:
 			return false
 	if save.active_run != null and not save.active_run is Dictionary:
 		return false
-	if save.save_version == 2:
+	if save.save_version >= 2:
 		if not _valid_number(meta.upgrades.get(str(GRID)), _upgrades[GRID].max_level):
 			return false
 		if not _valid_blueprints(meta.get("blueprints")):
@@ -822,6 +824,7 @@ func _restore(save: Dictionary, commands: Array) -> void:
 	_clear_run()
 	stats = meta.stats.duplicate()
 	if not commands.is_empty():
+		_legacy_commands = commands.size() if save.save_version == 2 else save.active_run.get("legacy_commands", 0)
 		# Replay from the slots as they existed before any in-run overwrite.
 		blueprints = save.active_run.get("initial_blueprints", meta.blueprints).duplicate(true)
 		stats.runs_started -= 1
@@ -846,6 +849,8 @@ func import_save_v1(save_dict: Dictionary) -> Dictionary:
 	if active != null:
 		if not active is Dictionary or not active.get("commands") is Array or active.commands.is_empty():
 			return corrupt
+		if not _valid_number(active.get("legacy_commands", 0), active.commands.size()):
+			return corrupt
 		if not active.get("state_hash") is String or save.meta.stats.runs_started < 1:
 			return corrupt
 		if not _valid_blueprints(active.get("initial_blueprints", save.meta.blueprints)):
@@ -869,7 +874,7 @@ func import_save_v1(save_dict: Dictionary) -> Dictionary:
 		trial._restore(save, commands)
 		if trial.blueprints != save.meta.blueprints:
 			return corrupt
-		if trial._journal.size() != commands.size() or trial.compute_state_hash() != active.state_hash:
+		if trial._journal.size() != commands.size() or trial.compute_state_hash(save.save_version == 2) != active.state_hash:
 			return corrupt
 	_restore(save, commands)
 	return {"ok": true}

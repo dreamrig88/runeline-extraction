@@ -164,7 +164,7 @@ func _build_help(parent: Control, rules: Dictionary) -> void:
 	body.add_theme_font_size_override("font_size", 14)
 	body.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 	var mults: Dictionary = rules.get("extract_multipliers_milli", {})
-	var m1 := float(int(mults.get("1", 700))) / 1000.0
+	var m1 := float(int(mults.get("1", 1000))) / 1000.0
 	var m2 := float(int(mults.get("2", 1700))) / 1000.0
 	var m3 := float(int(mults.get("3", 3200))) / 1000.0
 	var m10 := float(int(mults.get("10", 20000))) / 1000.0
@@ -172,7 +172,7 @@ func _build_help(parent: Control, rules: Dictionary) -> void:
 		"01 // 城门后方阵眼产线：右侧阵眼网格通过克莱因蓝能量导管向城门电磁巨炮供能。【产源 → 催化/精炼 → 炮台/奇物】呈严格无环传导；点选或拖放可预览增益，金色标记推荐格，选中后点收回或右键卸回。",
 		"02 // 四种流派可同时生效。棱镜激光用聚灵棱镜与破甲蚀刻仪夹击重甲；传导雷链用暴伤共鸣核放大四目标连跳；散射压制用疾风调谐器加速群攻；深潜精炼让坩埚紧贴奇物。协同标记显示一处可行的增益，换入会将原组件卸回。",
 		"03 // 8 种高危文物奇物：易碎琉璃盏(掉血碎裂折半)、贪婪血玉(吞噬四邻炮台-20%伤)、招灾铜铃(敌+18%HP)、青铜镇魂印(开波回6HP)、虚空星核(禁上保险最高5.0x)、双生灵璧(相邻奇物+40%溢价)、龙渊金印(Boss天价重宝)。",
-		"04 // 10 波战役与无尽深渊：W1 早撤 %.1fx → W2 %.1fx → W3 %.1fx → W10 %.1fx；过第 10 波可凯旋撤离或直闯无尽深渊 W11+！工坊【阵眼解封】可扩展 3×3 → 5×3 → 7×4 → 8×6，并支持 3 槽一键蓝图。" % [m1, m2, m3, m10],
+		"04 // 奇物须在阵眼随队赢过至少一波才享护航倍率，临时装入只取基础精炼值，暂存无法带出。失守仅救上锁奇物，赔稳撤六成，最多赔基础估值。W1 早撤 %.1fx → W2 %.1fx → W3 %.1fx → W10 %.1fx；过第 10 波可凯旋撤离或直闯无尽深渊 W11+！工坊【阵眼解封】可扩展 3×3 → 5×3 → 7×4 → 8×6，并支持 3 槽一键蓝图。" % [m1, m2, m3, m10],
 	])
 	vb.add_child(body)
 
@@ -271,7 +271,7 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary) -> void:
 
 	_summary_body_lbl.text = "\n".join([
 		"肃清波次：第 %d 波%s" % [cw, "（无尽深渊）" if cw > 10 else ""],
-		"结算贪婪倍率：×%.1f" % mult,
+		("旧档结算 ×%.1f" % mult) if src.get("legacy_receipt", false) else ("保险抢救 · 稳撤六成，基础估值封顶" if out == "FAILED_VAULT_ONLY" else "护航 ×%.1f   /   未护航 ×1" % mult),
 		"带出奇物：%d 件   /   深渊遗失：%d 件" % [sec, lost],
 		"本局实得灵髓：+%d" % earn,
 	])

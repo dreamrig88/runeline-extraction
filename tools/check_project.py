@@ -5,7 +5,7 @@
 用法：
   python tools/check_project.py --quick                 # 秒级静态与数据守卫（pre-commit 用）
   python tools/check_project.py                         # 完整守卫 + Godot 无头导入 + 全量单测
-  python tools/check_project.py --runs 3000             # 额外执行 9,000 局蒙特卡洛压测
+  python tools/check_project.py --runs 3000             # 额外执行 15,000 局蒙特卡洛压测
   python tools/check_project.py --godot /path/to/godot  # 显式指定 Godot 4.7.2 Console 路径
 """
 

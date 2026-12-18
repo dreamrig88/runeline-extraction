@@ -57,7 +57,7 @@ func test_vault_estimate_includes_breakage_without_cracking_live_relic() -> bool
 	add_relic(300008, 28)
 	send("TOGGLE_INSURE", {"cell": 26})
 	var forecast := world.build_forecast()
-	if world.grid[26].cracked or forecast.values[26] != 240 or forecast.vault != 120:
+	if world.grid[26].cracked or forecast.values[26] != 240 or forecast.vault != 72:
 		return false
 	send("REMOVE_ITEM", {"from_cell": 19})
 	world.wall_hp = 1

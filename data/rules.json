@@ -1,5 +1,5 @@
 {
-  "data_version": "2.0.0",
+  "data_version": "2.1.0",
   "id": 600001,
   "domain": "cs",
   "fixed_scale": 1000,
@@ -30,7 +30,7 @@
   "endless_mult_cap_milli": 100000,
   "endless_drop_relic_pool": [300002, 300003, 300004, 300006, 300007, 300008],
   "extract_multipliers_milli": {
-    "1": 700,
+    "1": 1000,
     "2": 1700,
     "3": 3200,
     "4": 4600,
@@ -41,7 +41,8 @@
     "9": 15800,
     "10": 20000
   },
-  "failed_vault_multiplier_milli": 1000,
+  "unescorted_multiplier_milli": 1000,
+  "failed_vault_multiplier_milli": 600,
   "reward_offer_count": 3,
   "starter_module_ids": [
     200001,

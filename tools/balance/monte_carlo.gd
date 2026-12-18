@@ -5,6 +5,7 @@ const FIRST_SEED := 2026121301
 
 var _gross_rates := {}
 var _net_rates := {}
+var _early_exits := []
 
 
 static func _percentiles(values: Array) -> Array:
@@ -37,6 +38,46 @@ func _profile(name: String, data: Dictionary, offset: int, count: int) -> Array:
 	return results
 
 
+func _economy_ok(name: String, result: Dictionary, index: int, rules: Dictionary) -> bool:
+	var w: int = result.completed_waves
+	var loss: bool = result.outcome == "FAILED_VAULT_ONLY"
+	var total := 0
+	var basis := 0
+	if loss and result.relics_secured != result.locked:
+		return false
+	if result.payouts.size() != result.relics_secured.size():
+		return false
+	for item in result.payouts:
+		if item.base <= 0 or item.escort_waves < 0 or item.escort_waves >= w:
+			return false
+		basis += item.base
+		var active: int = item.base
+		if item.escort_waves > 0:
+			active = active * rules.extract_multipliers_milli[str(w)] / rules.fixed_scale
+		var expected := active
+		if loss:
+			expected = mini(item.base, active * rules.failed_vault_multiplier_milli / rules.fixed_scale)
+			if expected >= active:
+				return false
+		if item.amount != expected or item.instance_id not in result.relics_secured:
+			return false
+		total += expected
+	if total != result.earned_currency or (not loss and basis != result.board_base):
+		return false
+	match name:
+		Bot.CONSERVATIVE:
+			_early_exits.append(total)
+			return not loss and w == 1 and total == result.board_base
+		Bot.INSURANCE_FRAUD:
+			return (loss and w == 1 and result.relics_secured.size() == rules.safe_vault_slots
+				and result.board_base == _early_exits[index] and total < _early_exits[index])
+		Bot.LAST_MINUTE:
+			return (total == result.board_base and (total == 0 if loss else result.relics_lost.is_empty())
+				and result.payouts.all(func(item): return item.escort_waves == 0))
+	# Only compare equivalent cargo: same items, refinement, damage and placement.
+	return loss or (w > 1 and total > result.board_base)
+
+
 func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 	var n: int = data.rules.campaign_waves
 	var cleared := []
@@ -49,6 +90,8 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 	var failed := 0
 	var anomalies := []
 	var gross := 0
+	var exit_gross := 0
+	var exit_basis := 0
 	var net := 0
 	var elapsed := 0
 	var rates := []
@@ -97,6 +140,8 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 			failed += 1
 		else:
 			extracted[w - 1] += 1
+			exit_gross += result.earned_currency
+			exit_basis += result.board_base
 		for j in w + int(loss):
 			attempted[j] += 1
 		for j in w:
@@ -111,9 +156,10 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 		var cap: int = data.currencies.currencies[0].max_cap
 		var expected := mini(cap, profile_net + result.earned_currency) - spend
 		var multiplier: int = data.rules.failed_vault_multiplier_milli if loss else data.rules.extract_multipliers_milli[str(w)]
-		if w == 0 or (not loss and result.earned_currency == 0) or result.multiplier_milli != multiplier or (
-				result.end_level < result.start_level or result.end_grid < result.start_grid or
-				profile_net + result.net != expected or expected < 0 or result.earned_currency < 0):
+		if (w == 0 or not _economy_ok(name, result, i, data.rules) or result.multiplier_milli != multiplier
+				or result.end_level < result.start_level or result.end_grid < result.start_grid
+				or profile_net + result.net != expected or expected < 0 or result.earned_currency < 0
+				or (not loss and result.earned_currency == 0)):
 			anomalies.append(seed_value)
 		profile_gross += result.earned_currency
 		gross += result.earned_currency
@@ -131,6 +177,10 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 		conditional.append(_percent(cleared[j], attempted[j]))
 	print("[%s] N=%d clears=%s conditional=%s" % [name, runs, cleared, conditional])
 	print("  extracted=%s failed=%d (%s) gross/run=%.2f" % [extracted, failed, _percent(failed, runs), float(gross) / runs])
+	if name == Bot.INSURANCE_FRAUD:
+		print("  W2 claims=%d paired W1 exit=%d" % [gross, _early_exits.reduce(func(a, b): return a + b, 0)])
+	else:
+		print("  successful exits=%d same board at 1x=%d" % [exit_gross, exit_basis])
 	print("  ticks=%d gross=%d net=%d gross/30min=%d net/30min=%d profile net P10/50/90=%s" % [
 		elapsed, gross, net, gross * period / elapsed, net * period / elapsed, _percentiles(rates)])
 	print("  grid purchase run P10/50/90=%s profiles=%s" % [grid_at.map(_percentiles), grid_at.map(func(a): return a.size())])
@@ -140,17 +190,24 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 
 
 func run(data: Dictionary, runs: int) -> bool:
+	_early_exits.clear()
 	print("Paired seeds %d..%d per policy | fresh profile every %d runs | net = payout - upgrades, scaled by combat ticks only" % [FIRST_SEED, FIRST_SEED + runs - 1, PROFILE_RUNS])
 	for name in Bot.POLICIES:
 		if not _simulate(name, data, runs):
 			return false
+	# A partial profile can be dominated by one upgrade purchase. Gate complete
+	# 100-run profiles only, retaining all runs for the seed-by-seed checks above.
+	var profiles := runs / PROFILE_RUNS
+	var passed := true
 	for name in [Bot.DPS_GREEDY, Bot.GREEDY_REFINE]:
-		var gross_wins := 0
-		var net_wins := 0
-		var profiles: int = _gross_rates[name].size()
-		for i in profiles:
-			gross_wins += int(_gross_rates[name][i] > _gross_rates[Bot.CONSERVATIVE][i])
-			net_wins += int(_net_rates[name][i] > _net_rates[Bot.CONSERVATIVE][i])
-		print("  %s vs W1 per 30min: gross wins %d/%d, net wins %d/%d" % [
-			name, gross_wins, profiles, net_wins, profiles])
-	return true
+		for rival in [Bot.CONSERVATIVE, Bot.INSURANCE_FRAUD, Bot.LAST_MINUTE]:
+			var gross_wins := 0
+			var net_wins := 0
+			for i in profiles:
+				gross_wins += int(_gross_rates[name][i] > _gross_rates[rival][i])
+				net_wins += int(_net_rates[name][i] > _net_rates[rival][i])
+			print("  %s vs %s per 30min: gross wins %d/%d, net wins %d/%d" % [
+				name, rival, gross_wins, profiles, net_wins, profiles])
+			if gross_wins != profiles or net_wins != profiles:
+				passed = false
+	return passed

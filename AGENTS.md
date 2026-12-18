@@ -1,15 +1,15 @@
-<!-- governance-meta: project_phase=Phase 2A; active_milestone=M3; contract_version=2.0.0; data_version=2.0.0; save_version=2; godot_version=4.7.2 -->
+<!-- governance-meta: project_phase=Phase 2A; active_milestone=M4; contract_version=2.1.0; data_version=2.1.0; save_version=3; godot_version=4.7.2 -->
 
 # 《灵纹产线：深渊撤离》AI 编程规范总纲（AGENTS.md）
 
 本文件是本仓库唯一的顶层研发规范与路由总纲（`CLAUDE.md` 仅指向本文件，不重复维护）。任何 AI 编程代理进入本仓库后，**必须先读本文件与 `docs/STATE.md`**，再执行第 0 步提示词重构并按需加载 `docs/rules/` 细则。
 
-## 1. 当前项目现实快照（v2.0.0 · 当前里程碑 M3）
+## 1. 当前项目现实快照（v2.1.0 · 当前里程碑 M4）
 
 - **定位**：Godot 4.7.2（`GL Compatibility` / WebGL 2）双端策略塔防 × 奇物占格精炼 × 撤离游戏（Windows PC + 单线程 Web H5，后续适配移动端/TapTap）。
-- **现行版本**：**Phase 2A / v2.0.0**（已全面超越旧 Phase 1 最小闭环限制）：
+- **现行版本**：**Phase 2A / v2.1.0**（已全面超越旧 Phase 1 最小闭环限制）：
   - 8×6 底层棋盘（通过局外升级 `500002` 从 3×3 → 5×3 → 7×4 → 8×6 逐步解封）；
-  - 16 种模块、8 种奇物、10 波战役 + W11+ 无尽模式、双永久升级线（`500001` 灵纹核心刻蚀 + `500002` 阵眼解封）、3 槽位一键蓝图、`SaveV2`（自动兼容迁移 `SaveV1`）。
+  - 16 种模块、8 种奇物、10 波战役 + W11+ 无尽模式、双永久升级线（`500001` 灵纹核心刻蚀 + `500002` 阵眼解封）、3 槽位一键蓝图、`SaveV3`（自动兼容迁移 V1 / V2）。
 - **权威真相源**：进度与下一站以 `docs/STATE.md` 与 `docs/ROADMAP.md` 为准；接口以 `contracts/README.md` 与 `contracts/*.schema.json` 为准；数值以 `data/*.json` 为准；资产归属以 `assets/ASSET_MANIFEST.json` 为准。
 
 ## 2. 第 0 步：提示词重构与进度续接（开工前必做）
@@ -41,7 +41,7 @@
 | 改动涉及范围 | 必读细则文件 | 核心关注点 |
 | :--- | :--- | :--- |
 | 跨会话续接、里程碑定位 | `docs/STATE.md`、`docs/ROADMAP.md` | 当前里程碑、下一步入口、里程碑出关 DoD |
-| `sim/`、`contracts/`、`data/`、`tests/` | `docs/rules/01_sim_and_contracts.md` | 定点数、DAG 无环、PRNG、SaveV2、6 位 ID、契约同步 |
+| `sim/`、`contracts/`、`data/`、`tests/` | `docs/rules/01_sim_and_contracts.md` | 定点数、DAG 无环、PRNG、SaveV3、6 位 ID、契约同步 |
 | `scenes/`、`ui/`、`platform/` | `docs/rules/02_ui_and_architecture.md` | 1280×720 布局、单文件行数红线、大文件拆分地图 |
 | `assets/`、`tools/gen_*` | `docs/rules/03_art_and_audio_bible.md` | 现行视觉/音频圣经、4 张原画 SHA-256 锁、严禁混用旧风格 |
 | 任务卡、Git、子会话、DoD、发版 | `docs/rules/04_workflow_and_release.md` | 第 0 步重构、分支与原子提交、子会话路由、双层 DoD、发版 |
@@ -65,7 +65,7 @@ python tools/check_project.py --quick
 # 2. 完整回归（自动探测 Godot 4.7.2，含配表/守卫 + 无头导入 + 全量单测）
 python tools/check_project.py
 
-# 3. 发版前数值压测（9,000 局蒙特卡洛；可通过 GODOT_BIN 或 --godot 指定引擎路径）
+# 3. 发版前数值压测（15,000 局蒙特卡洛；可通过 GODOT_BIN 或 --godot 指定引擎路径）
 python tools/check_project.py --runs 3000
 
 # 4. 首次克隆本仓库后安装本地 pre-commit 钩子

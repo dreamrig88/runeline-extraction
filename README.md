@@ -41,7 +41,7 @@ A 2.50-second speed-ramp shader buries the snow-white cover’s Copperplate lett
 | --- | --- |
 | [sim/](sim/) | 纯确定性仿真内核，千分制定点数 / Pure deterministic simulation with integer fixed-point math at scale 1000 |
 | [data/](data/) | 数值与规则的唯一数据源 / JSON source of truth for balance and rules |
-| [contracts/](contracts/README.md) | v2.0.0 命令、事件与存档契约 / Command, event and save contracts |
+| [contracts/](contracts/README.md) | v2.1.0 命令、事件与存档契约 / Command, event and save contracts |
 | [ui/](ui/) | 棋盘、战斗与主界面表现层 / Grid, combat and Home presentation |
 
 ## 本地运行与验证 / Local development

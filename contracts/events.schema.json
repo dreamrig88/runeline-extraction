@@ -1,13 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Sim Events & Snapshot v2.0.0",
-  "contract_version": "2.0.0",
+  "title": "RuneLine Sim Events & Snapshot v2.1.0",
+  "contract_version": "2.1.0",
   "type": "object",
   "required": ["type", "tick", "payload"],
   "properties": {
     "type": { "type": "string" },
     "tick": { "type": "integer", "minimum": 0 },
     "payload": { "type": "object" }
+  },
+  "$defs": {
+    "relic_history": {
+      "type": "object",
+      "required": ["acquired_wave", "escort_waves", "peak_refine"],
+      "properties": {
+        "acquired_wave": { "type": "integer", "minimum": 0 },
+        "escort_waves": { "type": "integer", "minimum": 0 },
+        "peak_refine": { "type": "integer", "minimum": 0 }
+      },
+      "example": { "acquired_wave": 1, "escort_waves": 1, "peak_refine": 1 }
+    }
   },
   "events": {
     "EVT_COMMAND_REJECTED": {
@@ -69,7 +81,8 @@
     "EVT_RELIC_REFINED": { "required_fields": ["cell", "instance_id", "old_stacks", "new_stacks", "new_base_value"] },
     "EVT_REWARD_OFFERED": { "required_fields": ["wave", "dropped_relic_templates", "module_offers"] },
     "EVT_RUN_ENDED": {
-      "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "state_hash"]
+      "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "payouts", "state_hash"],
+      "payout_example": { "instance_id": 11, "template_id": 300001, "base": 160, "escort_waves": 1, "amount": 272 }
     },
     "EVT_META_UPGRADED": { "required_fields": ["upgrade_id", "new_level", "cost_paid", "remaining_currency"] }
   }

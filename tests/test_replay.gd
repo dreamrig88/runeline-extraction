@@ -32,7 +32,7 @@ func test_fnv_and_canonical_board() -> bool:
 	var cells := PackedStringArray()
 	for i in GridDag.SIZE:
 		cells.append("0:EMPTY:0:0:0:0:0:0:0:0")
-	var header := "v2|%s|%s|HUB|0|0|0|%d|0|0|0|1|0|0|0|" % [SimWorld.VERSION, data.rules.data_version, data.rules.wall_max_hp]
+	var header := "v3|%s|%s|0|HUB|0|0|0|%d|0|0|0|1|0|0|0|" % [SimWorld.VERSION, data.rules.data_version, data.rules.wall_max_hp]
 	if world.compute_state_hash() != SimWorld._fnv1a64(header + "G:" + ",".join(cells) + "|B:|E:|O:|R:"):
 		return false
 	send("START_RUN", {"run_seed": 42})
@@ -158,7 +158,7 @@ func test_v1_checksum_migration_discards_active() -> bool:
 	var migrated := world.export_save_v1(7)
 	return world.phase == "HUB" and world.last_seq == 0 and world.meta_grid_level == 0 and world.meta_level == 1 and (
 		migrated.meta.currencies == old.meta.currencies and migrated.meta.stats == old.meta.stats and
-		migrated.save_version == 2 and migrated.active_run == null and migrated.meta.blueprints == [[], [], []])
+		migrated.save_version == 3 and migrated.active_run == null and migrated.meta.blueprints == [[], [], []])
 
 
 func test_v2_replay_blueprint_overwrite_and_hub_seq() -> bool:
@@ -246,9 +246,9 @@ func test_live_replay_hash_field_order() -> bool:
 	cells[10] = "1:MODULE:200001:1:0:0:0:0:0:0"
 	cells[11] = "2:MODULE:200106:1:0:0:0:0:0:0"
 	cells[12] = "3:MODULE:200206:1:0:0:%d:%d:0:0" % [module(200206).base_interval_ticks, world.grid[12].prd_miss_count]
-	cells[18] = "4:RELIC:300002:0:0:0:0:0:0:0"
+	cells[18] = "4:RELIC:300002:0:0:0:0:0:0:0:0:0:0"
 	var enemy: Dictionary = world.enemies[0]
-	var header := "v2|%s|%s|COMBAT|1|0|%d|%d|0|0|4|5|%d|%d|1|" % [
+	var header := "v3|%s|%s|0|COMBAT|1|0|%d|%d|0|0|4|5|%d|%d|1|" % [
 		SimWorld.VERSION, data.rules.data_version, world.wave_tick, data.rules.wall_max_hp, world.combat_rng.state, world.loot_rng.state]
 	var tail := "|B:|E:1:%d:%d:%d:%d:%d|O:|R:" % [
 		enemy.enemy_id, enemy.hp, enemy.lane_pos_milli, module(200106).aura_slow_milli, module(200106).aura_slow_ticks - 1]

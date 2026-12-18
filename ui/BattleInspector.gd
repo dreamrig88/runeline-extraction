@@ -78,11 +78,11 @@ static func refresh_inspector(
 				if kind == "RELIC":
 					var rdef: Dictionary = relic_map.get(tid, {})
 					var st := int(g.get("refine_stacks", 0))
-					var val := int(forecast.get("values", {}).get(selected_grid_cell, 0))
+					var val := int(forecast.get("secured", {}).get(selected_grid_cell, 0))
 					var insured := bool(g.get("insured", false))
 					var can_ins := bool(rdef.get("insurable", true))
 					var tag := "碎裂折半" if bool(g.get("cracked", false)) else ("禁保" if not can_ins else ("已保险" if insured else "未保险"))
-					inspector_lbl.text = "【%s ★%d】估值 %d (%s) · %s" % [str(rdef.get("name", "奇物")), st, val, tag, str(rdef.get("desc", ""))]
+					inspector_lbl.text = "【%s ★%d】护航 %d 波 · %s\n稳撤 +%d   %s" % [rdef.name, st, g.escort_waves, tag, val, "未护航按原值" if g.escort_waves == 0 else "已享护航倍率"]
 					insure_btn.visible = is_prep and can_ins
 					insure_btn.text = "解保" if insured else "上保险锁"
 					remove_btn.visible = is_prep
@@ -132,7 +132,7 @@ static func refresh_battle_header(
 	var hp := int(snapshot.get("wall_hp", 100))
 	var max_hp := int(snapshot.get("wall_max_hp", 100))
 	var ext_m := int(snapshot.get("extract_multiplier_milli", 0))
-	var nxt_m := int(snapshot.get("next_wave_multiplier_milli", 700))
+	var nxt_m := int(snapshot.get("next_wave_multiplier_milli", 1000))
 	var endless := wave > int(rules.get("campaign_waves", 10))
 	var wdef: Dictionary = wave_map.get(wave, {})
 	var wave_name := ("无尽深渊 · 第 %d 层" % wave) if endless else str(wdef.get("name", "第 %d 波" % wave))
@@ -140,7 +140,7 @@ static func refresh_battle_header(
 
 	top_wave_lbl.text = (" ∞ W%d // 无尽 " % wave) if endless else (" STAGE %02d/10 · %s " % [wave, wave_name])
 	top_hp_lbl.text = "城门  %d / %d" % [maxi(0, hp), max_hp]
-	top_mult_lbl.text = "撤离×%.1f → 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
+	top_mult_lbl.text = "护航×%.1f → 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
 
 	var is_prep := (phase == "PREP")
 	var bps: Array = snapshot.get("blueprints", [[], [], []])
@@ -163,10 +163,12 @@ static func refresh_battle_header(
 	start_wave_btn.add_theme_font_size_override("font_size", 14 if can_extract else 17)
 	if can_extract:
 		var count: int = forecast.get("values", {}).size()
-		var insured: int = snapshot.insured_instance_ids.size()
-		extract_btn.text = "撤离  /  %d 件奇物\n+%d 灵髓" % [count, int(forecast.get("extract", 0))]
-		extract_btn.tooltip_text = "仅带出阵眼上的奇物。暂存栏物品会遗失。"
-		start_wave_btn.text = "深潜 W%d   ×%.1f\n预计 +%d 灵髓\n失守仅保 %d 件" % [
-			wave, float(nxt_m) / 1000.0, int(forecast.get("next", 0)), insured]
-		start_wave_btn.tooltip_text = "按当前阵型胜利并完成精炼估算，不含新掉落。失守按现值预计抢救 %d 灵髓，易碎品受损后折半。" % int(forecast.get("vault", 0))
+		var current: int = forecast.extract
+		var next: int = forecast.next
+		var rescue: int = forecast.vault
+		extract_btn.text = "稳撤  +%d\n带出 %d 件奇物" % [current, count]
+		start_wave_btn.text = "深潜 W%d · 预计 +%d\n增收 +%d  /  保底 +%d" % [wave, next, forecast.delta, rescue]
+		var tip := "稳撤 +%d，护航胜利预计 +%d（多 %d），失守抢救 +%d。" % [current, next, forecast.delta, rescue]
+		extract_btn.tooltip_text = tip + "\n仅带出阵眼奇物。未护航按原值，随阵获胜至少一波才享当期倍率。"
+		start_wave_btn.tooltip_text = tip + "\n按当前阵型无损过关并完成精炼估算，不含新掉落。失守仅保上锁奇物，按稳撤六成赔付，最高为基础估值。易碎品先折半。"
 	return {"wave": wave, "hp": hp, "max_hp": max_hp, "wave_name": wave_name, "bg_theme": bg_theme, "is_prep": is_prep}

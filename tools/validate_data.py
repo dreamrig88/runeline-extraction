@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-SSOT 配置表与契约自动化检验脚本（v2.0.0 — Phase 2A 全量强检）
+SSOT 配置表与契约自动化检验脚本（v2.1.0 — Phase 2A 全量强检）
 检查项：
 1. JSON 语法与 data_version / contract_version 一致性
 2. 6 位分段 ID 合规与全局主键唯一（永不冲突）
@@ -107,8 +107,8 @@ def validate_contracts(contracts: dict[str, dict[str, Any]], errors: list[str]) 
         if code not in rejected.get("codes", []):
             fail(errors, f"EVT_COMMAND_REJECTED 缺少必选错误码 {code}")
 
-    if save_doc.get("save_version") not in (1, 2):
-        fail(errors, "save_v1.schema.json save_version 必须为 1 或 2")
+    if save_doc.get("save_version") != 3 or save_doc.get("properties", {}).get("save_version", {}).get("enum") != [1, 2, 3]:
+        fail(errors, "save_v1.schema.json save_version 必须为 3，并支持 V1/V2 迁移")
     if not save_doc.get("validation_rules"):
         fail(errors, "save_v1.schema.json 缺少 validation_rules")
     save_ex = save_doc.get("example", {})
@@ -164,6 +164,12 @@ def main() -> int:
     validate_contracts(contracts, errors)
 
     rules = loaded["rules.json"]
+    for name, contract in contracts.items():
+        if contract.get("contract_version") != rules["data_version"]:
+            fail(errors, f"{name} 与 data_version 不一致")
+    example = contracts["save_v1.schema.json"].get("example", {})
+    if example.get("save_version") != 3 or example.get("data_version") != rules["data_version"]:
+        fail(errors, "存档样例版本漂移")
     currencies = loaded["currencies.json"]["currencies"]
     modules = loaded["modules.json"]["modules"]
     relics = loaded["relics.json"]["relics"]
@@ -293,6 +299,16 @@ def main() -> int:
     for w_idx in range(1, rules["max_waves"] + 1):
         if str(w_idx) not in rules["extract_multipliers_milli"]:
             fail(errors, f"缺少 Wave {w_idx} 的撤离倍率配置")
+
+    rates = [rules["extract_multipliers_milli"].get(str(i), 0) for i in range(1, len(waves) + 1)]
+    if not rates or rates[0] != 1000 or rules.get("unescorted_multiplier_milli") != 1000 or not (
+        all(a < b for a, b in zip(rates, rates[1:]))
+        and rules["endless_mult_step_milli"] > 0 and rules["endless_mult_cap_milli"] >= rates[-1]
+        and 0 < rules.get("failed_vault_multiplier_milli", 0) <= 600
+    ):
+        fail(errors, "护航倍率须从 1 倍递增，临装只取基础，保险最多六成")
+    if sum(m["offer_weight"] > 0 for m in modules if not m["deprecated"]) < rules["reward_offer_count"]:
+        fail(errors, "正权重模块不足以无放回抽取奖励")
 
     return report(errors, summary=(
         f"PASS: data_version={next(iter(versions))}, contract_version={contracts['commands.schema.json']['contract_version']}, "

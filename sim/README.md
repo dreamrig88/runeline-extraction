@@ -8,6 +8,6 @@
 
 ## 兼容性
 
-`export_save_v1` 与 `export_save_v2` 均输出 SaveV2。`import_save_v1` 先验证原档校验和，迁移旧档时丢弃局内进度，保留货币、核心等级和统计。新档在大厅保存非零 `last_seq`，局中保存命令日志与开局蓝图，以便重现先应用后覆盖同一槽的操作。读档先在隔离世界回放，核对命令数、哈希与最终蓝图后才恢复当前世界。
+`export_save_v1` 与 `export_save_v2` 及 export_save_v3 均输出 SaveV3。`import_save_v1` 先验证原档校验和，迁移 V2 时完整回放并记录旧命令前缀，只有 V1 丢弃局内进度，保留货币、核心等级和统计。新档在大厅保存非零 `last_seq`，局中保存命令日志与开局蓝图，以便重现先应用后覆盖同一槽的操作。读档先在隔离世界回放，核对命令数、哈希与最终蓝图后才恢复当前世界。
 
-v2 回放哈希沿用 v1 字段顺序，在顶部字段末尾、`G:` 之前追加 `meta_grid_level`。棋盘格追加 `cracked:wave_kill_stacks`，存活敌人追加 `slow_milli:slow_ticks`。存档校验和覆盖包括蓝图在内的整个存档对象，计算时排除 `checksum` 本身。
+V3 在 V2 编码基础上加入旧命令前缀长度与奇物战历，详见 contracts/README.md。v2 回放哈希沿用 v1 字段顺序，在顶部字段末尾、`G:` 之前追加 `meta_grid_level`。棋盘格追加 `cracked:wave_kill_stacks`，存活敌人追加 `slow_milli:slow_ticks`。存档校验和覆盖包括蓝图在内的整个存档对象，计算时排除 `checksum` 本身。

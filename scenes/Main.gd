@@ -1,7 +1,7 @@
 extends Control
 ## 《灵纹产线：深渊撤离》深蓝互动(Bluepoch)杂志档案风 × 克莱因蓝版画重构版（1280x720 16:9）
 ## 左侧 59% 版画巨构长桥战场 + 左翼防御城门与大型科幻电磁激光巨炮 + 右侧 41% 城门后方档案阵眼蓝图
-## 底层 Contracts v2.0.0 仿真、SaveV2 持久化与确定性不变量 100% 保持。
+## 底层 Contracts v2.1.0 仿真、SaveV3 持久化，兼容旧档。
 
 const TICK_DURATION := 0.05
 
@@ -238,8 +238,8 @@ func _handle_events(events: Array) -> void:
 		_persist_save()
 
 func _persist_save() -> bool:
-	if _sim != null and _sim.has_method("export_save_v1"):
-		var save_dict: Dictionary = _sim.export_save_v1(int(Time.get_unix_time_from_system()))
+	if _sim != null and _sim.has_method("export_save_v3"):
+		var save_dict: Dictionary = _sim.export_save_v3(int(Time.get_unix_time_from_system()))
 		var ok := PlatformAdapter.save_state_dict(save_dict)
 		if not ok:
 			push_error("Failed to persist SaveV2 to storage.")

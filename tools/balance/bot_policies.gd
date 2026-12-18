@@ -3,7 +3,9 @@ extends RefCounted
 const CONSERVATIVE := "CONSERVATIVE"
 const GREEDY_REFINE := "GREEDY_REFINE"
 const DPS_GREEDY := "DPS_GREEDY"
-const POLICIES := [CONSERVATIVE, GREEDY_REFINE, DPS_GREEDY]
+const INSURANCE_FRAUD := "INSURANCE_FRAUD"
+const LAST_MINUTE := "LAST_MINUTE"
+const POLICIES := [CONSERVATIVE, GREEDY_REFINE, DPS_GREEDY, INSURANCE_FRAUD, LAST_MINUTE]
 const GUNS := [200206, 200203, 200202, 200204, 200205, 200201]
 const CATALYSTS := [200102, 200104, 200101, 200105, 200106]
 const SOURCES := [200002, 200001, 200003]
@@ -99,7 +101,7 @@ func _cargo(final: bool) -> void:
 	var slots := []
 	if final:
 		# At extraction all modules are expendable. Pack adjacent pairs for resonance.
-		if policy == CONSERVATIVE:
+		if policy in [CONSERVATIVE, INSURANCE_FRAUD, LAST_MINUTE]:
 			slots = world.unlocked_cells.duplicate()
 		for cell in world.unlocked_cells:
 			if world.grid[cell] == null and cell not in slots:
@@ -137,11 +139,28 @@ func _cargo(final: bool) -> void:
 func _goal() -> int:
 	if policy == CONSERVATIVE:
 		return 1
+	if policy == INSURANCE_FRAUD:
+		return 2
 	# Limit exposure while building up permanent damage and board space.
 	var goal := 2 + world.meta_level / 2
 	if world.meta_level >= upgrades[SimWorld.CORE].max_level:
 		goal = rules.campaign_waves
 	return mini(goal, rules.campaign_waves)
+
+
+func _sabotage() -> void:
+	# Load exactly the W1 exit cargo, insure it, then disconnect every generator.
+	_cargo(true)
+	for cell in world.unlocked_cells:
+		var item = world.grid[cell]
+		if item == null:
+			continue
+		if item.kind == "RELIC":
+			_send("TOGGLE_INSURE", {"cell": cell})
+		elif item.template_id in SOURCES:
+			_send("REMOVE_ITEM", {"from_cell": cell})
+	if world.metrics.total_dps_milli != 0:
+		error = "Sabotage did not disconnect the turrets"
 
 
 func _buy() -> void:
@@ -168,7 +187,8 @@ func play(seed_value: int) -> Dictionary:
 	for i in goal:
 		if not error.is_empty():
 			return {}
-		_arm()
+		if policy != INSURANCE_FRAUD or i == 0:
+			_arm()
 		_send("START_WAVE")
 		_send("STEP_TICKS", {"ticks": rules.max_wave_ticks})
 		ticks += world.wave_tick
@@ -176,18 +196,32 @@ func play(seed_value: int) -> Dictionary:
 			break
 		if world.phase != "REWARD_PICK":
 			return {}
+		if policy == INSURANCE_FRAUD and i == 1:
+			error = "The unpowered gate survived W2"
+			return {}
 		_pick()
+		if policy == INSURANCE_FRAUD:
+			_sabotage()
+			continue
 		var final := world.completed_waves == goal
 		if not final and policy == GREEDY_REFINE and world.meta_grid_level < 2:
 			if world.grid[18].template_id == 200102:
 				_send("REMOVE_ITEM", {"from_cell": 18})
 				_fill([18], REFINERS)
-		_cargo(final)
+		if policy != LAST_MINUTE or final:
+			_cargo(final)
 		if final:
 			_send("EXTRACT")
 	if world.phase != "RUN_SUMMARY" or not error.is_empty():
 		return {}
 	var result := world.summary.duplicate()
+	# Freeze the actual board basis before confirmation clears it. Includes
+	# resonance, refinement and fractures but no escort premium.
+	result.board_base = world.metrics.total_board_relic_value
+	result.locked = []
+	for item in world.grid:
+		if item != null and item.kind == "RELIC" and item.insured:
+			result.locked.append(item.instance_id)
 	result.ticks = ticks
 	result.start_level = start_level
 	result.start_grid = start_grid

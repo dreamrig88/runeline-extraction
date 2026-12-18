@@ -1,0 +1,131 @@
+{
+  "active_run": {
+    "commands": [
+      {
+        "payload": {
+          "run_seed": "42"
+        },
+        "seq": "1",
+        "type": "CMD_START_RUN"
+      },
+      {
+        "payload": {
+          "slot": 1
+        },
+        "seq": "2",
+        "type": "CMD_SAVE_BLUEPRINT"
+      },
+      {
+        "payload": {},
+        "seq": "3",
+        "type": "CMD_START_WAVE"
+      },
+      {
+        "payload": {
+          "ticks": 1200
+        },
+        "seq": "4",
+        "type": "CMD_STEP_TICKS"
+      },
+      {
+        "payload": {
+          "offer_index": 2
+        },
+        "seq": "5",
+        "type": "CMD_PICK_REWARD"
+      },
+      {
+        "payload": {
+          "instance_id": 12,
+          "target_cell": 26
+        },
+        "seq": "6",
+        "type": "CMD_PLACE_ITEM"
+      },
+      {
+        "payload": {
+          "cell": 26
+        },
+        "seq": "7",
+        "type": "CMD_TOGGLE_INSURE"
+      },
+      {
+        "payload": {},
+        "seq": "8",
+        "type": "CMD_START_WAVE"
+      },
+      {
+        "payload": {
+          "ticks": 1200
+        },
+        "seq": "9",
+        "type": "CMD_STEP_TICKS"
+      }
+    ],
+    "initial_blueprints": [
+      [],
+      [],
+      []
+    ],
+    "state_hash": "fnv1a64:0d1c3e643cd27310"
+  },
+  "checksum": "fnv1a64:05ff414794e80ede",
+  "data_version": "2.0.0",
+  "meta": {
+    "blueprints": [
+      [],
+      [
+        {
+          "cell": 10,
+          "template_id": 200202
+        },
+        {
+          "cell": 11,
+          "template_id": 200101
+        },
+        {
+          "cell": 12,
+          "template_id": 200201
+        },
+        {
+          "cell": 18,
+          "template_id": 200102
+        },
+        {
+          "cell": 19,
+          "template_id": 200001
+        },
+        {
+          "cell": 20,
+          "template_id": 200102
+        },
+        {
+          "cell": 27,
+          "template_id": 200101
+        },
+        {
+          "cell": 28,
+          "template_id": 200201
+        }
+      ],
+      []
+    ],
+    "currencies": {
+      "100001": 1234
+    },
+    "stats": {
+      "highest_wave_cleared": 0,
+      "misplace_count": 0,
+      "relics_extracted_total": 0,
+      "runs_extracted": 0,
+      "runs_failed": 0,
+      "runs_started": 1
+    },
+    "upgrades": {
+      "500001": 2,
+      "500002": 1
+    }
+  },
+  "save_version": 2,
+  "updated_unix": 42
+}

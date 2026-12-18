@@ -2,6 +2,8 @@ extends RefCounted
 ## On-demand PREP and reward query. The journal, grid, RNGs and snapshots stay untouched.
 ## Rank a short list by topology first, then verify each suggestion through the real DAG.
 
+const Economy := preload("res://sim/relic_economy.gd")
+
 var _dag: GridDag
 var _grid: Array
 var _metrics: Dictionary
@@ -20,28 +22,37 @@ func _init(dag: GridDag, grid: Array, metrics: Dictionary, cells: Array, bonus: 
 
 func read(bench: Array, offers: Array, rate: int, next_rate: int) -> Dictionary:
 	var values := {}
+	var secured := {}
 	var insured := 0
+	var current := 0
+	var following := 0
+	var increments := {}
+	for link in _metrics.links:
+		if link.kind == "REFINE_RELIC":
+			var spec: Dictionary = _dag._modules[_grid[link.from_cell].template_id]
+			increments[link.to_cell] = increments.get(link.to_cell, 0) + spec.refine_stacks_per_wave
 	for cell in _cells:
 		var item = _grid[cell]
-		if item != null and item.kind == "RELIC":
-			var value := _dag.relic_value(_grid, cell, item.refine_stacks)
-			values[cell] = value
-			if item.insured:
-				# A breach requires a leak. The first leak cracks every fragile piece.
-				if _dag._relics[item.template_id].fragile and not item.cracked:
-					var breach := _grid.duplicate()
-					breach[cell] = item.duplicate()
-					breach[cell].cracked = true
-					insured += _dag.relic_value(breach, cell, item.refine_stacks)
-				else:
-					insured += value
-	var total: int = _metrics.total_board_relic_value
-	var result := {
-		"values": values, "bench": {}, "offers": {},
-		"extract": total * rate / GridDag.SCALE,
-		"next": (total + _metrics.expected_refine_gain_value) * next_rate / GridDag.SCALE,
-		"vault": insured * _dag._rules.failed_vault_multiplier_milli / GridDag.SCALE,
-	}
+		if item == null or item.kind != "RELIC":
+			continue
+		var relic: Dictionary = _dag._relics[item.template_id]
+		var base := _dag.relic_value(_grid, cell, item.refine_stacks)
+		values[cell] = base
+		secured[cell] = Economy.extract(base, item.escort_waves, rate, _dag._rules)
+		current += secured[cell]
+		var stacks := mini(relic.max_refine_stacks, item.refine_stacks + increments.get(cell, 0))
+		var refined := _dag.relic_value(_grid, cell, stacks)
+		following += Economy.extract(refined, item.escort_waves + 1, next_rate, _dag._rules)
+		if item.insured:
+			# The first leak cracks every fragile piece, even when the wave ends on that tick.
+			if relic.fragile and not item.cracked:
+				var breach := _grid.duplicate()
+				breach[cell] = item.duplicate()
+				breach[cell].cracked = true
+				base = _dag.relic_value(breach, cell, item.refine_stacks)
+			insured += Economy.rescue(base, item.escort_waves, rate, _dag._rules)
+	var result := {"values": values, "secured": secured, "bench": {}, "offers": {},
+		"extract": current, "next": following, "delta": following - current, "vault": insured}
 	for id in offers:
 		result.offers[id] = _suggest({"template_id": id, "kind": "MODULE"})
 	if offers.is_empty():

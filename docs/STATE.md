@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M3; last_updated=2026-12-17 -->
+<!-- state-meta: current_milestone=M4; last_updated=2026-12-18 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -6,11 +6,13 @@
 
 ## 1. 当前所处位置
 
-- **当前里程碑**：**`M3` — 战斗版画、构筑与双模式输入**（暂不上架，详见 `docs/ROADMAP.md`）
-- **当前游戏基线**：Phase 2A / `contract_version = 2.0.0` / `data_version = 2.0.0` / `save_version = 2` / Godot 4.7.2
+- **当前里程碑**：**`M4` — 护航经济、四色战场、教学与复盘**（暂不上架，详见 `docs/ROADMAP.md`）
+- **当前游戏基线**：Phase 2A / `contract_version = 2.1.0` / `data_version = 2.1.0` / `save_version = 3` / Godot 4.7.2
 - **当前阻塞项**：无（`None`）
 
 ## 2. 最近已完成事项
+
+- **2026-12-18（M4-1）**　逐件护航结算与保底、三向预估、V2 命令日志迁移和两种对抗策略。移动基线为 0c3be36。
 
 - **2026-12-17（M3）**　`c76f6e5` 合流 Wave 2 并保留 A03 与三轨音乐。`905bc8f` 登记 11 张本机 ComfyUI 战斗精灵、白闪 Shader、连携导管与 Boss 演出。`63a786e` 接入只读构筑预览、风险对比、本机图鉴和三步可跳教学。M3-C 接入点选、拖放、推荐格、横滑与安全区。静态棋盘尺寸仍为 8×6，保留解封档位。
 - **验证入口**　`tools/smoke_ui.gd` 联跑 `smoke_touch.gd` 和 `smoke_builds.gd`。收藏与流派记录从 M3 起写入本机界面偏好，重置档案会同步清空。回放及 SaveV2 格式未变。

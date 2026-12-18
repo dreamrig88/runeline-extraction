@@ -16,8 +16,8 @@
 
 1. **Layered DAG 三趟无环**：底层固定 8×6（48 格，索引 `0..47`），严格按 `Tier 0 (产源) -> Tier 1 (催化/精炼) -> Tier 2 (炮台) / Relic (奇物)` 单向三趟线性扫描；`power_reach = 2`（如星跃中继核）必须做边界防跨行回绕检测。
 2. **写命令严格幂等**：除 `CMD_PREVIEW_PLACEMENT` 外的全部写命令必须携带单调递增的 `seq >= 1`，重复 `seq` 返回 `EVT_COMMAND_REJECTED(code="DUPLICATE_SEQ")`，绝不重复改状态。
-3. **SaveV2 兼容与文件名约定**：
-   - `contracts/save_v1.schema.json` **刻意保留原文件名**以兼容现有校验脚本与外部工具，其内部已升级为 `save_version = 2`（自动迁移 `save_version = 1` 老档：补齐 `500002=0` 与空蓝图槽，丢弃不兼容旧局内进度）。
+3. **SaveV3 兼容与文件名约定**：
+   - `contracts/save_v1.schema.json` **刻意保留原文件名**以兼容现有校验脚本与外部工具，其内部已升级为 `save_version = 3`（V2 保留并验证旧日志再续局，自动迁移 `save_version = 1` 老档：补齐 `500002=0` 与空蓝图槽，丢弃不兼容旧局内进度）。
    - 读档必须先校验去除 `checksum` 后的规范化 JSON 的 FNV-1a 64-bit 摘要，再在隔离世界回放核对命令数、回放哈希与蓝图后才恢复主世界；失败返回 `SAVE_CORRUPTED` 且绝不污染内存。
 4. **契约变更同批次同步铁律**：
    - 任何修改 `contracts/commands.schema.json`、`events.schema.json`、`save_v1.schema.json` 或 `contracts/README.md` 的变更，必须经双 AI 审阅并由制作人确认。
