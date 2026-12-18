@@ -9,7 +9,7 @@ Godot 4.7.2 · WebGL 2 · 单线程 Web 版 / Single-threaded Web build
 
 城门背后，8×6 格阵眼同时为防线与精炼产线供能。用 16 种模块搭出单向无环网络（DAG），让产源经催化器驱动炮台，或分流至精炼器，为 8 种奇物增值。用 3 个蓝图槽保存布局。
 
-每次过关，选择撤离兑现收益，或再守一波争取更高倍率。城门失守时，只有上锁的奇物能获保险抢救。战役共 10 波，第 11 波起进入无尽模式。
+阵眼奇物随阵获胜至少一波，即可按当前护航倍率带出。临时装入按基础估值，暂存不带出。城门失守只救上锁奇物，每件赔稳撤收益的六成，最高为基础估值。战役共 10 波，第 11 波起进入无尽模式。
 
 | 操作 | 方法 |
 | --- | --- |
@@ -24,7 +24,7 @@ Godot 4.7.2 · WebGL 2 · 单线程 Web 版 / Single-threaded Web build
 
 Behind the gate, an 8×6 rune grid powers both your defenses and your refinery. Connect 16 module types in a directed acyclic graph (DAG). Route energy through catalysts to turrets, or divert it to refiners to raise the value of eight relic types. Save layouts in three blueprint slots.
 
-After each wave, cash out or risk another wave for a higher multiplier. If the gate falls, insurance can salvage only locked relics. The campaign lasts 10 waves. Endless mode begins at W11.
+Win at least one wave with a relic on the board to earn the current multiplier. Last-minute cargo pays its base value. Benched relics are lost. If the gate falls, each locked relic pays 60% of its extraction value, capped at its base value. The campaign lasts 10 waves. Endless mode begins at W11.
 
 | Action | Controls |
 | --- | --- |
@@ -50,13 +50,13 @@ A 2.50-second speed-ramp shader buries the snow-white cover’s Copperplate lett
 
 Run PowerShell from the repository root with Python 3, Godot 4.7.2 and matching export templates installed. Set `$Godot` to your console executable. Open `project.godot` in the editor and press F5 to play.
 
-### 数据、单测与万局压测 / Validation, tests and 10,000 simulations
+### 数据、单测与五策略压测 / Validation, tests and 15,000 simulations
 
 ```powershell
 $Godot = "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 python tools/validate_data.py
 & $Godot --headless --path . --import
-& $Godot --headless --path . -s res://tests/run.gd -- --runs=10000
+& $Godot --headless --path . -s res://tests/run.gd -- --runs=3000
 ```
 
 ### Web 导出与预览 / Web release and preview

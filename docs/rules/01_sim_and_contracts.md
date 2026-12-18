@@ -40,4 +40,4 @@
 改动 `sim/`、`data/`、`contracts/`、`tests/` 后，必须跑通：
 - 静态与配表强检：`python tools/check_project.py --quick`
 - 引擎无头导入与全量单测：`python tools/check_project.py`
-- 涉及数值或波次/掉落表调整时，必须额外跑通万局/9,000 局蒙特卡洛压测：`python tools/check_project.py --runs 3000`（无异常种子、无策略退化漏洞方可合并）。
+- 涉及数值或波次/掉落表调整时，必须额外跑通五策略 15,000 局蒙特卡洛压测：`python tools/check_project.py --runs 3000`（无异常种子、无策略退化漏洞方可合并）。
