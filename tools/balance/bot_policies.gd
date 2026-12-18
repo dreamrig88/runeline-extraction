@@ -17,6 +17,8 @@ var error := ""
 var rules: Dictionary
 var relics := {}
 var upgrades := {}
+var _overloads := 0
+var _stripped := 0
 
 
 func _init(name: String, data: Dictionary) -> void:
@@ -33,8 +35,12 @@ func _send(kind: String, payload: Dictionary = {}) -> void:
 	if not error.is_empty():
 		return
 	var events := world.dispatch({"type": "CMD_" + kind, "seq": world.last_seq + 1, "payload": payload})
-	if events.is_empty() or events[0].type == "EVT_COMMAND_REJECTED":
+	if (events.is_empty() and kind != "STEP_TICKS") or (not events.is_empty() and events[0].type == "EVT_COMMAND_REJECTED"):
 		error = "%s %s" % [kind, events]
+	elif kind == "TRIGGER_OVERLOAD":
+		if events[0].type != "EVT_OVERLOAD_TRIGGERED":
+			error = "Overload failed: %s" % [events]
+		_overloads += 1
 
 
 func _pick() -> void:
@@ -99,15 +105,15 @@ func _cargo(final: bool) -> void:
 	var cargo := world.bench.filter(func(item): return item.kind == "RELIC")
 	cargo.sort_custom(func(a, b): return relics[a.template_id].base_value > relics[b.template_id].base_value)
 	var slots := []
-	if final:
-		# At extraction all modules are expendable. Pack adjacent pairs for resonance.
-		if policy in [CONSERVATIVE, INSURANCE_FRAUD, LAST_MINUTE]:
-			slots = world.unlocked_cells.duplicate()
+	if policy in [CONSERVATIVE, INSURANCE_FRAUD]:
+		# Match both W1 relics, adjacency and locks even after board upgrades diverge.
+		slots = [26, 27]
+	elif policy == LAST_MINUTE:
+		slots = world.unlocked_cells.duplicate()
+	elif final:
+		# Keep the defense intact during ascent. Only fill unused cells.
 		for cell in world.unlocked_cells:
-			if world.grid[cell] == null and cell not in slots:
-				slots.append(cell)
-		for cell in world.unlocked_cells:
-			if world.grid[cell] != null and world.grid[cell].kind == "MODULE" and cell not in slots:
+			if world.grid[cell] == null:
 				slots.append(cell)
 	elif world.meta_grid_level == 0:
 		slots = [26, 27] if policy == GREEDY_REFINE else [26]
@@ -127,40 +133,54 @@ func _cargo(final: bool) -> void:
 			break
 		if cell not in world.unlocked_cells:
 			continue
-		if not final and world.grid[cell] != null and (world.grid[cell].kind == "RELIC" or world.meta_grid_level > 0):
+		if world.grid[cell] != null and world.grid[cell].kind == "RELIC":
+			continue
+		if not final and world.grid[cell] != null and world.meta_grid_level > 0:
 			continue
 		var item: Dictionary = cargo.pop_front()
 		_place(item, cell)
-		if not final and insured < rules.safe_vault_slots and relics[item.template_id].insurable:
+		if insured < rules.safe_vault_slots and relics[item.template_id].insurable:
 			_send("TOGGLE_INSURE", {"cell": cell})
 			insured += 1
 
 
 func _goal() -> int:
-	if policy == CONSERVATIVE:
-		return 1
-	if policy == INSURANCE_FRAUD:
+	if policy in [CONSERVATIVE, INSURANCE_FRAUD]:
 		return 2
-	# Limit exposure while building up permanent damage and board space.
-	var goal := 2 + world.meta_level / 2
+	# Round the previous exposure limit down to a real campaign window.
 	if world.meta_level >= upgrades[SimWorld.CORE].max_level:
-		goal = rules.campaign_waves
-	return mini(goal, rules.campaign_waves)
+		return rules.campaign_waves
+	var goal: int = rules.extract_window_waves[0]
+	for window in rules.extract_window_waves:
+		if window <= 2 + world.meta_level / 2:
+			goal = maxi(goal, window)
+	return goal
 
 
 func _sabotage() -> void:
-	# Load exactly the W1 exit cargo, insure it, then disconnect every generator.
-	_cargo(true)
+	# Fraud disconnects the sources before W2. Late loading dismantles all
+	# guns immediately before extracting, even on a board with spare slots.
 	for cell in world.unlocked_cells:
 		var item = world.grid[cell]
 		if item == null:
 			continue
-		if item.kind == "RELIC":
-			_send("TOGGLE_INSURE", {"cell": cell})
-		elif item.template_id in SOURCES:
+		if item.template_id in (GUNS if policy == LAST_MINUTE else SOURCES):
 			_send("REMOVE_ITEM", {"from_cell": cell})
-	if world.metrics.total_dps_milli != 0:
+			_stripped += 1
+	if _stripped == 0 or world.metrics.total_dps_milli != 0:
 		error = "Sabotage did not disconnect the turrets"
+
+
+func _fight() -> int:
+	# Three safe taps on the starter furnace, including a final five-second push.
+	if world.metrics.total_dps_milli > 0:
+		for tick in [120, 220, 320]:
+			_send("STEP_TICKS", {"ticks": tick - world.wave_tick})
+			if world.phase != "COMBAT" or not error.is_empty():
+				return world.wave_tick
+			_send("TRIGGER_OVERLOAD", {"cell": 19})
+	_send("STEP_TICKS", {"ticks": rules.max_wave_ticks})
+	return world.wave_tick
 
 
 func _buy() -> void:
@@ -180,6 +200,9 @@ func _buy() -> void:
 
 func play(seed_value: int) -> Dictionary:
 	var ticks := 0
+	var finale_ticks := 0
+	_overloads = 0
+	_stripped = 0
 	var start_level := world.meta_level
 	var start_grid := world.meta_grid_level
 	var goal := _goal()
@@ -190,8 +213,7 @@ func play(seed_value: int) -> Dictionary:
 		if policy != INSURANCE_FRAUD or i == 0:
 			_arm()
 		_send("START_WAVE")
-		_send("STEP_TICKS", {"ticks": rules.max_wave_ticks})
-		ticks += world.wave_tick
+		ticks += _fight()
 		if world.phase == "RUN_SUMMARY":
 			break
 		if world.phase != "REWARD_PICK":
@@ -200,18 +222,27 @@ func play(seed_value: int) -> Dictionary:
 			error = "The unpowered gate survived W2"
 			return {}
 		_pick()
-		if policy == INSURANCE_FRAUD:
-			_sabotage()
+		if policy in [CONSERVATIVE, INSURANCE_FRAUD] and i == 0:
+			_cargo(true)
+			if policy == INSURANCE_FRAUD:
+				_sabotage()
 			continue
 		var final := world.completed_waves == goal
 		if not final and policy == GREEDY_REFINE and world.meta_grid_level < 2:
 			if world.grid[18].template_id == 200102:
 				_send("REMOVE_ITEM", {"from_cell": 18})
 				_fill([18], REFINERS)
-		if policy != LAST_MINUTE or final:
+		if policy == LAST_MINUTE and final:
+			_sabotage()
+		if policy != CONSERVATIVE and (policy != LAST_MINUTE or final):
 			_cargo(final)
 		if final:
 			_send("EXTRACT")
+			if not world.extraction_active or world.phase != "COMBAT":
+				error = "Extraction did not enter combat"
+				return {}
+			finale_ticks = _fight()
+			ticks += finale_ticks
 	if world.phase != "RUN_SUMMARY" or not error.is_empty():
 		return {}
 	var result := world.summary.duplicate()
@@ -223,6 +254,9 @@ func play(seed_value: int) -> Dictionary:
 		if item != null and item.kind == "RELIC" and item.insured:
 			result.locked.append(item.instance_id)
 	result.ticks = ticks
+	result.finale_ticks = finale_ticks
+	result.overloads = _overloads
+	result.stripped = _stripped
 	result.start_level = start_level
 	result.start_grid = start_grid
 	var before := world.currency_essence

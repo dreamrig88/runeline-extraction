@@ -66,13 +66,24 @@ func _economy_ok(name: String, result: Dictionary, index: int, rules: Dictionary
 		return false
 	match name:
 		Bot.CONSERVATIVE:
-			_early_exits.append(total)
-			return not loss and w == 1 and total == result.board_base
+			_early_exits.append({"payout": total, "items": result.payouts})
+			return (not loss and w == 2 and total > result.board_base and result.payouts.size() == 2
+				and result.payouts.all(func(item): return item.escort_waves == 1))
 		Bot.INSURANCE_FRAUD:
-			return (loss and w == 1 and result.relics_secured.size() == rules.safe_vault_slots
-				and result.board_base == _early_exits[index] and total < _early_exits[index])
+			var safe: Dictionary = _early_exits[index]
+			if not loss or w != 1 or result.finale_ticks != 0 or result.stripped <= 0:
+				return false
+			if result.payouts.size() != rules.safe_vault_slots or total >= safe.payout:
+				return false
+			for i in result.payouts.size():
+				var item: Dictionary = result.payouts[i]
+				if item.template_id != safe.items[i].template_id or item.base != safe.items[i].base:
+					return false
+			return true
 		Bot.LAST_MINUTE:
-			return (total == result.board_base and (total == 0 if loss else result.relics_lost.is_empty())
+			if result.finale_ticks == 0:
+				return loss and result.board_base == 0 and total == 0
+			return (loss and result.stripped > 0 and result.board_base > total and result.payouts.size() == rules.safe_vault_slots
 				and result.payouts.all(func(item): return item.escort_waves == 0))
 	# Only compare equivalent cargo: same items, refinement, damage and placement.
 	return loss or (w > 1 and total > result.board_base)
@@ -88,6 +99,10 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 		attempted.append(0)
 		extracted.append(0)
 	var failed := 0
+	var ascents := 0
+	var breached := 0
+	var finale_ticks := 0
+	var overloads := 0
 	var anomalies := []
 	var gross := 0
 	var exit_gross := 0
@@ -107,7 +122,7 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 	var profile_ticks := 0
 	var profile_net := 0
 	var profile_gross := 0
-	var batch := mini(6, OS.get_processor_count()) * PROFILE_RUNS
+	var batch := mini(10, OS.get_processor_count()) * PROFILE_RUNS
 	var results := []
 	for start in range(0, runs, batch):
 		var threads := []
@@ -133,16 +148,30 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 		var result: Dictionary = results[i]
 		var w: int = result.completed_waves
 		var loss: bool = result.outcome == "FAILED_VAULT_ONLY"
-		if w < 0 or w + int(loss) > n or (w == 0 and not loss):
+		var ascending: bool = result.finale_ticks > 0
+		var attempts := w + int(loss and not ascending)
+		if w < 0 or attempts > n or (w == 0 and not loss):
 			printerr("Invalid wave count at seed ", seed_value)
 			return false
+		if ascending != result.combat.extraction or (not ascending and not loss):
+			printerr("Invalid extraction phase at seed ", seed_value)
+			return false
+		if ascending:
+			ascents += 1
+			breached += int(loss)
+			finale_ticks += result.finale_ticks
+			if (w not in data.rules.extract_window_waves or result.finale_ticks > data.rules.extraction_duration_ticks
+					or (not loss and result.finale_ticks != data.rules.extraction_duration_ticks)):
+				printerr("Invalid extraction window or duration at seed ", seed_value)
+				return false
+		overloads += result.overloads
 		if loss:
 			failed += 1
 		else:
 			extracted[w - 1] += 1
 			exit_gross += result.earned_currency
 			exit_basis += result.board_base
-		for j in w + int(loss):
+		for j in attempts:
 			attempted[j] += 1
 		for j in w:
 			cleared[j] += 1
@@ -177,8 +206,10 @@ func _simulate(name: String, data: Dictionary, runs: int) -> bool:
 		conditional.append(_percent(cleared[j], attempted[j]))
 	print("[%s] N=%d clears=%s conditional=%s" % [name, runs, cleared, conditional])
 	print("  extracted=%s failed=%d (%s) gross/run=%.2f" % [extracted, failed, _percent(failed, runs), float(gross) / runs])
+	print("  ascents=%d breached=%d ascent_win=%s finale_ticks=%d overloads=%d" % [
+		ascents, breached, _percent(ascents - breached, ascents), finale_ticks, overloads])
 	if name == Bot.INSURANCE_FRAUD:
-		print("  W2 claims=%d paired W1 exit=%d" % [gross, _early_exits.reduce(func(a, b): return a + b, 0)])
+		print("  W2 claims=%d paired W2 exit=%d" % [gross, _early_exits.reduce(func(a, b): return a + b.payout, 0)])
 	else:
 		print("  successful exits=%d same board at 1x=%d" % [exit_gross, exit_basis])
 	print("  ticks=%d gross=%d net=%d gross/30min=%d net/30min=%d profile net P10/50/90=%s" % [
