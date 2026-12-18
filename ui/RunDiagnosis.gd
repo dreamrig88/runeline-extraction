@@ -27,7 +27,7 @@ static func describe(result: Dictionary, snapshot: Dictionary, modules: Dictiona
 			unpowered += 1
 	if result.outcome == "FAILED_VAULT_ONLY":
 		if unpowered > 0:
-			lines.append("供电断链 · %d 座炮台未接入灵石炉供能。检查相邻催化器。" % unpowered)
+			lines.append("供电断链 · %d 座炮台未接入灵石炉供能。检查催化器。" % unpowered)
 		if combat.breach_defense >= 55 or combat.breach_max_hp >= 1500:
 			lines.append("破甲 / 火力缺口 · 漏怪最高防御 %d，最高生命 %d。用破甲蚀刻仪或双催化夹击主炮。" % [
 				combat.breach_defense, combat.breach_max_hp])
@@ -70,7 +70,7 @@ static func card() -> PanelContainer:
 		var label := Label.new()
 		label.name = key
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.add_theme_font_size_override("font_size", 16)
+		label.add_theme_font_size_override("font_size", 18)
 		label.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 		label.add_theme_constant_override("line_spacing", 4)
 		column.add_child(label)
@@ -84,5 +84,6 @@ static func render(panel: PanelContainer, result: Dictionary, snapshot: Dictiona
 	box.border_width_left = 5
 	panel.add_theme_stylebox_override("panel", box)
 	var column := panel.get_child(0)
+	column.get_node("Title").add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON if failed else Color("705013"))
 	column.get_node("Title").text = "战局复盘    /    " + ("防线诊断" if failed else "护航档案")
 	column.get_node("Lines").text = "\n".join(describe(result, snapshot, modules, relics))

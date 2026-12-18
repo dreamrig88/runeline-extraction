@@ -17,6 +17,7 @@ var _reward_cards_box: VBoxContainer
 var _summary_panel: PanelContainer
 var _summary_title_lbl: Label
 var _summary_body_lbl: Label
+var _earnings: Label
 var _summary_hash_lbl: Label
 var _diagnosis: PanelContainer
 var _help_panel: PanelContainer
@@ -103,9 +104,17 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	_summary_title_lbl.add_theme_font_size_override("font_size", 24)
 	vb.add_child(_summary_title_lbl)
 
+	_earnings = Label.new()
+	_earnings.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_earnings.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 0, 10))
+	_earnings.add_theme_color_override("font_color", Color("d4a853"))
+	_earnings.add_theme_font_size_override("font_size", 26)
+	vb.add_child(_earnings)
+
 	_summary_body_lbl = Label.new()
+	_summary_body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary_body_lbl.add_theme_font_size_override("font_size", 16)
+	_summary_body_lbl.add_theme_font_size_override("font_size", 18)
 	_summary_body_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 	vb.add_child(_summary_body_lbl)
 
@@ -269,17 +278,19 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 			_summary_title_lbl.text = "深渊凯旋    /    EXTRACTED"
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_KLEIN)
 		"EXTRACTED_EARLY":
-			_summary_title_lbl.text = ("EXTRACTED // 无尽撤离 (W%d)" % cw) if cw >= 10 else "EXTRACTED // 安全撤离"
+			_summary_title_lbl.text = "安全撤离    /    EXTRACTED"
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 		_:
 			_summary_title_lbl.text = "城门失守    /    BREACHED"
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
 
-	_summary_body_lbl.text = "\n".join([
-		"肃清波次：第 %d 波%s" % [cw, "（无尽深渊）" if cw > 10 else ""],
-		("旧档结算 ×%.1f" % mult) if src.get("legacy_receipt", false) else ("保险抢救 · 稳撤六成，基础估值封顶" if out == "FAILED_VAULT_ONLY" else "护航 ×%.1f   /   未护航 ×1" % mult),
-		"带出奇物：%d 件   /   深渊遗失：%d 件" % [sec, lost],
-		"本局实得灵髓：+%d" % earn,
-	])
+	var rate := "护航 ×%.1f    /    未护航 ×1" % mult
+	if out == "FAILED_VAULT_ONLY":
+		rate = "保险抢救 · 稳撤六成，基础估值封顶"
+	if src.get("legacy_receipt", false):
+		rate = "旧档结算 ×%.1f" % mult
+	_earnings.text = "灵髓  +%d" % earn
+	_summary_body_lbl.text = "%s %d 波    /    带出 %d 件    /    遗失 %d 件\n%s" % [
+		"无尽已过" if cw > 10 else "已过", cw, sec, lost, rate]
 	Diagnosis.render(_diagnosis, src, snapshot, modules, relics)
 	_summary_hash_lbl.text = "DETERMINISTIC HASH // %s" % h

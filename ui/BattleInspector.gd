@@ -140,7 +140,7 @@ static func refresh_battle_header(
 
 	top_wave_lbl.text = (" ∞ W%d // 无尽 " % wave) if endless else (" STAGE %02d/10 · %s " % [wave, wave_name])
 	top_hp_lbl.text = "城门  %d / %d" % [maxi(0, hp), max_hp]
-	top_mult_lbl.text = "护航×%.1f → 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
+	top_mult_lbl.text = "首波撤离 ×1" if completed == 0 else "护航×%.1f → 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
 
 	var is_prep := (phase == "PREP")
 	var bps: Array = snapshot.get("blueprints", [[], [], []])

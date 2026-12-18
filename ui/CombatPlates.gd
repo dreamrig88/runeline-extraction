@@ -112,14 +112,22 @@ func _draw_enemy_meter(e: Dictionary, anchor: Vector2, title: String, font: Font
 	var right := 20.0 if int(e.slow_milli) > 0 else 10.0
 	var lower_bound := 40.0 if _boss.is_empty() else 78.0
 	var box := Rect2(x - left, maxf(lower_bound, roundf(anchor.y) - top), width + left + right, top + height + 5)
-	# A nearer wave may overlap a distant one. Stack adjacent bars before placing popups.
-	for attempt in range(used.size() + 1):
-		var previous_y := box.position.y
-		for prev in used:
-			if prev.intersects(box):
-				box.position.y = maxf(lower_bound, prev.position.y - box.size.y - 1)
-		if box.position.y == previous_y:
+	# Try above first. Under a Boss banner, continue below the original row
+	# instead of pinning successive labels to the same top edge.
+	var initial_y := box.position.y
+	for direction in [-1, 1]:
+		box.position.y = initial_y
+		for attempt in range(used.size() + 1):
+			var previous_y := box.position.y
+			for prev in used:
+				if prev.intersects(box):
+					box.position.y = prev.position.y - box.size.y - 1 if direction < 0 else prev.end.y + 1
+			if box.position.y == previous_y:
+				break
+		if box.position.y >= lower_bound and box.end.y <= size.y:
 			break
+	if box.end.y > size.y:
+		return
 	used.append(box)
 	var y := box.position.y + top
 	var ratio := float(e.hp) / float(e.max_hp)
