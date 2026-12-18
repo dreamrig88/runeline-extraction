@@ -67,3 +67,31 @@ func test_mixed_cargo_escort_forecast_and_hash() -> bool:
 	var now := world.build_forecast()
 	send("EXTRACT")
 	return world.summary.earned_currency == now.extract and now.extract == 832
+
+
+func test_legacy_empty_receipts_retain_their_issued_rates() -> bool:
+	for failure in [false, true]:
+		setup()
+		world._legacy_commands = 20
+		advance()
+		if failure:
+			send("REMOVE_ITEM", {"from_cell": 19})
+			fight()
+		else:
+			send("EXTRACT")
+		var save := world.export_save_v3(123)
+		save.active_run.erase("legacy_commands")
+		save.active_run.state_hash = world.compute_state_hash(true)
+		save.save_version = 2
+		save.data_version = "2.0.0"
+		save.erase("checksum")
+		save.checksum = SimWorld._fnv1a64(JSON.stringify(save, "", true))
+		setup(false)
+		if not world.import_save_v1(save).ok or not world.summary.legacy_receipt:
+			return false
+		if world.summary.earned_currency != 0 or world.summary.multiplier_milli != (1000 if failure else 700):
+			return false
+		var receipt := world.summary.duplicate(true)
+		if not world.import_save_v1(world.export_save_v3(124)).ok or world.summary != receipt:
+			return false
+	return true

@@ -14,6 +14,8 @@ static func rescue(base: int, escorts: int, rate: int, rules: Dictionary) -> int
 static func settle(dag: GridDag, grid: Array, bench: Array, failed: bool, rate: int, legacy: bool) -> Dictionary:
 	var rules := dag._rules
 	var multiplier: int = rules.failed_vault_multiplier_milli if failed else rate
+	if legacy:
+		multiplier = 1000 if failed else (700 if rate == 1000 else rate)
 	var secured := []
 	var lost := []
 	var payouts := []
@@ -31,7 +33,6 @@ static func settle(dag: GridDag, grid: Array, bench: Array, failed: bool, rate: 
 		var amount := rescue(base, item.escort_waves, rate, rules) if failed else extract(base, item.escort_waves, rate, rules)
 		# Honor an already-issued V2 receipt. Preserve its once-per-basket rounding.
 		if legacy:
-			multiplier = 1000 if failed else (700 if rate == 1000 else rate)
 			old_base += base
 			amount = old_base * multiplier / GridDag.SCALE - total
 		total += amount

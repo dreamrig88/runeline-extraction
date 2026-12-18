@@ -6,7 +6,7 @@ SSOT 配置表与契约自动化检验脚本（v2.1.0 — Phase 2A 全量强检�
 2. 6 位分段 ID 合规与全局主键唯一（永不冲突）
 3. 严禁在仿真数值字段中出现浮点数（强制整数/千分位定点数）
 4. 主外键存在性校验（模块/货币/奇物/奇物池/敌人/波次/双升级线）
-5. 契约结构强约束校验（命令枚举与定义对齐、allOf 写命令 seq>=1、事件必选错误码、SaveV2 兼容 v1）
+5. 契约结构强约束校验（命令枚举与定义对齐、allOf 写命令 seq>=1、事件必选错误码、SaveV3 兼容 V1/V2）
 6. 空间扩容严格超集单调性（3x3 ⊂ 5x3 ⊂ 7x4 ⊂ 8x6）与波次/无尽规则不变量
 """
 
@@ -307,6 +307,14 @@ def main() -> int:
         and 0 < rules.get("failed_vault_multiplier_milli", 0) <= 600
     ):
         fail(errors, "护航倍率须从 1 倍递增，临装只取基础，保险最多六成")
+    # Numeric references in the player-facing contract must follow the six tables.
+    contract_path = CONTRACTS_DIR / "README.md"
+    contract_text = contract_path.read_text(encoding="utf-8") if contract_path.is_file() else ""
+    campaign = ", ".join(f"W{i}={rate}" for i, rate in enumerate(rates, 1))
+    endless = f"mult(w) = {rates[-1]} + (w - {len(waves)}) * {rules['endless_mult_step_milli']}" if rates else ""
+    cap = str(rules["endless_mult_cap_milli"])
+    if campaign not in contract_text or endless not in contract_text or f"封顶 `{cap}`" not in contract_text:
+        fail(errors, "contracts/README.md 战役或无尽撤离倍率与 rules.json 不一致")
     if sum(m["offer_weight"] > 0 for m in modules if not m["deprecated"]) < rules["reward_offer_count"]:
         fail(errors, "正权重模块不足以无放回抽取奖励")
 
