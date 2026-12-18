@@ -110,7 +110,7 @@ func present(step: int, targets: Array[Control], anchor: Control, board: RuneGri
 		2:
 			_body.text = "灵石炉给相邻催化器供能。炮台同时连上棱镜和调谐器，增伤与急速一起生效。"
 		3:
-			_body.text = "轻点任一通电格，让炮台过载。热量过高会熔断。奇物随阵赢一波可享护航倍率，过 W2 后守住 20 秒即可归航。"
+			_body.text = "进入自由交火后，轻点通电格让炮台过载。高热时再按会熔断。奇物随阵赢一波可享护航倍率，过 W2 后坚守 20 秒即可归航。"
 	show()
 	_card.reset_size()
 	_strip.queue_redraw()

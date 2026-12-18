@@ -29,7 +29,8 @@ func sync(snapshot: Dictionary) -> void:
 	_snapshot = snapshot
 	visible = snapshot.phase == "COMBAT"
 	_blueprints.visible = not visible
-	if not visible:
+	# A denial must never mask a newly actionable thermal warning.
+	if not visible or snapshot.overload_risky or (snapshot.overload_cooldown_left == 0 and _denial == "OVERLOAD_COOLDOWN"):
 		_remaining = 0
 		set_process(false)
 	queue_redraw()
@@ -37,7 +38,7 @@ func sync(snapshot: Dictionary) -> void:
 func handle_rejection(p: Dictionary) -> bool:
 	if not visible or not DENIAL.has(p.code):
 		return false
-	_denial = DENIAL[p.code]
+	_denial = p.code
 	_remaining = 0.8
 	set_process(true)
 	queue_redraw()
@@ -79,7 +80,7 @@ func _draw() -> void:
 	elif _snapshot.total_dps_milli == 0:
 		status = "未接通炮台"
 	if _remaining > 0 and not active and _snapshot.overload_offline_cell < 0:
-		status = _denial
+		status = DENIAL[_denial]
 		status_color = ALERT
 	var font := get_theme_default_font()
 	draw_rect(Rect2(Vector2.ZERO, size), INK)

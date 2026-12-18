@@ -256,6 +256,19 @@ func defend_return(main: Control, mobile: bool) -> bool:
 		await main.get_tree().process_frame
 	if not _tap_overload(main, mobile):
 		return false
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 80})
+	_tap(_cell(19))
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 79})
+	var before: int = sim.last_seq
+	_tap(_cell(19))
+	if sim.last_seq != before:
+		return _fail("Premature tap bypassed the cooldown")
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
+	if not main._last_snapshot.overload_risky or main._overload._remaining > 0:
+		return _fail("Stale denial obscures the third-tap burnout warning")
+	_tap(_cell(19))
+	if main._last_snapshot.overload_offline_cell != 11 or _board._juice._offline != 11:
+		return _fail("No visible burnout on the lowest-tier cell")
 	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1200})
 	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
 	if main._extract_btn.disabled or not main._extract_btn.text.contains("启动归航"):
