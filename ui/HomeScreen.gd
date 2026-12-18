@@ -118,7 +118,7 @@ func _build_strips() -> void:
 	_utility(right, manual, "档案手册", 86)
 	_utility(right, mute, "音效开", 76)
 	add_child(_status)
-	_status.text = "TERMINAL // RUNELINE-09 · BUILD v2.0"
+	_status.text = "TERMINAL // RUNELINE-09 · BUILD v" + SimWorld.VERSION
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ThemeFactory.heading(_status, 10, 1)
 	_status.add_theme_color_override("font_color", Color("273452"))

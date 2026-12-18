@@ -68,6 +68,8 @@ func _exercise_ui() -> bool:
 		return false
 	if not _assert_ok(main._hub_cover_tex != null and main._hub_cover_tex.texture != null, "HUB cover texture missing"):
 		return false
+	if not _assert_ok(main._hub_view._status.text.ends_with("v" + main._last_snapshot.contract_version), "Home build tag differs from contract"):
+		return false
 	if not _assert_ok(main._hub_view.stage != null and main._hub_view.stage.get_layer_textures().size() == 4, "HomeParallaxStage 4 layers missing"):
 		return false
 	if not _assert_ok(main._transition != null, "TransitionDirector missing"):
