@@ -1,28 +1,41 @@
-extends RefCounted
-## Enemy animation and overprint. All positions are visual, independent of the fixed-step world.
-
-const BLUE := Color("0e2eff")
-const GOLD := Color("ecbf62")
+extends Control
+## One sprite per live actor, pooled in drawing order. The parent draws shadows and
+## barriers, then these sprites draw behind this control's VFX, meters and warnings.
 const FLASH := preload("res://assets/shaders/combat_flash.gdshader")
-var _material := ShaderMaterial.new()
-var _flashes: Array[Sprite2D] = []
+const THREAT := CombatVfxSystem.THREAT
+const FROST := CombatVfxSystem.FROST
+const EMBER := CombatVfxSystem.EMBER
+
+var _actors: Array[Sprite2D] = []
+var _meters: Array[Dictionary] = []
+var _boss := {}
 var _used := 0
 
 func _init() -> void:
-	_material.shader = FLASH
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func prepare_hit(stage: Control, count: int) -> void:
-	while _flashes.size() < mini(count, 32):
+func reserve(count: int) -> void:
+	while _actors.size() < count:
 		var sprite := Sprite2D.new()
-		sprite.material = _material
-		sprite.visible = false
-		stage.add_child(sprite)
-		_flashes.append(sprite)
+		var print_ink := ShaderMaterial.new()
+		print_ink.shader = FLASH
+		print_ink.set_shader_parameter("threat", THREAT)
+		print_ink.set_shader_parameter("ink", ThemeFactory.COL_INK)
+		sprite.material = print_ink
+		sprite.show_behind_parent = true
+		sprite.hide()
+		add_child(sprite)
+		_actors.append(sprite)
 
 func begin_frame() -> void:
-	for index in _used:
-		_flashes[index].hide()
+	_boss = {}
+	_meters.clear()
 	_used = 0
+
+func end_frame() -> void:
+	for index in range(_used, _actors.size()):
+		_actors[index].hide()
+	queue_redraw()
 
 static func extent(e: Dictionary) -> float:
 	match int(e.enemy_id):
@@ -32,8 +45,8 @@ static func extent(e: Dictionary) -> float:
 		400007: return 78.0
 	return 116.0 if e.is_elite else 88.0
 
-func draw(stage: Control, tex: Texture2D, e: Dictionary, base: Vector2, shake: Vector2, t: float, stage_sc := 1.0) -> Rect2:
-	var side := extent(e) * stage_sc
+func place(stage: Control, tex: Texture2D, e: Dictionary, base: Vector2, shake: Vector2, t: float) -> void:
+	var side := extent(e) * CombatStageRenderer.stage_scale(stage.size)
 	var flying := int(e.enemy_id) in [400003, 400004, 400006, 400008, 400010]
 	var speed := float(e.speed) * (1.0 - float(e.slow_milli) * 0.001) / 40.0
 	var phase := t * (2.8 + speed) + float(e.phase)
@@ -48,23 +61,22 @@ func draw(stage: Control, tex: Texture2D, e: Dictionary, base: Vector2, shake: V
 		_orbits(stage, pos, side * 0.43, t)
 	if int(e.defense) >= 55:
 		_barrier(stage, pos, side * 0.46, t, hit)
-	stage.draw_set_transform(shake + pos, lean, scale)
-	var rect := Rect2(-Vector2.ONE * side * 0.5, Vector2.ONE * side)
-	var tint := Color("95cbff") if int(e.slow_milli) > 0 else Color.WHITE
-	stage.draw_texture_rect(tex, rect, false, tint)
-	if hit > 0 and _used < _flashes.size():
-		var flash := _flashes[_used]
-		_used += 1
-		flash.texture = tex
-		flash.position = shake + pos
-		flash.scale = scale * side / tex.get_width()
-		flash.rotation = lean
-		flash.self_modulate.a = hit * hit * (0.68 if e.boss else 0.90)
-		flash.show()
-	stage.draw_set_transform(shake, 0, Vector2.ONE)
 	if int(e.slow_milli) > 0:
-		stage.draw_arc(pos, side * 0.47, t, t + TAU, 7, BLUE, 2, true)
-	return Rect2(pos - Vector2(side * 0.5, side * 0.42), Vector2.ONE * side)
+		var radius := side * 0.48
+		stage.draw_arc(pos, radius, t, t + TAU, 7, Color(ThemeFactory.COL_INK, 0.76), 4, true)
+		stage.draw_arc(pos, radius, t, t + TAU, 7, FROST, 2.5, true)
+	var actor := _actors[_used]
+	_used += 1
+	actor.texture = tex
+	actor.position = shake + pos
+	actor.scale = scale * side / tex.get_width()
+	actor.rotation = lean
+	actor.material.set_shader_parameter("flash", hit * hit * (0.68 if e.boss else 0.90))
+	actor.show()
+	if e.boss:
+		_boss = e
+	else:
+		_meters.append({"enemy": e, "anchor": actor.position - Vector2(0, side * 0.42 + 11)})
 
 static func _barrier(stage: Control, pos: Vector2, r: float, t: float, hit: float) -> void:
 	var strength := 0.56 + sin(t * 3) * 0.14 + hit * 0.3
@@ -74,17 +86,119 @@ static func _barrier(stage: Control, pos: Vector2, r: float, t: float, hit: floa
 		var right := Vector2.from_angle(a + 0.34)
 		var points := PackedVector2Array([pos + left * r, pos + right * r,
 			pos + right * (r - 7), pos + left * (r - 3)])
-		stage.draw_colored_polygon(points, Color(BLUE, strength * 0.34))
-		stage.draw_line(points[0], points[1], Color(Color.WHITE, strength), 4, true)
-		stage.draw_line(points[0], points[1], Color(BLUE, strength), 2, true)
+		stage.draw_colored_polygon(points, Color(THREAT, strength * 0.60))
+		stage.draw_line(points[0], points[1], Color(ThemeFactory.COL_INK, strength), 5, true)
+		stage.draw_line(points[0], points[1], Color(THREAT, strength), 3, true)
 
 static func _orbits(stage: Control, center: Vector2, radius: float, t: float) -> void:
 	for ring in 2:
 		var start := t * (0.59 if ring else -0.38)
 		var r := radius + ring * 8.0
-		var color := GOLD if ring else BLUE
+		var color := EMBER if ring else THREAT
 		for segment in 4:
 			var angle := start + segment * PI / 2
 			stage.draw_arc(center, r, angle, angle + 1.32, 28, color, 1.6, true)
 			var star := center + Vector2.from_angle(angle) * r
 			CombatVfxSystem.draw_cross_flare(stage, star, 8, 5, color)
+
+func _draw_enemy_meter(e: Dictionary, anchor: Vector2, title: String, font: Font, used: Array[Rect2]) -> void:
+	var elite := bool(e.is_elite)
+	var width := 58.0 if elite else 40.0
+	var height := 6.0 if elite else 4.0
+	var x := clampf(roundf(anchor.x - width * 0.5), 17, size.x - width - 20)
+	var label := elite and int(e.enemy_id) != 400008
+	var top := 21.0 if label else 5.0
+	var left := 16.0 if int(e.defense) >= 15 else 10.0
+	var right := 20.0 if int(e.slow_milli) > 0 else 10.0
+	var lower_bound := 40.0 if _boss.is_empty() else 78.0
+	var box := Rect2(x - left, maxf(lower_bound, roundf(anchor.y) - top), width + left + right, top + height + 5)
+	# A nearer wave may overlap a distant one. Stack adjacent bars before placing popups.
+	for attempt in range(used.size() + 1):
+		var previous_y := box.position.y
+		for prev in used:
+			if prev.intersects(box):
+				box.position.y = maxf(lower_bound, prev.position.y - box.size.y - 1)
+		if box.position.y == previous_y:
+			break
+	used.append(box)
+	var y := box.position.y + top
+	var ratio := float(e.hp) / float(e.max_hp)
+	var trail := float(e.prev_hp_visual) / float(e.max_hp)
+	var origin := Vector2(x, y)
+	var ink := ThemeFactory.COL_INK
+	var paper := ThemeFactory.COL_PAPER_CARD
+	var frame := PackedVector2Array([
+		origin + Vector2(-1, -2), origin + Vector2(width + 5, -2),
+		origin + Vector2(width + 1, height + 2), origin + Vector2(-5, height + 2),
+		origin + Vector2(-1, -2)])
+	draw_colored_polygon(frame, ink)
+	draw_polyline(frame, paper, 1)
+	draw_rect(Rect2(x, y, width, height), Color("555967"))
+	if trail > ratio:
+		draw_rect(Rect2(x, y, width * trail, height), Color.WHITE)
+	draw_rect(Rect2(x, y, width * ratio, height), THREAT)
+	if int(e.defense) >= 15:
+		var shield := origin + Vector2(-10, height * 0.5)
+		var pip := PackedVector2Array()
+		for p in [Vector2(-5, -6), Vector2(5, -6), Vector2(4, 2), Vector2(0, 6), Vector2(-4, 2), Vector2(-5, -6)]:
+			pip.append(shield + p)
+		draw_colored_polygon(pip, THREAT)
+		draw_polyline(pip, ink, 1.5)
+		draw_line(shield + Vector2(0, -4), shield + Vector2(0, 2), paper, 1.5)
+	if int(e.slow_milli) > 0:
+		_draw_frost(origin + Vector2(width + 11, height * 0.5))
+	if label:
+		var tag := Rect2(x - 9, y - 20, width + 18, 16)
+		draw_rect(tag, ink)
+		draw_string(font, tag.position + Vector2(0, 12), title, HORIZONTAL_ALIGNMENT_CENTER, int(tag.size.x), 11, paper)
+
+func _draw_frost(center: Vector2) -> void:
+	draw_circle(center, 8, ThemeFactory.COL_INK)
+	draw_circle(center, 6.5, FROST)
+	for i in 3:
+		var ray := Vector2.from_angle(i * PI / 3) * 5.0
+		draw_line(center - ray, center + ray, ThemeFactory.COL_INK, 1.5)
+
+func _draw_boss_banner(boss: Dictionary, title: String, font: Font, warning: float, gate: float) -> void:
+	var w := minf(448.0, size.x * (0.70 if CombatStageRenderer.stage_scale(size) < 0.85 else 0.72))
+	var origin := Vector2(roundf(maxf(size.x * gate + 14.0, (size.x * (1.0 + gate) - w) * 0.5)), 8 if CombatStageRenderer.stage_scale(size) < 0.85 else 12)
+	var box := Rect2(origin, Vector2(w, 60))
+	draw_rect(Rect2(origin + Vector2(3, 3), box.size), THREAT)
+	draw_rect(box, ThemeFactory.COL_INK)
+	draw_string(font, origin + Vector2(12, 22), title, HORIZONTAL_ALIGNMENT_LEFT, 155, 17, Color.WHITE)
+	draw_string(font, origin + Vector2(10, 22), "%d / %d" % [boss.hp, boss.max_hp], HORIZONTAL_ALIGNMENT_RIGHT, int(w - 22), 14, EMBER)
+	if int(boss.slow_milli) > 0:
+		_draw_frost(origin + Vector2(136, 16))
+	var track := Rect2(origin + Vector2(12, 30), Vector2(w - 24, 8))
+	CombatStageRenderer.draw_meter(self, track, float(boss.hp) / boss.max_hp, float(boss.prev_hp_visual) / boss.max_hp, THREAT)
+	for n in range(1, 12):
+		draw_rect(Rect2(track.position + Vector2(n * track.size.x / 12, 0), Vector2(2, 8)), ThemeFactory.COL_INK)
+	var warning_text := "首领来袭  /  ABYSSAL BOSS" if warning > 0 else "DEEP SIGNAL  /  ABYSSAL BOSS"
+	if warning > 0:
+		draw_rect(Rect2(origin.x, origin.y + 41, w, 19), THREAT)
+		var sweep := (1.0 - warning / 1.7) * w
+		draw_rect(Rect2(origin.x + sweep, origin.y + 41, 3, 19), EMBER)
+	draw_string(font, origin + Vector2(12, 55), warning_text, HORIZONTAL_ALIGNMENT_LEFT, int(w - 24), 12, Color.WHITE)
+
+func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: float, gate: float) -> void:
+	var font := get_theme_default_font()
+	if not font:
+		return
+	var used: Array[Rect2] = []
+	for meter in _meters:
+		_draw_enemy_meter(meter.enemy, meter.anchor, defs[meter.enemy.enemy_id].name, font, used)
+	vfx.draw_popups(self, font, used)
+	if not _boss.is_empty() and int(_boss.hp) > 0:
+		_draw_boss_banner(_boss, defs[_boss.enemy_id].name, font, warning, gate)
+		return
+	draw_set_transform(Vector2(ceilf(size.x * gate), 0), 0, Vector2.ONE)
+	var state_tag := "L I V E    /    轨道激光阵列交火中" if combat else "S T A N D B Y    /    城门整备中"
+	var tag_bg := CombatVfxSystem.ALLY if combat else ThemeFactory.COL_PAPER_CARD
+	var tag_fg := ThemeFactory.COL_WHITE if combat else ThemeFactory.COL_INK
+	var bw := minf(244.0, maxf(188.0, size.x * (1.0 - gate) - 24.0))
+	draw_rect(Rect2(14, 14, bw, 24), ThemeFactory.COL_INK, true)
+	draw_rect(Rect2(11, 11, bw, 24), tag_bg, true)
+	draw_rect(Rect2(11, 11, bw, 24), ThemeFactory.COL_INK, false, 1.5)
+	draw_rect(Rect2(11, 11, 5, 24), ThemeFactory.COL_INK if combat else CombatVfxSystem.ALLY, true)
+	draw_string(font, Vector2(22, 27), state_tag, HORIZONTAL_ALIGNMENT_LEFT, int(bw - 28.0), 11 if bw < 220.0 else 12, tag_fg)
+	ThemeFactory.registration(self, Vector2(bw - 3.0, 23), tag_fg)

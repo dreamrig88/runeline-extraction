@@ -3,7 +3,11 @@ extends RefCounted
 ## Combat particles, laser beams, lightning chains, impact rings, slashes, flares, and popups (M1-5).
 
 const MAX_PARTICLES := 380
-
+const ALLY := Color("0e2eff")
+const THREAT := Color("d92b3a")
+const RELIC := Color("d4a853")
+const FROST := Color("2ec4d6")
+const EMBER := Color("ffcd78")
 var echoes: Array[Dictionary] = []
 var beams: Array[Dictionary] = []
 var chains: Array[Dictionary] = []
@@ -69,7 +73,7 @@ func init_ambient_motes() -> void:
 			"vx": randf_range(0.010, 0.026),
 			"vy": randf_range(-0.014, -0.003),
 			"r": randf_range(1.2, 2.6),
-			"blue": randf() < 0.35,
+			"light": randf() < 0.35,
 			"alpha": randf_range(0.22, 0.55),
 		})
 
@@ -160,12 +164,11 @@ func add_beam(from_pos: Vector2, to_pos: Vector2, col: Color, width: float, shap
 		"max_ttl": ttl,
 		"width": width,
 		"shape": shape,
-		"dissipated": false,
 	}, 64)
 
 func shatter(pos: Vector2, tex: Texture2D, size: float) -> void:
 	_push_capped(echoes, {"pos": pos, "tex": tex, "size": size, "ttl": 0.27}, 16)
-	spawn_burst_dissipation(pos, ThemeFactory.COL_KLEIN, 12, 164, "dot")
+	spawn_burst_dissipation(pos, THREAT, 12, 164, "dot")
 
 func add_chain(pts: Array[Vector2], col: Color, ttl: float = 0.20) -> void:
 	_push_capped(chains, {"pts": pts, "color": col, "ttl": ttl, "max_ttl": ttl, "dissipated": false}, 24)
@@ -185,7 +188,7 @@ func add_damage(uid: int, pos: Vector2, amount: int, critical: bool) -> void:
 		if pop.uid == uid and pop.badge == critical and pop.ttl >= 0.24:
 			pop.amount += amount
 			return
-	add_popup(pos, "", ThemeFactory.COL_CRIMSON if critical else ThemeFactory.COL_INK, 0.43, 1.0, critical)
+	add_popup(pos, "", ALLY if critical else ThemeFactory.COL_INK, 0.43, 1.0, critical)
 	popups.back().uid = uid
 	popups.back().amount = amount
 
@@ -205,10 +208,8 @@ func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: 
 	for i in range(beams.size() - 1, -1, -1):
 		var b: Dictionary = beams[i]
 		b["ttl"] = float(b["ttl"]) - delta
-		if not bool(b["dissipated"]) and float(b["ttl"]) <= 0.0:
-			b["dissipated"] = true
-			spawn_line_dissipation(b["from_pos"], b["to_pos"], b["color"], 20, str(b["shape"]))
 		if float(b["ttl"]) <= 0.0:
+			spawn_line_dissipation(b["from_pos"], b["to_pos"], b["color"], 20, str(b["shape"]))
 			beams.remove_at(i)
 
 	for i in range(chains.size() - 1, -1, -1):
@@ -272,12 +273,12 @@ func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: 
 
 	if hp_ratio < 0.68 and randf() < delta * (4.5 if hp_ratio < 0.35 else 1.8):
 		var spos := Vector2(stage_size.x * gate_face_ratio + randf_range(-10.0, 12.0), stage_size.y * randf_range(0.32, 0.84))
-		spawn_burst_dissipation(spos, ThemeFactory.COL_CRIMSON if hp_ratio < 0.35 else ThemeFactory.COL_KLEIN, 2, 55.0, "square")
+		spawn_burst_dissipation(spos, THREAT if hp_ratio < 0.35 else ALLY, 2, 55.0, "square")
 
 func draw_dust(canvas: Control, stage_size: Vector2, gate_face_ratio: float) -> void:
 	for m in ambient_motes:
 		var pos := Vector2(stage_size.x * lerpf(gate_face_ratio + 0.04, 1.0, m.u), float(m.v) * stage_size.y)
-		var col := ThemeFactory.COL_KLEIN if bool(m.blue) else ThemeFactory.COL_INK
+		var col := Color.WHITE if bool(m.light) else ThemeFactory.COL_INK
 		var opacity := float(m.alpha) * sin(float(m.v) * PI)
 		canvas.draw_circle(pos, float(m.r) * 0.75, Color(col, opacity))
 		if float(m.r) > 2.0:
@@ -288,7 +289,7 @@ func draw_fx(canvas: Control) -> void:
 		var a := float(echo.ttl) / 0.27
 		var side := float(echo.size) * (1.23 - a * 0.23)
 		var corner: Vector2 = echo.pos - Vector2.ONE * side * 0.5
-		canvas.draw_texture_rect(echo.tex, Rect2(corner, Vector2.ONE * side), false, Color(0.16, 0.46, 1, a * 0.78))
+		canvas.draw_texture_rect(echo.tex, Rect2(corner, Vector2.ONE * side), false, Color(THREAT, a * 0.60))
 	for pt in dissipate_particles:
 		var a := clampf(float(pt["ttl"]) / float(pt["max_ttl"]), 0.0, 1.0)
 		var col: Color = pt["color"]
@@ -404,8 +405,7 @@ static func draw_cross_flare(canvas: Control, pos: Vector2, rx: float, ry: float
 	canvas.draw_line(pos - Vector2(0, ry), pos + Vector2(0, ry), Color.WHITE * Color(1, 1, 1, col.a), 1.4)
 	canvas.draw_circle(pos, 3.0, Color.WHITE * Color(1, 1, 1, col.a))
 
-func draw_popups(canvas: Control, font: Font) -> void:
-	var used: Array[Rect2] = []
+func draw_popups(canvas: Control, font: Font, used: Array[Rect2]) -> void:
 	# Resolve collisions after edge clamping, newest hit first.
 	for i in range(popups.size() - 1, -1, -1):
 		var pop: Dictionary = popups[i]
@@ -434,15 +434,15 @@ func draw_popups(canvas: Control, font: Font) -> void:
 					break
 			if free:
 				break
-		if not free or box.position.x < 8:
+		if not free or box.position.x < 8 or box.end.y > canvas.size.y:
 			continue
 		used.append(box)
 		pos = box.position + Vector2(5, fsz)
 		if bool(pop.get("badge", false)):
 			canvas.draw_rect(box, Color(ThemeFactory.COL_INK, a * 0.90), true)
 			canvas.draw_rect(Rect2(box.position, Vector2(3.0, box.size.y)), Color(col, a), true)
-			canvas.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, Color(Color.WHITE, a))
+			canvas.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, int(width), fsz, Color(col if col == RELIC else Color.WHITE, a))
 		else:
 			for off in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
-				canvas.draw_string(font, pos + off, txt, HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, Color(0.96, 0.96, 0.94, a * 0.92))
-			canvas.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, 260, fsz, col * Color(1, 1, 1, a))
+				canvas.draw_string(font, pos + off, txt, HORIZONTAL_ALIGNMENT_LEFT, int(width), fsz, Color(0.96, 0.96, 0.94, a * 0.92))
+			canvas.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, int(width), fsz, col * Color(1, 1, 1, a))

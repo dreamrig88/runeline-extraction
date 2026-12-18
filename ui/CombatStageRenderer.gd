@@ -32,14 +32,14 @@ static func draw_engraving(canvas: Control, horizon: float, anim_time: float) ->
 	var center := Vector2(sz.x * 0.44 + cos(anim_time * 0.16) * 18, horizon * 0.54 + sin(anim_time * 0.23) * 6)
 	var radius := minf(horizon * 0.39, sz.x * 0.20)
 	var angle := anim_time * 0.085
-	var copper := Color("ceaf75", 0.40)
-	var blue := Color(ThemeFactory.COL_KLEIN, 0.66)
+	var copper := Color("968e80", 0.35)
+	var orbit_ink := Color(ThemeFactory.COL_INK_SOFT, 0.30)
 	for scale_factor: float in [0.68, 0.95, 1.0]:
 		canvas.draw_arc(center, radius * scale_factor, 0, TAU, 96, copper, 1, true)
 	for orbit in 3:
 		var start := angle + orbit * TAU / 3
-		canvas.draw_arc(center, radius * 1.04, start, start + 0.79, 28, blue, 2, true)
-		ThemeFactory.registration(canvas, center + Vector2.from_angle(start) * radius * 1.04, blue, 4)
+		canvas.draw_arc(center, radius * 1.04, start, start + 0.79, 28, orbit_ink, 2, true)
+		ThemeFactory.registration(canvas, center + Vector2.from_angle(start) * radius * 1.04, orbit_ink, 4)
 	for i in 48:
 		var radial := Vector2.from_angle(i * TAU / 48 - angle * 0.5)
 		var tip := center + radial * radius
@@ -79,16 +79,23 @@ static func draw_causeway(canvas: Control, plate: Texture2D, horizon: float, sky
 		var x := lerpf(42, limit - 72, i / 24.0)
 		canvas.draw_line(Vector2(x, baseline), Vector2(x, baseline - (7 if i % 6 == 0 else 3)), Color(ThemeFactory.COL_INK, 0.5))
 
+	# Wash only the engraved middle ground, leaving the gate and actors at full contrast.
+	var sky := Color(ThemeFactory.COL_PAPER_CARD, 0.16)
+	var ground := Color(ThemeFactory.COL_PAPER_CARD, 0.24)
+	canvas.draw_polygon(PackedVector2Array([
+		Vector2(-10, -10), Vector2(sz.x + 10, -10), sz + Vector2(10, 10), Vector2(-10, sz.y + 10)
+	]), PackedColorArray([sky, sky, ground, ground]))
+
 static func draw_rift_portal(canvas: Control, spawn_x_ratio: float, anim_time: float) -> void:
 	var sz := canvas.size
 	var sc := stage_scale(sz)
 	var px := sz.x * spawn_x_ratio
 	var py := sz.y * 0.65
 	var pulse := 0.78 + 0.22 * sin(anim_time * 2.4)
-	canvas.draw_line(Vector2(px, sz.y * 0.10), Vector2(px, sz.y * 0.94), ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.45), 1.5)
-	canvas.draw_arc(Vector2(px, py), 46.0 * sc, PI * 0.55, PI * 1.45, 24, ThemeFactory.COL_KLEIN * Color(1, 1, 1, 0.72 * pulse), 2.0)
+	canvas.draw_line(Vector2(px, sz.y * 0.10), Vector2(px, sz.y * 0.94), CombatVfxSystem.THREAT * Color(1, 1, 1, 0.45), 1.5)
+	canvas.draw_arc(Vector2(px, py), 46.0 * sc, PI * 0.55, PI * 1.45, 24, CombatVfxSystem.THREAT * Color(1, 1, 1, 0.72 * pulse), 2.0)
 	canvas.draw_arc(Vector2(px, py), 30.0 * sc, PI * 0.58, PI * 1.42, 20, ThemeFactory.COL_INK * Color(1, 1, 1, 0.78), 1.5)
-	CombatVfxSystem.draw_cross_flare(canvas, Vector2(px, py), 18.0 * sc * pulse, 24.0 * sc * pulse, ThemeFactory.COL_KLEIN)
+	CombatVfxSystem.draw_cross_flare(canvas, Vector2(px, py), 18.0 * sc * pulse, 24.0 * sc * pulse, CombatVfxSystem.THREAT)
 
 static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	var sz := canvas.size
@@ -123,7 +130,7 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	])
 	canvas.draw_colored_polygon(top_poly, Color("151820"))
 	canvas.draw_polyline(top_poly, ThemeFactory.COL_INK, 2.0)
-	canvas.draw_line(Vector2(gx - 4.0, h * 0.18), Vector2(gx + gw - 6.0, h * 0.04), ThemeFactory.COL_KLEIN, 2.0)
+	canvas.draw_line(Vector2(gx - 4.0, h * 0.18), Vector2(gx + gw - 6.0, h * 0.04), CombatVfxSystem.ALLY, 2.0)
 
 	var bot_poly := PackedVector2Array([
 		Vector2(gx - 6.0, h * 0.87), Vector2(gx + gw, h * 0.85),
@@ -158,25 +165,25 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 			Vector2(gx - 4.0, h * 0.45), Vector2(gx + 16.0, h * 0.49),
 			Vector2(gx + 30.0, h * 0.44), Vector2(gx + 46.0, h * 0.51),
 		])
-		canvas.draw_polyline(fpts1, ThemeFactory.COL_CRIMSON if hp_ratio < 0.35 else ThemeFactory.COL_INK, 2.6)
+		canvas.draw_polyline(fpts1, CombatVfxSystem.THREAT if hp_ratio < 0.35 else ThemeFactory.COL_INK, 2.6)
 	if hp_ratio < 0.35:
 		var fpts2 := PackedVector2Array([
 			Vector2(gx - 4.0, h * 0.67), Vector2(gx + 18.0, h * 0.63),
 			Vector2(gx + 36.0, h * 0.72), Vector2(gx + 52.0, h * 0.68),
 		])
-		canvas.draw_polyline(fpts2, ThemeFactory.COL_CRIMSON, 3.0)
+		canvas.draw_polyline(fpts2, CombatVfxSystem.THREAT, 3.0)
 
 	for slot in range(3):
 		var my: float = h * muzzle_y_ratios[slot]
-		canvas.draw_line(Vector2(gx + 8.0, my), Vector2(sz.x, my), ThemeFactory.COL_KLEIN, 2.4)
-		canvas.draw_rect(Rect2(sz.x - 6.0, my - 4.0, 6.0, 8.0), ThemeFactory.COL_KLEIN, true)
+		canvas.draw_line(Vector2(gx + 8.0, my), Vector2(sz.x, my), CombatVfxSystem.ALLY, 2.4)
+		canvas.draw_rect(Rect2(sz.x - 6.0, my - 4.0, 6.0, 8.0), CombatVfxSystem.ALLY, true)
 
 
 	if wall_flash > 0.0:
-		canvas.draw_rect(Rect2(gx - 12.0, 0.0, gw + 12.0, h), ThemeFactory.COL_CRIMSON * Color(1, 1, 1, wall_flash * 0.85), true)
+		canvas.draw_rect(Rect2(gx - 12.0, 0.0, gw + 12.0, h), CombatVfxSystem.THREAT * Color(1, 1, 1, wall_flash * 0.85), true)
 	if wall_heal_flash > 0.0:
 		var sweep_y := lerpf(h, 0.0, 1.0 - wall_heal_flash / 0.55)
-		canvas.draw_rect(Rect2(gx - 8.0, sweep_y - 24.0, gw + 8.0, 48.0), ThemeFactory.COL_TEAL * Color(1, 1, 1, wall_heal_flash * 0.65), true)
+		canvas.draw_rect(Rect2(gx - 8.0, sweep_y - 24.0, gw + 8.0, 48.0), CombatVfxSystem.FROST * Color(1, 1, 1, wall_heal_flash * 0.65), true)
 
 	canvas.draw_set_transform(shake, 0, Vector2.ONE)
 	for slot in [0, 2, 1]:
@@ -211,7 +218,7 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	var recoil := muzzle_recoil[slot] * (16.0 if is_heavy else 10.0) * sc
 	var length := turret_lengths[slot] * sc
 	var charge := muzzle_charge[slot]
-	var blue := ThemeFactory.COL_KLEIN
+	var blue := CombatVfxSystem.ALLY
 	var r := (39.0 if is_heavy else 26.0) * sc
 	canvas.draw_circle(piv, r + 4, ThemeFactory.COL_INK)
 	canvas.draw_circle(piv, r + 2, ThemeFactory.COL_PAPER)
