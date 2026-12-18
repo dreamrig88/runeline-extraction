@@ -24,7 +24,7 @@ func invalidate() -> void:
 	_render_key = ""
 
 func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Callable) -> void:
-	var key_parts := PackedStringArray([str(is_prep), str(selected_bench_id), str(_grid_board.build_hints.hash())])
+	var key_parts := PackedStringArray([str(is_prep), str(_grid_board._combat), str(selected_bench_id), str(_grid_board.build_hints.hash())])
 	for b in bench:
 		key_parts.append("%d:%d:%d:%d" % [
 			int(b["instance_id"]), int(b["template_id"]),
@@ -44,7 +44,11 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 		if str(b.get("kind", "")) == "RELIC":
 			unplaced_relics += 1
 
-	if unplaced_relics > 0:
+	if _grid_board._combat:
+		_bench_hint_lbl.text = "  暂存栏  /  %02d      阵型锁定    ·    %d 件奇物留在暂存栏" % [bench.size(), unplaced_relics]
+		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK_SOFT)
+		_bench_hint_lbl.remove_theme_stylebox_override("normal")
+	elif unplaced_relics > 0:
 		_bench_hint_lbl.text = "  !   暂存栏  /  %02d      %d 件奇物未上阵    ·    放入阵眼后方可精炼与带出" % [bench.size(), unplaced_relics]
 		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
 		_bench_hint_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_CRIMSON_BG, ThemeFactory.COL_CRIMSON, 0, 0, 2))
@@ -59,7 +63,7 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size.y = 66
-		empty.text = "暂存栏空置    ·    点选阵眼组件后可卸回，或用鼠标右键直接收回"
+		empty.text = "暂存栏空置" if _grid_board._combat else "暂存栏空置    ·    点选阵眼组件后可卸回，或用鼠标右键直接收回"
 		empty.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
 		empty.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 4))
 		_bench_box.add_child(empty)

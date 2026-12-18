@@ -52,7 +52,7 @@ func _notification(what: int) -> void:
 func route(event: InputEvent, surface: Control, button: Button = null, item := {}) -> void:
 	# Godot can synthesize touch from mouse AND mouse from touch. Only consume
 	# the original stream; secondary fingers cannot release another drag.
-	if not _board._editable or event.device == InputEvent.DEVICE_ID_EMULATION:
+	if event.device == InputEvent.DEVICE_ID_EMULATION or (not _board._editable and (button or not _board._combat)):
 		return
 	var touch := event is InputEventScreenTouch or event is InputEventScreenDrag
 	if not touch and not (event is InputEventMouseButton or event is InputEventMouseMotion):
@@ -61,6 +61,9 @@ func route(event: InputEvent, surface: Control, button: Button = null, item := {
 	if _pointer != IDLE and _pointer != id:
 		return
 	var pos: Vector2 = _board.get_global_transform_with_canvas().affine_inverse() * (surface.get_global_transform_with_canvas() * event.position)
+	if _board._combat:
+		_route_overload(event, id, pos)
+		return
 	if event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT:
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and _pointer == IDLE and not button and not guided:
 			var hit := _board._hit_cell(pos)
@@ -91,6 +94,27 @@ func route(event: InputEvent, surface: Control, button: Button = null, item := {
 			_hover(pos)
 	elif _pointer == id:
 		_release(pos)
+
+func _route_overload(event: InputEvent, id: int, pos: Vector2) -> void:
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		if _pointer == id and pos.distance_to(_origin) > DRAG_THRESHOLD:
+			_moved = true
+		return
+	if event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	_board.accept_event()
+	if event.is_canceled():
+		cancel()
+	elif event.is_pressed() and _pointer == IDLE:
+		_pointer = id
+		_origin = pos
+		_pressed_cell = _board._hit_cell(pos)
+	elif not event.is_pressed() and _pointer == id:
+		var hit := _board._hit_cell(pos)
+		var tap := not _moved and hit == _pressed_cell and pos.distance_to(_origin) <= DRAG_THRESHOLD
+		cancel()
+		if tap and _board._grid_map.has(hit):
+			_board.overload_requested.emit(hit)
 
 func _motion(pos: Vector2) -> void:
 	var travel := pos - _origin

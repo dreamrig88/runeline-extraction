@@ -12,6 +12,10 @@ static func render_normal_telemetry(telemetry_lbl: RichTextLabel, snapshot: Dict
 	var ref_gain := int(snapshot.get("expected_refine_gain_value", 0))
 	var ins_cnt: int = (snapshot.get("insured_instance_ids", []) as Array).size()
 	var vault_cap := int(snapshot.get("safe_vault_slots", 2))
+	if snapshot.get("extraction_active", false):
+		telemetry_lbl.text = "[color=#0d0f14]基础 DPS %.1f[/color]   |   [color=#7d6822]负重 %d 件   /   保险 %d/%d[/color]" % [
+			dps, snapshot.extraction_load, ins_cnt, vault_cap]
+		return
 	telemetry_lbl.text = (
 		"[color=#0d0f14]DPS %.1f[/color] [color=#1430ff](溅射 %.1f)[/color]  |  "
 		+ "[color=#147a6a]下波精炼 +%d[/color]  |  [color=#7d6822]保险 %d/%d[/color]"
@@ -82,7 +86,7 @@ static func refresh_inspector(
 					var insured := bool(g.get("insured", false))
 					var can_ins := bool(rdef.get("insurable", true))
 					var tag := "碎裂折半" if bool(g.get("cracked", false)) else ("禁保" if not can_ins else ("已保险" if insured else "未保险"))
-					inspector_lbl.text = "【%s ★%d】护航 %d 波 · %s\n稳撤 +%d   %s" % [rdef.name, st, g.escort_waves, tag, val, "未护航按原值" if g.escort_waves == 0 else "已享护航倍率"]
+					inspector_lbl.text = "【%s ★%d】护航 %d 波 · %s\n归航估值 +%d   %s" % [rdef.name, st, g.escort_waves, tag, val, "未护航按原值" if g.escort_waves == 0 else "已享护航倍率"]
 					insure_btn.visible = is_prep and can_ins
 					insure_btn.text = "解保" if insured else "上保险锁"
 					remove_btn.visible = is_prep
@@ -101,6 +105,22 @@ static func refresh_inspector(
 
 	var paths := Guide.active(snapshot)
 	var build := "  +  ".join(paths) if not paths.is_empty() else "未通电 · 请连接产源、催化与炮台"
+	if snapshot.phase == "COMBAT":
+		var hint := "轻点任一通电格，强化同一路炮台。等热量下降后再按。"
+		if snapshot.overload_offline_cell >= 0:
+			hint = "模块过热离线，本波结束后自动恢复。"
+			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
+		elif snapshot.total_dps_milli == 0:
+			hint = "过载需要通电炮台。备战时检查产源与催化器。"
+		elif snapshot.overload_risky and snapshot.overload_charges > 0:
+			hint = "热量过高，等警告消失再按。熔断会让一件模块本波离线。"
+			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
+		elif snapshot.overload_ticks_left > 0:
+			hint = "白金支路已强化   /   冷却剩余 %.1fs" % (snapshot.overload_cooldown_left * 0.05) if snapshot.overload_charges > 0 else "白金支路已强化   /   最后一次过载"
+		elif snapshot.overload_charges == 0:
+			hint = "本场过载次数用尽。下次交战时重新充能。"
+		inspector_lbl.text = "%s\n%s" % [build, hint]
+		return
 	if not is_prep:
 		inspector_lbl.text = "阵型锁定    /    " + build
 		return
@@ -140,7 +160,10 @@ static func refresh_battle_header(
 
 	top_wave_lbl.text = (" ∞ W%d // 无尽 " % wave) if endless else (" STAGE %02d/10 · %s " % [wave, wave_name])
 	top_hp_lbl.text = "城门  %d / %d" % [maxi(0, hp), max_hp]
-	top_mult_lbl.text = "首波撤离 ×1" if completed == 0 else "护航×%.1f → 下波×%.1f" % [float(ext_m) / 1000.0, float(nxt_m) / 1000.0]
+	var finale: bool = snapshot.extraction_active
+	top_mult_lbl.text = "首个信标 W%d" % snapshot.next_extract_wave if completed == 0 else "护航×%.1f → 下波×%.1f" % [ext_m * 0.001, nxt_m * 0.001]
+	if finale:
+		top_mult_lbl.text = "护航倍率 ×%.1f" % (ext_m * 0.001)
 
 	var is_prep := (phase == "PREP")
 	var bps: Array = snapshot.get("blueprints", [[], [], []])
@@ -152,23 +175,27 @@ static func refresh_battle_header(
 
 	start_wave_btn.disabled = not is_prep
 	start_wave_btn.text = (("挑战无尽 W%d" % wave) if endless else ("DEPLOY // 第 %d 波" % wave)) if is_prep else "COMBAT // 交战中"
-	speed_btn.visible = (phase == "COMBAT")
-
-	var can_extract := is_prep and completed >= 1
+	speed_btn.visible = phase == "COMBAT" and not finale
+	var can_extract: bool = is_prep and snapshot.extract_available
 	var forecast: Dictionary = snapshot.get("forecast", {})
 	extract_btn.disabled = not can_extract
-	extract_btn.text = "过 W1 解锁撤离" if completed == 0 else "交战中 · 撤离锁定"
+	extract_btn.text = "撤离信标未开\n过 W%d 开启归航" % snapshot.next_extract_wave
 	extract_btn.tooltip_text = ""
 	start_wave_btn.tooltip_text = ""
-	start_wave_btn.add_theme_font_size_override("font_size", 14 if can_extract else 17)
-	if can_extract:
-		var count: int = forecast.get("values", {}).size()
+	start_wave_btn.add_theme_font_size_override("font_size", 14 if completed > 0 else 17)
+	if finale:
+		extract_btn.text = "归航已启动\n负重 %d 件奇物" % snapshot.extraction_load
+		start_wave_btn.text = "坚守城门  //  归航中"
+	elif phase == "COMBAT":
+		extract_btn.text = "交战中 · 撤离锁定"
+	elif is_prep and completed > 0:
+		var count: int = forecast.values.size()
 		var current: int = forecast.extract
 		var next: int = forecast.next
 		var rescue: int = forecast.vault
-		extract_btn.text = "稳撤  +%d\n带出 %d 件奇物" % [current, count]
-		start_wave_btn.text = "深潜 W%d · 预计 +%d\n增收 +%d  /  保底 +%d" % [wave, next, forecast.delta, rescue]
-		var tip := "稳撤 +%d，护航胜利预计 +%d（多 %d），失守抢救 +%d。" % [current, next, forecast.delta, rescue]
-		extract_btn.tooltip_text = tip + "\n仅带出阵眼奇物。未护航按原值，随阵获胜至少一波才享当期倍率。"
-		start_wave_btn.tooltip_text = tip + "\n按当前阵型无损过关并完成精炼估算，不含新掉落。失守仅保上锁奇物，按稳撤六成赔付，最高为基础估值。易碎品先折半。"
+		if can_extract:
+			extract_btn.text = "启动归航撤离\n守 20 秒 · 估值 +%d" % current
+			extract_btn.tooltip_text = "归航携带 %d 件奇物。负重会加速追兵，务必保留火力。\n未护航按原值，归航战不计护航波次。" % count
+		start_wave_btn.text = "深潜 W%d · 估值 +%d\n增收 +%d  /  保底 +%d" % [wave, next, forecast.delta, rescue]
+		start_wave_btn.tooltip_text = "按当前阵型无损过关并完成精炼估算，不含新掉落。\n下个信标在 W%d 后。失守仅保上锁奇物，按撤离估值六成赔付，最高为基础估值，易碎品先折半。" % snapshot.next_extract_wave
 	return {"wave": wave, "hp": hp, "max_hp": max_hp, "wave_name": wave_name, "bg_theme": bg_theme, "is_prep": is_prep}

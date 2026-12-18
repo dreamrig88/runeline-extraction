@@ -188,14 +188,19 @@ func _draw_boss_banner(boss: Dictionary, title: String, font: Font, warning: flo
 		draw_rect(Rect2(origin.x + sweep, origin.y + 41, 3, 19), EMBER)
 	draw_string(font, origin + Vector2(12, 55), warning_text, HORIZONTAL_ALIGNMENT_LEFT, int(w - 24), 12, Color.WHITE)
 
-func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: float, gate: float) -> void:
+func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: float, gate: float, ascent: RefCounted, t: float) -> void:
 	var font := get_theme_default_font()
 	if not font:
 		return
 	var used: Array[Rect2] = []
+	if ascent.active:
+		used.append(ascent.banner_rect(size).grow(5))
 	for meter in _meters:
 		_draw_enemy_meter(meter.enemy, meter.anchor, defs[meter.enemy.enemy_id].name, font, used)
 	vfx.draw_popups(self, font, used)
+	if ascent.active:
+		ascent.draw_banner(self, t)
+		return
 	if not _boss.is_empty() and int(_boss.hp) > 0:
 		_draw_boss_banner(_boss, defs[_boss.enemy_id].name, font, warning, gate)
 		return
@@ -210,3 +215,15 @@ func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: flo
 	draw_rect(Rect2(11, 11, 5, 24), ThemeFactory.COL_INK if combat else CombatVfxSystem.ALLY, true)
 	draw_string(font, Vector2(22, 27), state_tag, HORIZONTAL_ALIGNMENT_LEFT, int(bw - 28.0), 11 if bw < 220.0 else 12, tag_fg)
 	ThemeFactory.registration(self, Vector2(bw - 3.0, 23), tag_fg)
+
+static func draw_ground_shadows(stage: Control, enemies: Dictionary, shake: Vector2) -> void:
+	for enemy in enemies.values():
+		var airborne := int(enemy.enemy_id) in [400003, 400004, 400006, 400008, 400010]
+		var ground: Vector2 = stage._enemy_screen_pos(enemy)
+		var span := extent(enemy) * CombatStageRenderer.stage_scale(stage.size)
+		ground.y = stage.size.y * 0.72 if airborne else ground.y + span * 0.40
+		stage.draw_set_transform(shake + ground, 0.0, Vector2(1.0, 0.24))
+		stage.draw_circle(Vector2.ZERO, span * (0.36 if airborne else 0.42), Color(ThemeFactory.COL_INK, 0.21))
+		if not airborne:
+			stage.draw_circle(Vector2.ZERO, span * 0.28, Color(ThemeFactory.COL_INK, 0.30))
+	stage.draw_set_transform(shake, 0.0, Vector2.ONE)

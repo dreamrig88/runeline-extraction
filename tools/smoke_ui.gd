@@ -170,7 +170,7 @@ func _exercise_ui() -> bool:
 	if not await load("res://tools/smoke_touch.gd").new().exercise(main):
 		return false
 
-	# 5. Blueprint save/apply + GridJuiceLayer headless safety + CombatVfxSystem shake stability + W1 Combat -> REWARD -> EXTRACT -> HUB
+	# 5. Blueprint save/apply + GridJuiceLayer headless safety + CombatVfxSystem shake stability + W1/W2 -> REWARD -> EXTRACT -> COMBAT -> HUB
 	main._grid_board._juice.trigger_snap(19)
 	main._grid_board._juice.trigger_invalid(10)
 	if not _assert_ok(main._grid_board._juice._pulses.is_empty() and main._grid_board._juice._waves.is_empty(), "GridJuiceLayer must not accumulate FX in headless mode"):
@@ -201,7 +201,11 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "PREP" and not main._reward_overlay.visible, "Expected return to PREP after picking reward"):
 		return false
 
-	main._dispatch_write("CMD_EXTRACT", {})
+	# Freeze the host clock while issuing deterministic ticks through the real UI.
+	main.set_process(false)
+	var probe := load("res://tools/smoke_touch.gd").new() as RefCounted
+	if not await probe.defend_return(main, false):
+		return false
 	await process_frame
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "RUN_SUMMARY" and main._summary_overlay.visible, "Summary overlay should be visible in RUN_SUMMARY"):
 		return false
@@ -216,6 +220,18 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "HUB" and main._hub_view.visible, "Expected return to HUB after summary confirm"):
 		return false
 	if not _assert_ok(audio._bgm_mode == "home", "HUB should restore home music"):
+		return false
+
+	main._dispatch_write("CMD_START_RUN", {"run_seed": 2026121301})
+	main.size = Vector2(540, 960)
+	main._responsive.apply({"portrait": true}, main.size)
+	main._start_wave_btn.pressed.emit()
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1200})
+	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
+	main._dispatch_write("CMD_PLACE_ITEM", {"instance_id": 11, "target_cell": 26})
+	if not await probe.defend_return(main, true):
+		return false
+	if not _assert_ok(main._last_snapshot.summary.relics_secured == [11], "Portrait cargo receipt"):
 		return false
 
 	main.queue_free()

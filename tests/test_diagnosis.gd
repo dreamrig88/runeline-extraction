@@ -23,13 +23,34 @@ func test_unpowered_leak_and_uninsured_loss() -> bool:
 	return world.import_save_v1(saved).ok and _read() == report
 
 
+func test_extraction_breach_has_specific_diagnosis() -> bool:
+	setup()
+	advance()
+	place(11, 26)
+	send("TOGGLE_INSURE", {"cell": 26})
+	advance()
+	send("REMOVE_ITEM", {"from_cell": 19})
+	extract_and_defend()
+	if world.summary.outcome != "FAILED_VAULT_ONLY" or not world.summary.combat.extraction:
+		return false
+	var report := _read()
+	var saved := world.export_save_v3(8)
+	setup(false)
+	return report.contains("归航失守") and world.import_save_v1(saved).ok and _read() == report
+
+
 func test_success_uses_real_damage_and_payout_after_dismantling() -> bool:
 	setup()
 	advance()
 	place(11, 26)
 	advance()
-	send("REMOVE_ITEM", {"from_cell": 19})
+	# Remove one gun and keep the remaining branch online for the finale.
+	send("REMOVE_ITEM", {"from_cell": 12})
 	send("EXTRACT")
+	send("TRIGGER_OVERLOAD", {"cell": 19})
+	step(400)
+	if world.summary.outcome != "EXTRACTED_EARLY" or not world.summary.combat.extraction:
+		return false
 	var report := _read()
 	var item: Dictionary = world.summary.payouts[0]
 	if not report.contains("主导流派") or not report.contains("护航 1 波") or not report.contains(relic(item.template_id).name):

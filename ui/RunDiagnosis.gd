@@ -26,6 +26,13 @@ static func describe(result: Dictionary, snapshot: Dictionary, modules: Dictiona
 		if item.kind == "MODULE" and not item.active and int(modules[item.template_id].dag_tier) == 2:
 			unpowered += 1
 	if result.outcome == "FAILED_VAULT_ONLY":
+		if combat.get("extraction", false):
+			if snapshot.get("total_dps_milli", 0) == 0:
+				lines.append("归航失守 · 没有通电炮台。下次保留产源、催化器和炮台，再装奇物。")
+			elif snapshot.get("extraction_load", 0) > 0:
+				lines.append("归航失守 · 减少负重可减缓追兵。留一次过载应对最后 5 秒。")
+			else:
+				lines.append("归航失守 · 启动归航前补足火力，留一次过载应对最后 5 秒。")
 		if unpowered > 0:
 			lines.append("供电断链 · %d 座炮台未接入灵石炉供能。检查催化器。" % unpowered)
 		if combat.breach_defense >= 55 or combat.breach_max_hp >= 1500:
@@ -33,7 +40,7 @@ static func describe(result: Dictionary, snapshot: Dictionary, modules: Dictiona
 				combat.breach_defense, combat.breach_max_hp])
 		var lost: int = result.relics_lost.size()
 		if lost >= 2:
-			lines.append("贪婪失衡 · 损失 %d 件未保奇物。先锁高价件，城门告急时及时撤离。" % lost)
+			lines.append("贪婪失衡 · 损失 %d 件未保奇物。先锁高价件，趁城门稳固时归航。" % lost)
 		if lines.is_empty():
 			lines.append("防线告急 · 把群攻炮台接入疾风调谐器，优先清理冲到城门前的敌群。")
 		return lines

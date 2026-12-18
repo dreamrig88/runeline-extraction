@@ -11,6 +11,7 @@ var _current_bg_theme: String = "corridor"
 var _enemies: Dictionary = {}
 const Plates := preload("res://ui/CombatPlates.gd")
 var _plates := Plates.new()
+var ascent := preload("res://ui/Ascent.gd").new()
 var _boosts := {}
 var _boss_id := 400010
 var _signal := 0.0
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_vfx.init_ambient_motes()
 
 func configure(waves_data: Dictionary, rules_data: Dictionary) -> void:
+	ascent.configure(rules_data)
 	_enemy_defs.clear()
 	_enemy_textures.clear()
 	for e in waves_data.get("enemies", []):
@@ -113,7 +115,8 @@ func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
 		return 0.57
 	return 0.70 + float(uid % 3) * 0.075
 
-func sync_links(links: Array) -> void:
+func sync_links(links: Array, snapshot: Dictionary) -> void:
+	ascent.sync(snapshot)
 	_boosts.clear()
 	for link in links:
 		if link.kind == "BUFF_TURRET":
@@ -189,6 +192,9 @@ func apply_events(events: Array) -> void:
 		var etype: String = str(evt.get("type", ""))
 		var p: Dictionary = evt.get("payload", {})
 		match etype:
+			"EVT_OVERLOAD_TRIGGERED":
+				_trigger_hitstop(0.054, 0.14)
+				_vfx.add_kick(Vector2(-47, -8), 3.4, 0.18)
 			"EVT_ENEMY_SPAWNED":
 				_track_enemy(p)
 			"EVT_TURRET_FIRED":
@@ -247,8 +253,7 @@ func _handle_turret_fired(p: Dictionary) -> void:
 	var targets: Array = p.get("target_uids", [])
 	var dmgs: Array = p.get("damages", [])
 	var is_crit: bool = bool(p.get("is_crit", false))
-	var row := int(cell / 8)
-	var slot := 1 if (mid in [200205, 200206, 200202] or row in [2, 3]) else (0 if row <= 1 else 2)
+	var slot := CombatStageRenderer.turret_slot(cell, mid)
 
 	if targets.size() > 0 and _enemies.has(int(targets[0])):
 		var first_pos := _enemy_screen_pos(_enemies[int(targets[0])])
@@ -270,6 +275,9 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		200205: width = 5.4; shape = "shard"
 		200206: width = 5.6; shape = "shard"
 
+	if p.get("overloaded", false):
+		bcol = CombatVfxSystem.RELIC
+		width += 3.4
 	var boosted := int(_boosts.get(cell, 0))
 	width += minf(boosted * 1.25, 3.5)
 	var aim_dir := Vector2.from_angle(_muzzle_angle[slot])
@@ -397,14 +405,15 @@ func _draw() -> void:
 	CombatStageRenderer.draw_engraving(self, horizon, _anim_time)
 	CombatStageRenderer.draw_causeway(self, plate, horizon, sky_frac, 1.0 - GATE_FACE_RATIO)
 	draw_set_transform(_current_shake, 0, Vector2.ONE)
-	_draw_ground_shadows()
+	ascent.draw_light(self, _anim_time)
+	Plates.draw_ground_shadows(self, _enemies, _current_shake)
 	CombatStageRenderer.draw_rift_portal(self, SPAWN_X_RATIO, _anim_time)
 	CombatStageRenderer.draw_fortress_gate(self, {
 		"gate_face_ratio": 1.0 - GATE_FACE_RATIO, "muzzle_y_ratios": MUZZLE_Y_RATIOS, "turret_lengths": TURRET_LENGTHS,
 		"muzzle_angle": _muzzle_angle, "muzzle_recoil": _muzzle_recoil, "muzzle_charge": _muzzle_charge,
 		"wall_hp": _wall_hp, "wall_max_hp": _wall_max_hp, "wall_trail": _wall_trail,
 		"wall_flash": _wall_flash, "wall_heal_flash": _wall_heal_flash, "gate_color": _gate_color(),
-		"current_shake": _current_shake, "anim_time": _anim_time,
+		"current_shake": _current_shake, "anim_time": _anim_time, "charged_slots": ascent.charged_slots,
 	})
 	var ordered := _enemies.values()
 	ordered.sort_custom(func(a, b): return a.y_lane < b.y_lane)
@@ -418,17 +427,4 @@ func _draw_foreground() -> void:
 	_vfx.draw_fx(_plates)
 	_vfx.draw_dust(_plates, size, GATE_FACE_RATIO)
 	_plates.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-	_plates.draw_hud(_enemy_defs, _vfx, _in_combat, _signal, GATE_FACE_RATIO)
-
-func _draw_ground_shadows() -> void:
-	for uid in _enemies:
-		var enemy: Dictionary = _enemies[uid]
-		var airborne := int(enemy.enemy_id) in [400003, 400004, 400006, 400008, 400010]
-		var ground := _enemy_screen_pos(enemy)
-		var extent := Plates.extent(enemy) * CombatStageRenderer.stage_scale(size)
-		ground.y = size.y * 0.72 if airborne else ground.y + extent * 0.40
-		draw_set_transform(_current_shake + ground, 0.0, Vector2(1.0, 0.24))
-		draw_circle(Vector2.ZERO, extent * (0.36 if airborne else 0.42), Color(ThemeFactory.COL_INK, 0.21))
-		if not airborne:
-			draw_circle(Vector2.ZERO, extent * 0.28, Color(ThemeFactory.COL_INK, 0.30))
-	draw_set_transform(_current_shake, 0.0, Vector2.ONE)
+	_plates.draw_hud(_enemy_defs, _vfx, _in_combat, _signal, GATE_FACE_RATIO, ascent, _anim_time)

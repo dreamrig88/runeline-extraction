@@ -1,7 +1,7 @@
 extends Control
 ## 《灵纹产线：深渊撤离》深蓝互动(Bluepoch)杂志档案风 × 克莱因蓝版画重构版（1280x720 16:9）
 ## 左侧 59% 版画巨构长桥战场 + 左翼防御城门与大型科幻电磁激光巨炮 + 右侧 41% 城门后方档案阵眼蓝图
-## 底层 Contracts v2.1.0 仿真、SaveV3 持久化，兼容旧档。
+## 底层 Contracts v2.2.0 仿真、SaveV3 持久化，兼容旧档。
 
 const TICK_DURATION := 0.05
 
@@ -61,6 +61,7 @@ var _telemetry_lbl: RichTextLabel
 var _bp_save_btns: Array[Button] = []
 var _bp_load_btns: Array[Button] = []
 var _grid_board: RuneGridBoard
+var _overload := preload("res://ui/OverloadRibbon.gd").new()
 var _inspector_lbl: Label
 var _insure_btn: Button
 var _remove_btn: Button
@@ -179,10 +180,12 @@ func _handle_events(events: Array) -> void:
 	for evt in events:
 		var etype: String = str(evt.get("type", ""))
 		var p: Dictionary = evt.get("payload", {})
+		AudioManager.play_battle_event(etype, p)
 		match etype:
 			"EVT_COMMAND_REJECTED":
 				AudioManager.play_sfx("sfx_invalid")
-				_show_toast(str(p.get("detail", p.get("code", "操作被拒绝"))), 2.2)
+				if not _overload.handle_rejection(p):
+					_show_toast(str(p.get("detail", p.get("code", "操作被拒绝"))), 2.2)
 			"EVT_GRID_RECOMPUTED":
 				_last_links = p.get("links", [])
 			"EVT_BLUEPRINT_SAVED":
@@ -197,32 +200,12 @@ func _handle_events(events: Array) -> void:
 				_grid_board.clear_selection()
 				need_persist = true
 				_show_toast("已套用蓝图 %d（部署 %d / 跳过 %d）" % [int(p.get("slot", 0)) + 1, int(p.get("placed_count", 0)), int(p.get("skipped_count", 0))], 1.8)
-			"EVT_TURRET_FIRED":
-				var mid := int(p.get("module_id", 200201))
-				if bool(p.get("is_crit", false)):
-					AudioManager.play_sfx("sfx_crit", randf_range(0.95, 1.08), -5.0)
-				elif mid in [200202, 200205, 200206]:
-					AudioManager.play_sfx("sfx_fire_obelisk", randf_range(0.88, 1.08), -7.0)
-				else:
-					AudioManager.play_sfx("sfx_fire_ballista", randf_range(0.92, 1.15), -9.0)
-			"EVT_ENEMY_KILLED":
-				AudioManager.play_sfx("sfx_kill", randf_range(0.9, 1.15), -10.0)
-			"EVT_WALL_DAMAGED":
-				AudioManager.play_sfx("sfx_wall_hit", 1.0, 0.0)
-			"EVT_WALL_HEALED":
-				AudioManager.play_sfx("sfx_insure", 1.2, -3.0)
-			"EVT_RELIC_CRACKED":
-				AudioManager.play_sfx("sfx_invalid", 0.8, 1.0)
-			"EVT_RELIC_REFINED":
-				AudioManager.play_sfx("sfx_refine", 1.05, 0.5)
 			"EVT_REWARD_OFFERED":
 				_last_reward_event = p.duplicate(true)
 			"EVT_RUN_ENDED":
 				_last_summary_event = p.duplicate(true)
-				if str(p.get("outcome", "")) == "FAILED_VAULT_ONLY":
-					AudioManager.play_sfx("sfx_fail", 1.0, 1.0)
-				else:
-					AudioManager.play_sfx("sfx_extract", 1.0, 1.0)
+				if p.combat.extraction and p.outcome != "FAILED_VAULT_ONLY":
+					_overlays.flash_arrival()
 			"EVT_META_UPGRADED":
 				AudioManager.play_sfx("sfx_upgrade", 1.0, 1.0)
 				need_persist = true
@@ -262,7 +245,7 @@ func _process(delta: float) -> void:
 		return
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
 		_tutorial_ctrl.tick_combat(delta)
-		_tick_accum += delta * float(_combat_speed)
+		_tick_accum += delta * (1.0 if _last_snapshot.extraction_active else float(_combat_speed))
 		var steps := 0
 		while _tick_accum >= TICK_DURATION and steps < 4:
 			_tick_accum -= TICK_DURATION
@@ -315,6 +298,7 @@ func _build_ui_tree() -> void:
 	add_child(_transition)
 	_transition.transition_finished.connect(func() -> void: _tutorial_ctrl.check_phase(str(_last_snapshot.get("phase", ""))))
 	_tutorial_ctrl.configure({
+		"previous_hash": func() -> String: return _sim.compute_state_hash(false, true),
 		"start_btn": _start_wave_btn, "deploy": func() -> void: _start_wave_btn.pressed.emit(),
 		"move": func(a: int, b: int) -> void: _dispatch_write("CMD_MOVE_ITEM", {"from_cell": a, "to_cell": b}),
 		"battle_view": _battle_view, "combat_stage": _combat_stage, "grid_board": _grid_board,
@@ -538,6 +522,8 @@ func _build_battle_view() -> void:
 	var bp_row := HBoxContainer.new()
 	bp_row.add_theme_constant_override("separation", 4)
 	grid_vb.add_child(bp_row)
+	grid_vb.add_child(_overload)
+	_overload.configure(bp_row, _data.rules)
 
 	var bp_tag := Label.new()
 	bp_tag.text = "  +  城后蓝图  "
@@ -569,6 +555,7 @@ func _build_battle_view() -> void:
 	_grid_board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid_board.configure(_data["modules"], _data["relics"])
+	_grid_board.overload_requested.connect(func(cell: int) -> void: _dispatch_write("CMD_TRIGGER_OVERLOAD", {"cell": cell}))
 	_grid_board.preview_requested.connect(_dispatch_preview)
 	_grid_board.preview_query = _dispatch_preview.bind(false)
 	_grid_board.preview_cleared.connect(_render_normal_telemetry)
@@ -740,7 +727,8 @@ func _refresh_all_views() -> void:
 func _refresh_battle_view(phase: String) -> void:
 	if phase in ["PREP", "REWARD_PICK"]:
 		_last_snapshot["forecast"] = _sim.build_forecast()
-	_combat_stage.sync_links(_last_links)
+	_overload.sync(_last_snapshot)
+	_combat_stage.sync_links(_last_links, _last_snapshot)
 	var h := BattleInspector.refresh_battle_header(
 		_top_wave_lbl, _top_hp_lbl, _top_mult_lbl, _start_wave_btn, _speed_btn, _extract_btn,
 		_bp_save_btns, _bp_load_btns, _last_snapshot, _wave_map, _data["rules"])

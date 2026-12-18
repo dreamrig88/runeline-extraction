@@ -110,7 +110,7 @@ func present(step: int, targets: Array[Control], anchor: Control, board: RuneGri
 		2:
 			_body.text = "灵石炉给相邻催化器供能。炮台同时连上棱镜和调谐器，增伤与急速一起生效。"
 		3:
-			_body.text = "激光会自动拦截敌人。奇物放入阵眼才能带出，随阵赢过一波就能享受护航倍率。"
+			_body.text = "轻点任一通电格，让炮台过载。热量过高会熔断。奇物随阵赢一波可享护航倍率，过 W2 后守住 20 秒即可归航。"
 	show()
 	_card.reset_size()
 	_strip.queue_redraw()
@@ -220,7 +220,7 @@ func _draw_strip() -> void:
 	var captions: Array = [
 		["点选组件", "查看连携", "落格"],
 		["灵石炉", "增伤 + 急速", "炮台"],
-		["击退敌人", "奇物上阵", "安全撤离"],
+		["点按过载", "护航奇物", "偶数波归航"],
 	][_step - 1]
 	var span := width / captions.size()
 	for i in captions.size():

@@ -10,6 +10,7 @@ signal move_requested(from_cell: int, to_cell: int)
 signal place_requested(instance_id: int, target_cell: int)
 signal remove_requested(from_cell: int)
 signal cell_selected(cell: int)
+signal overload_requested(cell: int)
 
 const GridPointer = preload("res://ui/GridPointer.gd")
 
@@ -33,6 +34,7 @@ var _icons: Dictionary = {}
 var _vault_lock_tex: Texture2D
 
 var _editable: bool = true
+var _combat := false
 var _selected_cell: int = -1
 var _selected_bench_id: int = -1
 var _selected_bench_template: int = 0
@@ -132,6 +134,11 @@ func clear_selection() -> void:
 	queue_redraw()
 
 func update_from_snapshot(snapshot: Dictionary, links: Array) -> void:
+	var combat: bool = snapshot.phase == "COMBAT"
+	if combat != _combat:
+		_pointer.cancel()
+		_combat = combat
+		_link_time = 0
 	build_hints = snapshot.get("forecast", {}).get("bench", {})
 	var raw_unlocked: Array = snapshot.get("unlocked_cells", [])
 	if not raw_unlocked.is_empty():
@@ -150,6 +157,7 @@ func update_from_snapshot(snapshot: Dictionary, links: Array) -> void:
 		_selected_cell = -1
 	if _juice != null:
 		_juice.on_snapshot_updated(_grid_map, _links)
+		_juice.sync_battle(snapshot)
 	queue_redraw()
 
 func notify_sim_events(events: Array) -> void:
@@ -166,7 +174,7 @@ func get_icon_for_template(template_id: int) -> Texture2D:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	if not _links.is_empty() or not _preview_links.is_empty() or _last_hover_cell >= 0:
+	if _combat or not _links.is_empty() or not _preview_links.is_empty() or _last_hover_cell >= 0:
 		_link_time += delta
 		queue_redraw()
 
@@ -206,8 +214,10 @@ func _cell_rect(cell_idx: int) -> Rect2:
 	return Rect2(org + Vector2(float(cx) * (cs + gap), float(cy) * (cs + gap)), Vector2(cs, cs))
 
 func _hit_cell(pos: Vector2) -> int:
+	# In combat, the conductor in the gap belongs to the nearest terminal.
+	var pad := float(_board_metrics().gap) * 0.5 if _combat else 0.0
 	for c in _unlocked_cells:
-		if _cell_rect(c).has_point(pos):
+		if _cell_rect(c).grow(pad).has_point(pos):
 			return c
 	return -1
 
@@ -255,6 +265,9 @@ func _draw() -> void:
 	var rows: int = m["rows"]
 	for r_idx in range(rows):
 		var cy := org.y + (float(r_idx) + 0.5) * (cs + float(m["gap"])) - float(m["gap"]) * 0.5
+		if _juice.glowing_rows.has(r_idx + _min_row):
+			_juice.draw_current(Vector2(frame.position.x, cy), Vector2(4, cy), _link_time)
+			continue
 		var line_col := ThemeFactory.COL_KLEIN if powered_turrets > 0 else Color("9ea2ab")
 		draw_line(Vector2(0.0, cy), Vector2(frame.position.x, cy), line_col, 2.0)
 		draw_rect(Rect2(0.0, cy - 3.0, 5.0, 6.0), line_col, true)
@@ -331,11 +344,15 @@ func _draw() -> void:
 
 	# 4. Crisp Klein-Blue & Archival Ink Circuit Links
 	_juice.draw_conduits(_links, _preview_links, _link_time)
+	# Print names above the bright conduits. Keep text still during the electrical jitter.
+	if _combat:
+		for cell in _grid_map:
+			_draw_name(_cell_rect(cell), _grid_map[cell], cs, font)
 
 	_pointer.draw_targets()
 
 	# 5. Combat Lock Archival Stamp
-	if not _editable and font:
+	if not _editable and not _combat and font:
 		var stamp := Rect2(frame.end.x - 154, frame.position.y - 13, 154, 16)
 		draw_rect(stamp, ThemeFactory.COL_INK, true)
 		draw_string(font, Vector2(stamp.position.x + 6, stamp.end.y - 4), "L O C K   /   阵型实时供能", HORIZONTAL_ALIGNMENT_LEFT, 144, 10, ThemeFactory.COL_PAPER_CARD)
@@ -346,7 +363,6 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 	var active := bool(item.get("active", false))
 	var insured := bool(item.get("insured", false))
 	var cracked := bool(item.get("cracked", false))
-	var stacks := int(item.get("refine_stacks", 0))
 
 	# Editorial Left Status Stripe (Klein Blue when active, Ochre for relic, Crimson if cracked!)
 	if kind == "MODULE" and active:
@@ -357,7 +373,7 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 	var tex: Texture2D = _icons.get(tid, null)
 	if tex != null:
 		var pad := maxf(4.0, cs * 0.09)
-		var bottom_reserve := 15.0 if cs >= 58.0 else 4.0
+		var bottom_reserve := (21.0 if _combat else 15.0) if cs >= 58.0 else 4.0
 		var icon_sz := minf(cs - pad * 2.0, cs - pad - bottom_reserve)
 		var icon_pos := Vector2(rect.position.x + (cs - icon_sz) * 0.5, rect.position.y + maxf(2.0, (cs - bottom_reserve - icon_sz) * 0.5))
 		var tint := Color.WHITE if (active or kind == "RELIC") else Color(0.75, 0.75, 0.78, 0.62)
@@ -365,21 +381,8 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 			tint = Color(1.0, 0.72, 0.74, 0.92)
 		draw_texture_rect(tex, Rect2(icon_pos, Vector2(icon_sz, icon_sz)), false, tint)
 
-	if font and cs >= 58.0:
-		var label_txt := ""
-		var label_col := ThemeFactory.COL_INK if active else ThemeFactory.COL_MUTED
-		if kind == "RELIC":
-			var rdef: Dictionary = _relic_defs.get(tid, {})
-			var nm := str(rdef.get("name", "奇物")).left(4)
-			label_txt = ("%s★%d" % [nm, stacks]) if stacks > 0 else nm
-			label_col = ThemeFactory.COL_CRIMSON if cracked else Color("5c4b14")
-		else:
-			var mdef: Dictionary = _module_defs.get(tid, {})
-			label_txt = str(mdef.get("name", "模块"))
-		var fsz := 13 if cs >= 90.0 else (11 if cs >= 76.0 else 10)
-		draw_string(font, Vector2(rect.position.x + 2, rect.end.y - 4), label_txt, HORIZONTAL_ALIGNMENT_CENTER, int(cs - 4), fsz, label_col)
-	elif font and kind == "RELIC" and stacks > 0:
-		draw_string(font, Vector2(rect.position.x + 5, rect.end.y - 3), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, Color("5c4b14"))
+	if not _combat:
+		_draw_name(rect, item, cs, font)
 
 	if kind == "RELIC" and cracked and font:
 		draw_string(font, Vector2(rect.position.x + 6, rect.position.y + 13), "裂", HORIZONTAL_ALIGNMENT_LEFT, 18, 10, ThemeFactory.COL_CRIMSON)
@@ -394,3 +397,25 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 		var tag := Rect2(rect.end.x - 29, rect.position.y + 1, 28, 15)
 		draw_rect(tag, ThemeFactory.COL_CRIMSON)
 		draw_string(font, tag.position + Vector2(0, 11), "断电", HORIZONTAL_ALIGNMENT_CENTER, 28, 10, Color.WHITE)
+
+func _draw_name(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
+	var kind: String = item.kind
+	var tid: int = item.template_id
+	var active: bool = item.active
+	var cracked: bool = item.cracked
+	var stacks: int = item.refine_stacks
+	if font and cs >= 58.0:
+		var label_txt := ""
+		var label_col := ThemeFactory.COL_INK if active else ThemeFactory.COL_MUTED
+		if kind == "RELIC":
+			var rdef: Dictionary = _relic_defs.get(tid, {})
+			var nm := str(rdef.get("name", "奇物")).left(4)
+			label_txt = ("%s★%d" % [nm, stacks]) if stacks > 0 else nm
+			label_col = ThemeFactory.COL_CRIMSON if cracked else Color("5c4b14")
+		else:
+			var mdef: Dictionary = _module_defs.get(tid, {})
+			label_txt = str(mdef.get("name", "模块"))
+		var fsz := 13 if cs >= 90.0 else (11 if cs >= 76.0 else 10)
+		draw_string(font, Vector2(rect.position.x + 2, rect.end.y - (9 if _combat else 4)), label_txt, HORIZONTAL_ALIGNMENT_CENTER, int(cs - 4), fsz, label_col)
+	elif font and kind == "RELIC" and stacks > 0:
+		draw_string(font, Vector2(rect.position.x + 5, rect.end.y - (7 if _combat else 3)), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, Color("5c4b14"))

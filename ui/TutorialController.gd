@@ -96,7 +96,8 @@ func check_phase(phase: String) -> void:
 		if _staged_here:
 			TutorialOverlay.merge_preferences({"tutorial_swap_hash": snap.state_hash})
 		else:
-			_staged_here = TutorialOverlay._preferences().get("tutorial_swap_hash", "") == snap.state_hash
+			var marker := str(TutorialOverlay._preferences().get("tutorial_swap_hash", ""))
+			_staged_here = marker == snap.state_hash or (not marker.is_empty() and marker == _ctx.previous_hash.call())
 		if _staged_here and _starter(snap, true):
 			_before_dps = snap.total_dps_milli
 			show_step(1)

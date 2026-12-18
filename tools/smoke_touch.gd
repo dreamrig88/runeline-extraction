@@ -204,3 +204,80 @@ func exercise(main: Control) -> bool:
 		return _fail("fully powered routes should resonate")
 	print("[SMOKE_TOUCH PASS] Capture, cancellation, tap, swap, preview, drag, unload, swipe.")
 	return true
+
+
+func _tap_overload(main: Control, mobile: bool) -> bool:
+	var target := _cell(11)
+	var before: int = main._sim.last_seq
+	_touch(target, true)
+	_touch(target, false, 0, true)
+	_touch(target, true)
+	_drag(_cell(19))
+	_touch(_cell(19), false)
+	if main._sim.last_seq != before:
+		return _fail("Canceled gesture consumed a charge")
+	if mobile:
+		_tap(target)
+	else:
+		_mouse(target, true)
+		_mouse(target, false)
+	var snapshot: Dictionary = main._last_snapshot
+	if main._sim.last_seq != before + 1 or snapshot.overload_source_cell != 19 or snapshot.overload_charges != 2:
+		return _fail("Expected one tap on the powered intermediary to overload its source")
+	return true
+
+
+func _check_geometry(main: Control) -> bool:
+	var stage: Control = main._combat_stage
+	var ribbon: Control = main._overload
+	var boxes := []
+	for control in [stage, _board, ribbon, main._extract_btn, main._start_wave_btn, main._layout_refs.hud_stack]:
+		var box: Rect2 = control.get_global_rect()
+		if not control.is_visible_in_tree() or not main.get_global_rect().encloses(box):
+			return _fail("Hidden or clipped control %s at %s in %s" % [control.name, box, main.size])
+		for other in boxes:
+			if box.intersects(other):
+				return _fail("Overlapping battle controls %s and %s" % [box, other])
+		boxes.append(box)
+	var banner: Rect2 = stage.ascent.banner_rect(stage.size)
+	if not stage.ascent.active or not Rect2(Vector2.ZERO, stage.size).encloses(banner):
+		return _fail("Countdown outside the combat stage")
+	return true
+
+
+func defend_return(main: Control, mobile: bool) -> bool:
+	_view = main.get_viewport()
+	_board = main._grid_board
+	var sim: SimWorld = main._sim
+	if not main._extract_btn.disabled or not main._extract_btn.text.contains("过 W2"):
+		return _fail("W1 must advertise the closed W2 beacon")
+	main._start_wave_btn.pressed.emit()
+	for i in 3:
+		await main.get_tree().process_frame
+	if not _tap_overload(main, mobile):
+		return false
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1200})
+	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
+	if main._extract_btn.disabled or not main._extract_btn.text.contains("启动归航"):
+		return _fail("Missing W2 beacon")
+	var saved := FileAccess.get_file_as_string("user://save_v1.json")
+	main._extract_btn.pressed.emit()
+	for i in 3:
+		await main.get_tree().process_frame
+	if not sim.extraction_active or sim.extraction_ticks_left != 400 or not _check_geometry(main):
+		return _fail("W2 extraction launch")
+	if main._speed_btn.visible or main.get_node("/root/AudioManager")._bgm_mode != "battle":
+		return _fail("Finale requires 1x combat music and clock")
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 300})
+	if not _tap_overload(main, mobile):
+		return false
+	if saved != FileAccess.get_file_as_string("user://save_v1.json"):
+		return _fail("Combat overwrote the PREP save")
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 99})
+	if sim.extraction_ticks_left != 1 or not sim.summary.is_empty():
+		return _fail("Premature settlement")
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
+	if sim.phase != "RUN_SUMMARY" or sim.summary.outcome != "EXTRACTED_EARLY" or not main._summary_overlay.visible:
+		return _fail("Return failed to reach settlement")
+	print("[SMOKE_M5 PASS] W2 beacon, tap, 400 ticks, receipt. portrait=", mobile)
+	return true

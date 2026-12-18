@@ -200,6 +200,10 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	canvas.draw_string(font, origin + Vector2(0, 15 if compact else 20), "%d / %d" % [wall_hp, wall_max_hp], HORIZONTAL_ALIGNMENT_LEFT, int(plate.size.x - 12), 13 if compact else 16, ThemeFactory.COL_INK)
 	draw_meter(canvas, Rect2(origin + Vector2(0, 21 if compact else 27), Vector2(plate.size.x - 16, 7 if compact else 10)), hp_ratio, wall_trail, slit_col)
 
+static func turret_slot(cell: int, mid: int) -> int:
+	var row := int(cell / 8)
+	return 1 if (mid in [200205, 200206, 200202] or row in [2, 3]) else (0 if row <= 1 else 2)
+
 static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, s: Dictionary) -> void:
 	var sz := canvas.size
 	var gate_face_ratio: float = float(s["gate_face_ratio"])
@@ -218,8 +222,17 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	var recoil := muzzle_recoil[slot] * (16.0 if is_heavy else 10.0) * sc
 	var length := turret_lengths[slot] * sc
 	var charge := muzzle_charge[slot]
-	var blue := CombatVfxSystem.ALLY
+	var powered: bool = s.charged_slots.has(slot)
+	var blue := CombatVfxSystem.EMBER if powered else CombatVfxSystem.ALLY
 	var r := (39.0 if is_heavy else 26.0) * sc
+	if powered:
+		var ring := r + 10.0 + 2.5 * sin(anim_time * 17)
+		canvas.draw_circle(piv, ring + 6, Color(CombatVfxSystem.RELIC, 0.43))
+		canvas.draw_arc(piv, ring, 0, TAU, 56, blue, 6, true)
+		canvas.draw_arc(piv, ring, 0, TAU, 56, Color.WHITE, 2.2, true)
+		for segment in 4:
+			var rad := anim_time * 5 + segment * PI * 0.5
+			canvas.draw_arc(piv, ring + 5, rad, rad + 0.65, 14, CombatVfxSystem.RELIC, 2, true)
 	canvas.draw_circle(piv, r + 4, ThemeFactory.COL_INK)
 	canvas.draw_circle(piv, r + 2, ThemeFactory.COL_PAPER)
 	canvas.draw_circle(piv, r, Color("172138"))
@@ -237,6 +250,9 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	var aperture := (11.0 + 9.0 * (1.0 - charge) + 1.5 * sin(anim_time * 4.5)) * sc
 	canvas.draw_set_transform(base + direction * length, angle, Vector2(0.42, 1))
 	canvas.draw_arc(Vector2.ZERO, aperture, 0, TAU, 32, blue, 3.0 * sc, true)
+	if powered:
+		canvas.draw_arc(Vector2.ZERO, aperture + 5, 0, TAU, 32, Color.WHITE, 3.0, true)
+		canvas.draw_arc(Vector2.ZERO, aperture + 8, 0, TAU, 32, blue, 1.5, true)
 	canvas.draw_circle(Vector2.ZERO, aperture * charge * 0.72, Color(blue, 0.55))
 	canvas.draw_circle(Vector2.ZERO, 3.5 * sc, Color.WHITE)
 	canvas.draw_set_transform(current_shake, 0, Vector2.ONE)

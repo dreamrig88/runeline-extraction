@@ -179,15 +179,17 @@ func _build_help(parent: Control, rules: Dictionary) -> void:
 	body.add_theme_font_size_override("font_size", 14)
 	body.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 	var mults: Dictionary = rules.get("extract_multipliers_milli", {})
-	var m1 := float(int(mults.get("1", 1000))) / 1000.0
 	var m2 := float(int(mults.get("2", 1700))) / 1000.0
-	var m3 := float(int(mults.get("3", 3200))) / 1000.0
 	var m10 := float(int(mults.get("10", 20000))) / 1000.0
 	body.text = "\n\n".join([
-		"01 // 城门后方阵眼产线：右侧阵眼网格通过克莱因蓝能量导管向城门电磁巨炮供能。【产源 → 催化/精炼 → 炮台/奇物】呈严格无环传导；点选或拖放可预览增益，金色标记推荐格，选中后点收回或右键卸回。",
+		"01 // 阵眼通过克莱因蓝导管向城门巨炮供能。【产源 → 催化/精炼 → 炮台/奇物】单向传导。点选或拖放可预览增益，金色标记推荐格，选中后点收回或右键卸回。",
 		"02 // 四种流派可同时生效。棱镜激光用聚灵棱镜与破甲蚀刻仪夹击重甲；传导雷链用暴伤共鸣核放大四目标连跳；散射压制用疾风调谐器加速群攻；深潜精炼让坩埚紧贴奇物。协同标记显示一处可行的增益，换入会将原组件卸回。",
 		"03 // 8 种高危文物奇物：易碎琉璃盏(掉血碎裂折半)、贪婪血玉(吞噬四邻炮台-20%伤)、招灾铜铃(敌+18%HP)、青铜镇魂印(开波回6HP)、虚空星核(禁上保险最高5.0x)、双生灵璧(相邻奇物+40%溢价)、龙渊金印(Boss天价重宝)。",
-		"04 // 奇物须在阵眼随队赢过至少一波才享护航倍率，临时装入只取基础精炼值，暂存无法带出。失守仅救上锁奇物，赔稳撤六成，最多赔基础估值。W1 早撤 %.1fx → W2 %.1fx → W3 %.1fx → W10 %.1fx；过第 10 波可凯旋撤离或直闯无尽深渊 W11+！工坊【阵眼解封】可扩展 3×3 → 5×3 → 7×4 → 8×6，并支持 3 槽一键蓝图。" % [m1, m2, m3, m10],
+		"04 // 交战时轻点通电格，所属支路的炮台伤害变为 %.2f 倍，持续 %d 秒，冷却 %d 秒。每场可用 %d 次，每次升温 %d%%，每秒散热 %d%%。热量达到 100%% 时，这次强化取消，一件模块离线至本场结束。产源与奇物安全。" % [
+			float(rules.overload_dmg_mult_milli) / 1000.0, int(rules.overload_duration_ticks / rules.tick_hz), int(rules.overload_cooldown_ticks / rules.tick_hz),
+			rules.overload_max_charges_per_wave, int(rules.overload_heat_gain_milli / 10), int(rules.overload_heat_decay_milli * rules.tick_hz / 10)],
+		"05 // 每过偶数波可启动归航，守住城门 20 秒即撤离成功。阵眼里的奇物越多，追兵越快。留好火力，归航时仍能过载！过 W10 还可继续挑战无尽深渊。",
+		"06 // 奇物在阵眼随队赢过至少一波才享护航倍率（W2 ×%.1f → W10 ×%.1f）。归航不增加护航波次。临时装入只取基础精炼值，暂存无法带出。失守仅救上锁奇物，赔撤离估值六成，最多赔基础估值。工坊可逐步解封至 8×6 阵眼，支持 3 槽蓝图。" % [m2, m10],
 	])
 	vb.add_child(body)
 
@@ -259,6 +261,19 @@ func refresh_reward(
 		_reward_cards_box.add_child(btn)
 	set_viewport_metrics(_viewport_size, _insets)
 
+func flash_arrival() -> void:
+	# Only on the live EVT_RUN_ENDED edge, never when reopening a saved receipt.
+	if DisplayServer.get_name() == "headless":
+		return
+	var flash := ColorRect.new()
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.color = Color("fff6d8", 0.9)
+	summary_overlay.get_parent().add_child(flash)
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var tween := flash.create_tween()
+	tween.tween_property(flash, "color:a", 0.0, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(flash.queue_free)
+
 func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary) -> void:
 	var src: Dictionary = summary_event if not summary_event.is_empty() else snapshot.get("summary", {})
 	var out := str(src.get("outcome", "EXTRACTED_EARLY"))
@@ -284,9 +299,11 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 			_summary_title_lbl.text = "城门失守    /    BREACHED"
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
 
+	if src.get("combat", {}).get("extraction", false):
+		_summary_title_lbl.text = "归航失守    /    BREACHED" if out == "FAILED_VAULT_ONLY" else "归航凯旋    /    EXTRACTED"
 	var rate := "护航 ×%.1f    /    未护航 ×1" % mult
 	if out == "FAILED_VAULT_ONLY":
-		rate = "保险抢救 · 稳撤六成，基础估值封顶"
+		rate = "保险抢救 · 撤离估值六成，基础估值封顶"
 	if src.get("legacy_receipt", false):
 		rate = "旧档结算 ×%.1f" % mult
 	_earnings.text = "灵髓  +%d" % earn

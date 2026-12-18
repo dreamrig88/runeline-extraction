@@ -16,6 +16,21 @@ var _initialized: bool = false
 var _pending_blueprint_snap: bool = false
 var _last_action_cell: int = -1
 var _resonance := {}
+var glowing_rows := {}
+var _charges := []
+var _offline := -1
+var _ascending := false
+
+func sync_battle(snapshot: Dictionary) -> void:
+	_charges = snapshot.overload_cells
+	_offline = snapshot.overload_offline_cell
+	_ascending = snapshot.extraction_active
+	glowing_rows.clear()
+	if not _charges.is_empty():
+		for link in _board._links:
+			if link.kind == "BUFF_TURRET" and link.to_cell in _charges:
+				glowing_rows[int(link.to_cell) / 8] = true
+
 
 func bind_board(board: RuneGridBoard) -> void:
 	_board = board
@@ -147,6 +162,11 @@ func apply_events(events: Array) -> void:
 		var etype := str(evt.get("type", ""))
 		var p: Dictionary = evt.get("payload", {})
 		match etype:
+			"EVT_OVERLOAD_BURNOUT":
+				if not headless:
+					_shakes[p.cell] = {"t": 0.0, "dur": 0.29}
+					_push_pulse({"cell": p.cell, "t": 0.0, "dur": 0.72, "col": ThemeFactory.COL_CRIMSON, "kind": "vent"})
+					_ensure_active()
 			"EVT_BLUEPRINT_APPLIED":
 				# Defer snapping until on_snapshot_updated() receives the new post-blueprint cells.
 				if not headless:
@@ -180,6 +200,8 @@ func cell_visual(cell: int) -> Dictionary:
 		var sp: Dictionary = _springs[cell]
 		var u := clampf(float(sp["t"]) / float(sp["dur"]), 0.0, 1.0)
 		sc = 1.0 - 0.15 * exp(-10.5 * u) * cos(u * PI * 2.5)
+	if cell in _charges:
+		off = Vector2(sin(_board._link_time * 56.0 + cell), cos(_board._link_time * 43.0)) * 0.78
 	if _shakes.has(cell):
 		var sh: Dictionary = _shakes[cell]
 		var u := clampf(float(sh["t"]) / float(sh["dur"]), 0.0, 1.0)
@@ -254,7 +276,14 @@ func _draw() -> void:
 		var col: Color = pl["col"]
 		var kind := str(pl["kind"])
 		var rect := _board._cell_rect(c)
-		if kind == "crack":
+		if kind == "vent":
+			var center := rect.get_center()
+			for i in 22:
+				var dir := Vector2.from_angle(TAU * i / 22.0)
+				var pos := center + dir * rect.size.x * (0.25 + (1.0 - a * a) * (0.35 + i % 3 * 0.1))
+				draw_line(pos, pos + dir * 13 * a, Color(col, a), 4.5)
+				draw_line(pos, pos + dir * 9 * a, Color(Color.WHITE, a), 2.0)
+		elif kind == "crack":
 			draw_rect(rect, Color(col, a * 0.30), true)
 			draw_line(rect.position + Vector2(6, 6), rect.end - Vector2(6, 6), Color(col, a), 2.5)
 			draw_line(Vector2(rect.end.x - 6, rect.position.y + 6), Vector2(rect.position.x + 6, rect.end.y - 6), Color(col, a * 0.8), 1.8)
@@ -270,7 +299,11 @@ func draw_conduits(links: Array, preview: Array, clock: float) -> void:
 	var predicting := _board._last_hover_cell >= 0 and (_board._dragging or _board._bench_drag or \
 		_board._selected_bench_id > 0 or (_board._selected_cell >= 0 and _board._selected_cell != _board._last_hover_cell))
 	var strength := 0.45 + 0.20 * sin(clock * 4.5)
+	if _board._combat:
+		_draw_overload(clock)
 	for cell in _resonance:
+		if cell in _charges:
+			continue
 		var frame := _board._cell_rect(cell)
 		var ink: Color = _resonance[cell]
 		var item: Dictionary = _board._grid_map.get(cell, {})
@@ -310,6 +343,9 @@ func _draw_conduit(link: Dictionary, clock: float, preview: bool) -> void:
 	var end := b - inset + side
 	if forward.y < 0:
 		end.y = b.y + source.size.y * 0.5 - 1
+	if fc in _charges and tc in _charges:
+		draw_current(start, end, clock)
+		return
 	var gold: bool = link.kind == "REFINE_RELIC"
 	var accent := Color("b68522") if gold else ThemeFactory.COL_KLEIN
 	var light := Color("ffdf83") if link.kind in ["BUFF_TURRET", "REFINE_RELIC"] else Color.WHITE
@@ -329,6 +365,48 @@ func _draw_conduit(link: Dictionary, clock: float, preview: bool) -> void:
 	_board.draw_circle(pulse, 6.0, Color(light, 0.27))
 	_board.draw_line(start.lerp(end, maxf(0, t - 0.22)), pulse, light, 2.4, true)
 	_board.draw_circle(pulse, 3.0, Color.WHITE)
+
+func draw_current(a: Vector2, b: Vector2, clock: float) -> void:
+	var factor := minf(1.0, float(_board._board_metrics().cell) / 72.0)
+	var pulse := 0.5 + 0.5 * sin(clock * 18)
+	var ball := a.lerp(b, fposmod(clock * 2.4 + a.x * 0.01 + a.y * 0.003, 1))
+	_board.draw_line(a, b, Color("ffc032", 0.36), (17 + pulse * 5) * factor, true)
+	_board.draw_line(a, b, Color("a4731b"), 8 * factor, true)
+	_board.draw_line(a, b, Color("ffda70"), 6 * factor, true)
+	_board.draw_line(a, b, Color.WHITE, 3 * factor, true)
+	_board.draw_circle(ball, (8.5 + pulse * 3) * factor, Color("ffcb59", 0.60))
+	_board.draw_circle(ball, 5.5 * factor, Color.WHITE)
+	CombatVfxSystem.draw_cross_flare(_board, ball, 10 * factor, 10 * factor, Color("fff1b0"))
+
+func _draw_overload(clock: float) -> void:
+	for cell in _board._grid_map:
+		var item: Dictionary = _board._grid_map[cell]
+		var rect := _board._cell_rect(cell)
+		if cell == _offline:
+			var width := minf(rect.size.x - 4, 42)
+			var stamp := Rect2(rect.get_center() - Vector2(width * 0.5, 11), Vector2(width, 22))
+			_board.draw_rect(rect, Color(ThemeFactory.COL_CRIMSON, 0.24))
+			_board.draw_rect(stamp.grow(2), Color.WHITE)
+			_board.draw_rect(stamp, ThemeFactory.COL_CRIMSON)
+			_board.draw_string(_board.get_theme_default_font(), stamp.position + Vector2(0, 16), "过热", HORIZONTAL_ALIGNMENT_CENTER, int(width), 14, Color.WHITE)
+		elif _ascending and item.kind == "RELIC":
+			var labeled := rect.size.x >= 58
+			var center := rect.get_center() - Vector2(0, 7 if labeled else 0)
+			var r := rect.size.x * (0.32 if labeled else 0.40)
+			var glow := 0.65 + 0.35 * sin(clock * 7.0)
+			_board.draw_circle(center, r, Color("ffd467", glow * 0.22))
+			_board.draw_arc(center, r, 0, TAU, 42, Color("ffc042", glow), 5, true)
+			_board.draw_arc(center, r, 0, TAU, 42, Color(Color.WHITE, glow), 2, true)
+			var pt := center + Vector2.from_angle(clock * 3.0) * r
+			CombatVfxSystem.draw_cross_flare(_board, pt, 8, 10, Color("ffe79f"))
+		if cell in _charges:
+			var power := 0.64 + 0.22 * sin(clock * 16.0 + cell)
+			_board.draw_rect(rect.grow(-2), Color("ffc23f", power * 0.64), false, 10)
+			_board.draw_rect(rect.grow(-2), Color("aa721a"), false, 4)
+			_board.draw_rect(rect.grow(-2), Color.WHITE, false, 2)
+			draw_corner_brackets(_board, rect.grow(-4), 10, Color("ffca5e"), 3)
+			var tip := rect.position + Vector2(rect.size.x * fposmod(clock * 1.35 + cell * 0.1, 1), 2)
+			CombatVfxSystem.draw_cross_flare(_board, tip, 10, 7, Color("ffd973"))
 
 static func draw_corner_brackets(canvas: Control, r: Rect2, arm: float, col: Color, w: float) -> void:
 	var x0 := r.position.x

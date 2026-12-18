@@ -187,3 +187,37 @@ func set_muted(value: bool) -> void:
 			player.stop()
 	else:
 		ensure_bgm_playing()
+
+func play_battle_event(etype: String, p: Dictionary) -> void:
+	match etype:
+		"EVT_OVERLOAD_TRIGGERED":
+			play_sfx("sfx_refine", 1.36, 1.0)
+			play_sfx("sfx_fire_obelisk", 0.72, -3.0)
+		"EVT_OVERLOAD_BURNOUT":
+			play_sfx("sfx_wall_hit", 0.64)
+			play_sfx("sfx_invalid", 0.75)
+		"EVT_EXTRACTION_STARTED":
+			play_sfx("sfx_ui_launch", 0.78, 1.0)
+		"EVT_RUN_ENDED":
+			if p.outcome == "FAILED_VAULT_ONLY":
+				play_sfx("sfx_fail", 1.0, 1.0)
+			else:
+				play_sfx("sfx_extract", 1.0, 1.0)
+		"EVT_TURRET_FIRED":
+			var mid := int(p.get("module_id", 200201))
+			if bool(p.get("is_crit", false)):
+				play_sfx("sfx_crit", randf_range(0.95, 1.08), -5.0)
+			elif mid in [200202, 200205, 200206]:
+				play_sfx("sfx_fire_obelisk", randf_range(0.88, 1.08), -7.0)
+			else:
+				play_sfx("sfx_fire_ballista", randf_range(0.92, 1.15), -9.0)
+		"EVT_ENEMY_KILLED":
+			play_sfx("sfx_kill", randf_range(0.9, 1.15), -10.0)
+		"EVT_WALL_DAMAGED":
+			play_sfx("sfx_wall_hit", 1.0, 0.0)
+		"EVT_WALL_HEALED":
+			play_sfx("sfx_insure", 1.2, -3.0)
+		"EVT_RELIC_CRACKED":
+			play_sfx("sfx_invalid", 0.8, 1.0)
+		"EVT_RELIC_REFINED":
+			play_sfx("sfx_refine", 1.05, 0.5)
