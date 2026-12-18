@@ -155,8 +155,11 @@ func _release(pos: Vector2) -> void:
 	var card := _card
 	var same_cell := target == _pressed_cell
 	cancel()
-	if guided and (target not in [10, 26] or (source >= 0 and source != 10)):
-		return
+	if guided:
+		if bench > 0 or target not in [10, 11]:
+			return
+		if (source < 0 and target != 11) or source == 10:
+			return
 	if tap and card and target < 0:
 		card.pressed.emit()
 		return

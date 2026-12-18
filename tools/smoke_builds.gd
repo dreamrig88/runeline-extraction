@@ -13,12 +13,24 @@ func exercise(main: Control) -> bool:
 	var view := main.get_viewport()
 	var seq: int = main._sim.last_seq
 	guide.pending = true
+	guide.reset_run()
+	guide.check_phase("PREP")
+	guide.overlay._skip.pressed.emit()
+	if main._sim.grid[10].template_id != 200202 or main._sim.grid[11].template_id != 200101:
+		return _fail("skipping the staged swap must restore the starter")
+	seq = main._sim.last_seq
+	guide.pending = true
+	guide.reset_run()
 	guide.check_phase("PREP")
 	await view.get_tree().process_frame
 	await view.get_tree().process_frame
 	if guide._step != 1 or not guide.is_visible():
 		return _fail("initial spotlight")
-	var origin := board.get_global_transform_with_canvas() * board._cell_rect(10).get_center()
+	if main._sim.last_seq != seq + 1 or main._sim.grid[11].template_id != 200202:
+		return _fail("tutorial starter must disconnect the obelisk")
+	seq = main._sim.last_seq
+	var before: int = main._sim.metrics.total_dps_milli
+	var origin := board.get_global_transform_with_canvas() * board._cell_rect(11).get_center()
 	var outside := board.get_global_transform_with_canvas() * board._cell_rect(19).get_center()
 	var touch := InputEventScreenTouch.new()
 	touch.pressed = true
@@ -32,7 +44,7 @@ func exercise(main: Control) -> bool:
 	view.push_input(touch, true)
 	if main._sim.last_seq != seq or guide._step != 1:
 		return _fail("off-target drop during guided deployment")
-	for cell in [10, 26]:
+	for cell in [11, 10]:
 		for pressed in [true, false]:
 			var event := InputEventScreenTouch.new()
 			event.pressed = pressed
@@ -40,6 +52,11 @@ func exercise(main: Control) -> bool:
 			view.push_input(event, true)
 	if main._sim.last_seq != seq + 1 or guide._step != 2 or not guide.overlay._title.text.contains("双路"):
 		return _fail("tap through tutorial did not activate both catalysts")
+	var after: int = main._sim.metrics.total_dps_milli
+	var gain := "DPS  %.1f → %.1f（+%d%%）" % [before / 1000.0, after / 1000.0, roundi(100.0 * (after - before) / before)]
+	if after * 100 < before * 125 or not guide.overlay._body.text.contains(gain):
+		return _fail("missing measured DPS gain: " + gain)
+	print(gain)
 	guide.overlay._next.pressed.emit()
 	if guide.paused or guide._step != 3 or main._sim.phase != "COMBAT":
 		return _fail("first combat must play without pausing")

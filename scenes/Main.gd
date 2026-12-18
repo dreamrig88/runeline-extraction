@@ -242,7 +242,7 @@ func _persist_save() -> bool:
 		var save_dict: Dictionary = _sim.export_save_v3(int(Time.get_unix_time_from_system()))
 		var ok := PlatformAdapter.save_state_dict(save_dict)
 		if not ok:
-			push_error("Failed to persist SaveV2 to storage.")
+			push_error("Failed to persist SaveV3 to storage.")
 			_show_toast("⚠ 存档写入失败，请检查存储空间或权限", 4.0)
 		return ok
 	return false

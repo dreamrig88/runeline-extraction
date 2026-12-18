@@ -79,7 +79,10 @@
     "EVT_WALL_HEALED": { "required_fields": ["amount", "wall_hp", "wall_max_hp"] },
     "EVT_RELIC_CRACKED": { "required_fields": ["cell", "instance_id"] },
     "EVT_RELIC_REFINED": { "required_fields": ["cell", "instance_id", "old_stacks", "new_stacks", "new_base_value"] },
-    "EVT_REWARD_OFFERED": { "required_fields": ["wave", "dropped_relic_templates", "module_offers"] },
+    "EVT_REWARD_OFFERED": {
+      "required_fields": ["wave", "dropped_relic_templates", "module_offers"],
+      "example": { "wave": 1, "module_offers": [200201, 200101, 200202], "dropped_relic_templates": [300001, 300001] }
+    },
     "EVT_RUN_ENDED": {
       "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "payouts", "state_hash"],
       "payout_example": { "instance_id": 11, "template_id": 300001, "base": 160, "escort_waves": 1, "amount": 272 }

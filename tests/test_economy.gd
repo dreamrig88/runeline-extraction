@@ -8,7 +8,9 @@ func test_offer_does_not_grant_until_picked() -> bool:
 	var weights: Array = data.modules.modules.map(func(m): return m.offer_weight)
 	var offers := []
 	for i in data.rules.reward_offer_count:
-		offers.append(data.modules.modules[rng.weighted_pick_index(weights)].id)
+		var index := rng.weighted_pick_index(weights)
+		offers.append(data.modules.modules[index].id)
+		weights[index] = 0
 	var drops := []
 	var spec: Dictionary = data.waves.waves[0]
 	for i in spec.drop_relic_count:

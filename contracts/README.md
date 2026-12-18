@@ -28,6 +28,8 @@
 
 ## 2. 新增命令与事件摘要
 
+- EVT_REWARD_OFFERED 对未弃用的正权重模块按表序无放回抽取，抽中即将该候选权重置零，下波重置。奇物池独立沿用原规则。V2 已展示的旧选项按原序保留。
+
 - 新增写命令（全部要求 `seq >= 1`）：
   - `CMD_SAVE_BLUEPRINT`: `allowed_phases = ["PREP"]`, payload `{ "slot": int(0..2) }`
   - `CMD_APPLY_BLUEPRINT`: `allowed_phases = ["PREP"]`, payload `{ "slot": int(0..2) }`

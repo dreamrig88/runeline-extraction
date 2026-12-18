@@ -633,8 +633,15 @@ func _win_wave(events: Array) -> void:
 	if changed:
 		_recompute(events)
 	_transition("REWARD_PICK", events)
+	# Only the V2 prefix replays with replacement, preserving earlier choices.
+	var weights := _weights.duplicate()
 	for i in _rules.reward_offer_count:
-		pending_offers.append(_offer_ids[loot_rng.weighted_pick_index(_weights)])
+		var index := loot_rng.weighted_pick_index(weights)
+		if index < 0:
+			break
+		pending_offers.append(_offer_ids[index])
+		if _journal.size() >= _legacy_commands:
+			weights[index] = 0
 	var endless: bool = wave > _rules.campaign_waves
 	var spec: Dictionary = _waves[mini(wave, _rules.campaign_waves)]
 	var pool: Array = _rules.endless_drop_relic_pool if endless else spec.drop_relic_pool

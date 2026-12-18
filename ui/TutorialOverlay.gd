@@ -5,7 +5,7 @@ signal advance
 signal skip
 
 const PREFS := "user://ui_prefs.json"
-const TITLES := ["把蚀炎阵塔放进空格", "让两路增益汇入炮台", "首波自动交火"]
+const TITLES := ["给蚀炎阵塔接通双路", "让两路增益汇入炮台", "首波自动交火"]
 const TAGS := ["PLACEMENT", "SYNERGY", "FIRST CONTACT"]
 const PAPER := ThemeFactory.COL_PAPER_CARD
 const INK := ThemeFactory.COL_INK
@@ -104,23 +104,24 @@ func present(step: int, targets: Array[Control], anchor: Control, board: RuneGri
 	_next.text = action
 	match step:
 		1:
-			_body.text = "点选 C2 的蚀炎阵塔，再点 C4 空格。也可以直接拖入。" if interactive else "点选暂存卡或阵眼组件，再点目标格。也可以拖放，金色框推荐连携位置。"
+			_body.text = "点选 D2 的蚀炎阵塔，再点左侧 C2 的聚灵棱镜换位。也可向左拖一格。" if interactive else "点选暂存卡或阵眼组件，再点目标格。也可以拖放，金色框推荐连携位置。"
 			if not interactive:
 				_title.text = "点选或拖放组件"
 		2:
 			_body.text = "灵石炉给相邻催化器供能。炮台同时连上棱镜和调谐器，增伤与急速一起生效。"
 		3:
-			_body.text = "激光会自动拦截敌人。过关后，把掉落的奇物放入阵眼，才能带出。"
+			_body.text = "激光会自动拦截敌人。奇物放入阵眼才能带出，随阵赢过一波就能享受护航倍率。"
 	show()
 	_card.reset_size()
 	_strip.queue_redraw()
 	_layout()
 	_next.grab_focus()
 
-func show_link_result(count: int, dps: int) -> void:
-	if count == 2:
+func show_link_result(count: int, before: int, dps: int) -> void:
+	if count == 2 and before > 0 and dps > before:
 		_title.text = "双路连携已激活"
-		_body.text = "棱镜增伤，调谐器加速。全阵 DPS 已达 %.1f，出战试试火力。" % (dps / 1000.0)
+		_body.text = "全阵 DPS  %.1f → %.1f（+%d%%）\n棱镜增伤，调谐器加速。蚀炎阵塔已通电！" % [
+			before / 1000.0, dps / 1000.0, roundi(100.0 * (dps - before) / before)]
 	elif dps == 0:
 		_title.text = "炮台尚未通电"
 		_body.text = "先跳过教学调整阵型。接通产源、催化器和炮台后再出战。"
@@ -131,7 +132,7 @@ func show_link_result(count: int, dps: int) -> void:
 func _has_point(point: Vector2) -> bool:
 	if _interactive and _step == 1 and _board:
 		var local := point + global_position - _board.global_position
-		if _board._hit_cell(local) in [10, 26]:
+		if _board._hit_cell(local) in [11, 10]:
 			return false
 	if _interactive and _step == 2 and not _holes.is_empty() and _holes.back().has_point(point):
 		return false
@@ -171,7 +172,7 @@ func _layout() -> void:
 		if not is_instance_valid(target) or not target.is_visible_in_tree():
 			continue
 		if _interactive and _step == 1 and target == _board:
-			for cell in [10, 26]:
+			for cell in [11, 10]:
 				var slot := _board._cell_rect(cell)
 				slot.position += _board.global_position - global_position
 				holes.append(slot.grow(2))

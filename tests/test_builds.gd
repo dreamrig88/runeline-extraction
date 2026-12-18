@@ -67,7 +67,32 @@ func test_vault_estimate_includes_breakage_without_cracking_live_relic() -> bool
 
 func test_tutorial_deployment_has_two_active_links_and_wins_first_wave() -> bool:
 	setup()
-	send("MOVE_ITEM", {"from_cell": 10, "to_cell": 26})
-	var buffs: Array = world.metrics.links.filter(func(link): return link.to_cell == 26 and link.kind == "BUFF_TURRET")
+	send("MOVE_ITEM", {"from_cell": 10, "to_cell": 11})
+	var before: int = world.metrics.total_dps_milli
+	if 11 in world.metrics.active_cells:
+		return false
+	send("MOVE_ITEM", {"from_cell": 11, "to_cell": 10})
+	var after: int = world.metrics.total_dps_milli
+	print("Guided DPS milli ", before, " -> ", after)
+	if before <= 0 or after * 100 < before * 125:
+		return false
+	var buffs: Array = world.metrics.links.filter(func(link): return link.to_cell == 10 and link.kind == "BUFF_TURRET")
 	fight()
 	return buffs.size() == 2 and world.phase == "REWARD_PICK"
+
+
+func test_weighted_offers_are_distinct_and_repeatable() -> bool:
+	easy_waves()
+	for seed_id in range(1, 513):
+		setup(true, seed_id)
+		fight()
+		var offers := world.pending_offers.duplicate()
+		var state := world.loot_rng.state
+		if offers.size() != 3 or offers.any(func(mid): return offers.count(mid) != 1):
+			printerr("duplicate seed=", seed_id, " offers=", offers)
+			return false
+		setup(true, seed_id)
+		fight()
+		if world.pending_offers != offers or world.loot_rng.state != state:
+			return false
+	return true
