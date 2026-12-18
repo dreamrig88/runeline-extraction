@@ -117,6 +117,35 @@ def validate_contracts(contracts: dict[str, dict[str, Any]], errors: list[str]) 
             fail(errors, f"save example 缺少必选顶层字段 {req_k}")
 
 
+def validate_m5_rules(rules: dict[str, Any], errors: list[str]) -> None:
+    if (rules.get("extract_window_waves") != list(range(2, rules["campaign_waves"] + 1, 2))
+            or rules.get("endless_extract_interval") != 2
+            or rules.get("extraction_duration_ticks") != 20 * rules["tick_hz"]):
+        fail(errors, "撤离信标须在偶数波开启，归航时间须为 20 秒")
+    intervals = rules.get("extraction_interval_ticks")
+    if not isinstance(intervals, list) or len(intervals) != 4 or not all(type(i) is int and i > 0 for i in intervals):
+        fail(errors, "归航四段刷怪间隔须为正整数")
+    numeric = ("extraction_speed_bonus_milli", "extraction_load_step_milli", "extraction_load_cap_milli",
+                "extraction_hp_milli", "extraction_hp_step_milli", "overload_duration_ticks", "overload_dmg_mult_milli",
+                "overload_cooldown_ticks", "overload_heat_gain_milli", "overload_heat_decay_milli", "overload_max_charges_per_wave")
+    valid = True
+    for key in numeric:
+        if type(rules.get(key)) is not int or rules[key] <= 0:
+            fail(errors, f"{key} 须为正整数")
+            valid = False
+    if not valid:
+        return
+    if (rules.get("overload_max_charges_per_wave") != 3 or
+            rules.get("overload_duration_ticks", 0) > rules.get("overload_cooldown_ticks", 0)):
+        fail(errors, "每场三次过载，持续时间不可超过冷却")
+    gain = rules["overload_heat_gain_milli"]
+    decay = rules["overload_cooldown_ticks"] * rules["overload_heat_decay_milli"]
+    if not (gain < 1000 and 2 * gain - decay < 1000 <= 3 * gain - 2 * decay):
+        fail(errors, "按冷却连续触发时，前两次须安全，第三次须达到熔断阈值")
+    if rules["overload_dmg_mult_milli"] <= rules["fixed_scale"]:
+        fail(errors, "过载须提升伤害")
+
+
 def main() -> int:
     errors: list[str] = []
     seen_ids: dict[int, str] = {}
@@ -300,21 +329,7 @@ def main() -> int:
         if str(w_idx) not in rules["extract_multipliers_milli"]:
             fail(errors, f"缺少 Wave {w_idx} 的撤离倍率配置")
 
-    if (rules.get("extract_window_waves") != list(range(2, len(waves) + 1, 2))
-            or rules.get("endless_extract_interval") != 2
-            or rules.get("extraction_duration_ticks") != 20 * rules["tick_hz"]):
-        fail(errors, "撤离信标须在偶数波开启，归航时间须为 20 秒")
-    intervals = rules.get("extraction_interval_ticks")
-    if not isinstance(intervals, list) or len(intervals) != 4 or not all(type(i) is int and i > 0 for i in intervals):
-        fail(errors, "归航四段刷怪间隔须为正整数")
-    for key in ("extraction_speed_bonus_milli", "extraction_load_step_milli", "extraction_load_cap_milli",
-                "extraction_hp_milli", "extraction_hp_step_milli", "overload_duration_ticks", "overload_dmg_mult_milli",
-                "overload_cooldown_ticks", "overload_heat_gain_milli", "overload_heat_decay_milli", "overload_max_charges_per_wave"):
-        if type(rules.get(key)) is not int or rules[key] <= 0:
-            fail(errors, f"{key} 须为正整数")
-    if (rules.get("overload_max_charges_per_wave") != 3 or
-            rules.get("overload_duration_ticks", 0) > rules.get("overload_cooldown_ticks", 0)):
-        fail(errors, "每场三次过载，持续时间不可超过冷却")
+    validate_m5_rules(rules, errors)
     rates = [rules["extract_multipliers_milli"].get(str(i), 0) for i in range(1, len(waves) + 1)]
     if not rates or rates[0] != 1000 or rules.get("unescorted_multiplier_milli") != 1000 or not (
         all(a < b for a, b in zip(rates, rates[1:]))
