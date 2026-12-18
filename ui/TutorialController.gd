@@ -93,7 +93,11 @@ func check_phase(phase: String) -> void:
 		_ctx.move.call(10, 11)
 		return
 	if _step == 0:
-		if _starter(snap, true):
+		if _staged_here:
+			TutorialOverlay.merge_preferences({"tutorial_swap_hash": snap.state_hash})
+		else:
+			_staged_here = TutorialOverlay._preferences().get("tutorial_swap_hash", "") == snap.state_hash
+		if _staged_here and _starter(snap, true):
 			_before_dps = snap.total_dps_milli
 			show_step(1)
 		else:

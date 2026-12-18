@@ -36,7 +36,7 @@ static func seen() -> bool:
 	return bool(_preferences().get("tutorial_seen", false))
 
 static func mark_seen() -> void:
-	merge_preferences({"tutorial_seen": true})
+	merge_preferences({"tutorial_seen": true, "tutorial_swap_hash": ""})
 
 static func merge_preferences(changes: Dictionary) -> void:
 	var prefs := _preferences()

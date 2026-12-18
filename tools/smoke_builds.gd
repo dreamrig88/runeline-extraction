@@ -15,6 +15,10 @@ func exercise(main: Control) -> bool:
 	guide.pending = true
 	guide.reset_run()
 	guide.check_phase("PREP")
+	# A controller recreated on resume has lost all in-memory tutorial flags.
+	guide.close()
+	guide._staged_here = false
+	guide.check_phase("PREP")
 	guide.overlay._skip.pressed.emit()
 	if main._sim.grid[10].template_id != 200202 or main._sim.grid[11].template_id != 200101:
 		return _fail("skipping the staged swap must restore the starter")
