@@ -491,7 +491,11 @@ func _build_battle_view() -> void:
 	hbtn.text = "?"
 	hbtn.custom_minimum_size = Vector2(30, 28)
 	hbtn.add_theme_font_size_override("font_size", 13)
-	hbtn.pressed.connect(func() -> void: _overlays.open_help())
+	hbtn.pressed.connect(func() -> void:
+		var returning := bool(_last_snapshot.extraction_active)
+		var speed := 1 if returning else _combat_speed
+		_overlays.open_help(speed if _last_snapshot.phase == "COMBAT" else 0, returning)
+	)
 	hud.add_child(hbtn)
 	var stage_split := BoxContainer.new()
 	stage_split.size_flags_vertical = Control.SIZE_EXPAND_FILL

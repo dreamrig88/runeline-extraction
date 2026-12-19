@@ -22,7 +22,10 @@ var _summary_hash_lbl: Label
 var _diagnosis: PanelContainer
 var _help_panel: PanelContainer
 var _help_scroll: ScrollContainer
-var _help_vb: VBoxContainer
+var _help_title := Label.new()
+var _help_close := Button.new()
+var _help_tabs: Array[Button] = []
+var _help_pages: Array[Label] = []
 var _viewport_size := Vector2(1280, 720)
 var _insets := {"top": 0, "bottom": 0, "left": 0, "right": 0}
 
@@ -154,52 +157,83 @@ func _build_help(parent: Control, rules: Dictionary) -> void:
 	_help_panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 18, 7))
 	center.add_child(_help_panel)
 
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 14)
+	_help_panel.add_child(stack)
+	_help_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ThemeFactory.heading(_help_title, 21)
+	_help_title.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
+	_help_title.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 0, 10))
+	stack.add_child(_help_title)
+	var tabs := HBoxContainer.new()
+	stack.add_child(tabs)
+	for name in ["阵眼连线", "交战过载", "护航带出"]:
+		var tab := Button.new()
+		tab.text = name
+		tab.custom_minimum_size.y = 48
+		tab.add_theme_font_size_override("font_size", 17)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_show_help_page.bind(_help_tabs.size()))
+		_help_tabs.append(tab)
+		tabs.add_child(tab)
+
 	_help_scroll = ScrollContainer.new()
 	_help_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_help_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_help_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_help_panel.add_child(_help_scroll)
-
-	_help_vb = VBoxContainer.new()
-	_help_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_help_vb.add_theme_constant_override("separation", 12)
-	_help_scroll.add_child(_help_vb)
-	var vb := _help_vb
-
-	var t := Label.new()
-	t.text = "FIELD MANUAL  //  灵纹产线档案手册"
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 20)
-	t.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
-	t.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 1, 8))
-	vb.add_child(t)
-
-	var body := Label.new()
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_size_override("font_size", 14)
-	body.add_theme_color_override("font_color", ThemeFactory.COL_INK)
-	var mults: Dictionary = rules.get("extract_multipliers_milli", {})
+	stack.add_child(_help_scroll)
+	var mults: Dictionary = rules.extract_multipliers_milli
 	var m2 := float(int(mults.get("2", 1700))) / 1000.0
 	var m10 := float(int(mults.get("10", 20000))) / 1000.0
-	body.text = "\n\n".join([
-		"01 // 阵眼通过克莱因蓝导管向城门巨炮供能。【产源 → 催化/精炼 → 炮台/奇物】单向传导。点选或拖放可预览增益，金色标记推荐格，选中后点收回或右键卸回。",
-		"02 // 四种流派可同时生效。棱镜激光用聚灵棱镜与破甲蚀刻仪夹击重甲；传导雷链用暴伤共鸣核放大四目标连跳；散射压制用疾风调谐器加速群攻；深潜精炼让坩埚紧贴奇物。协同标记显示一处可行的增益，换入会将原组件卸回。",
-		"03 // 8 种高危文物奇物：易碎琉璃盏(掉血碎裂折半)、贪婪血玉(吞噬四邻炮台-20%伤)、招灾铜铃(敌+18%HP)、青铜镇魂印(开波回6HP)、虚空星核(禁上保险最高5.0x)、双生灵璧(相邻奇物+40%溢价)、龙渊金印(Boss天价重宝)。",
-		"04 // 交战时轻点通电格，所属支路的炮台伤害变为 %.2f 倍，持续 %d 秒，冷却 %d 秒。每场可用 %d 次，每次升温 %d%%，每秒散热 %d%%。热量达到 100%% 时，这次强化取消，一件模块离线至本场结束。产源与奇物安全。" % [
-			float(rules.overload_dmg_mult_milli) / 1000.0, int(rules.overload_duration_ticks / rules.tick_hz), int(rules.overload_cooldown_ticks / rules.tick_hz),
-			rules.overload_max_charges_per_wave, int(rules.overload_heat_gain_milli / 10), int(rules.overload_heat_decay_milli * rules.tick_hz / 10)],
-		"05 // 每过偶数波可启动归航，守住城门 20 秒即撤离成功。阵眼里的奇物越多，追兵越快。留好火力，归航时仍能过载！过 W10 还可继续挑战无尽深渊。",
-		"06 // 奇物在阵眼随队赢过至少一波才享护航倍率（W2 ×%.1f → W10 ×%.1f）。归航不增加护航波次。临时装入只取基础精炼值，暂存无法带出。失守仅救上锁奇物，赔撤离估值六成，最多赔基础估值。工坊可逐步解封至 8×6 阵眼，支持 3 槽蓝图。" % [m2, m10],
-	])
-	vb.add_child(body)
+	var gain := int(rules.overload_heat_gain_milli / 10)
+	var pages := [
+		[
+			"从产源出发，沿蓝线接通炮台或奇物。",
+			"灵石炉 → 催化器 → 炮台\n灵石炉 → 精炼器 → 奇物",
+			"点选后再点落格，或直接拖动。金色标记推荐格。从暂存栏换入时，原组件退回暂存。选中后可收回，鼠标也可右键卸回。",
+			"四种流派可共存。棱镜和破甲蚀刻仪应对重甲，暴伤共鸣核强化雷链，疾风调谐器加速群攻，精炼坩埚紧挨奇物。",
+			"工坊可逐步解封至 8 × 6，支持保存 3 套蓝图。",
+		],
+		[
+			"轻点接通炮台的支路，即可强化这一路的炮台。",
+			"每场 %d 次，伤害 ×%.2f，持续 %d 秒，冷却 %d 秒。计时随倍速加快，归航固定 1×。" % [
+				rules.overload_max_charges_per_wave, rules.overload_dmg_mult_milli / 1000.0,
+				int(rules.overload_duration_ticks / rules.tick_hz), int(rules.overload_cooldown_ticks / rules.tick_hz)],
+			"每次升温 %d%%，每秒散热 %d%%。冷却结束后，热量还要低于 %d%% 才能安全启动。" % [
+				gain, int(rules.overload_heat_decay_milli * rules.tick_hz / 10), 100 - gain],
+			"热量达到 100% 会熔断。强化取消，中间模块离线一件，战后恢复。产源和奇物安全。",
+			"建议留一次过载，在追兵逼近城门时使用。",
+		],
+		[
+			"只有阵眼内的奇物能带出，暂存栏里的会留下。",
+			"每过偶数波可归航。守住城门 %d 秒即可带出，装载越多追兵越快。归航中仍能过载。过 W10 后可继续挑战无尽深渊。" % int(rules.extraction_duration_ticks / rules.tick_hz),
+			"奇物随阵赢过至少一波，才享护航倍率（W2 ×%.1f → W10 ×%.1f）。归航不增加护航波次。临时装入只算基础精炼值。" % [m2, m10],
+			"失守仅救上锁奇物，赔撤离估值六成，基础估值封顶。琉璃盏遇城门受损会碎裂折半，虚空星核不能上锁。",
+			"古玉易精炼，血玉削弱相邻炮台，铜铃增强敌人，镇魂印修复城门，双生灵璧靠近其他奇物可增值，龙渊金印是稀有重宝。",
+		]
+	]
+	for paragraphs in pages:
+		var page := Label.new()
+		page.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		page.add_theme_font_size_override("font_size", 17)
+		page.add_theme_constant_override("line_spacing", 3)
+		page.text = "\n\n".join(paragraphs)
+		_help_scroll.add_child(page)
+		_help_pages.append(page)
+	_help_close.custom_minimum_size.y = 52
+	_help_close.add_theme_font_size_override("font_size", 18)
+	ThemeFactory.style_klein_cta(_help_close)
+	_help_close.pressed.connect(close_help)
+	help_overlay.set_meta(&"_td_focus", _help_close)
+	stack.add_child(_help_close)
 
-	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(0, 44)
-	close_btn.text = "CLOSE  //  合上档案"
-	ThemeFactory.style_klein_cta(close_btn)
-	close_btn.pressed.connect(close_help)
-	help_overlay.set_meta(&"_td_focus", close_btn)
-	vb.add_child(close_btn)
+func _show_help_page(index: int) -> void:
+	for i in _help_tabs.size():
+		_help_pages[i].visible = i == index
+		if i == index:
+			ThemeFactory.style_ink_pill(_help_tabs[i])
+		else:
+			ThemeFactory.style_primary_button(_help_tabs[i], ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE)
+	_help_scroll.scroll_vertical = 0
 
 func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 	_viewport_size = viewport_size
@@ -213,12 +247,16 @@ func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 	_help_panel.custom_minimum_size.x = minf(720.0, avail_w)
 	var max_scroll := maxf(240.0, avail_h - 44.0)
 	_reward_scroll.custom_minimum_size.y = minf(_reward_vb.get_combined_minimum_size().y, max_scroll)
-	_help_scroll.custom_minimum_size.y = minf(_help_vb.get_combined_minimum_size().y, max_scroll)
+	_help_scroll.custom_minimum_size.y = minf(374.0 if avail_w < 640.0 else 292.0, avail_h - 235.0)
 	_reward_panel.reset_size()
 	_summary_panel.reset_size()
 	_help_panel.reset_size()
 
-func open_help() -> void:
+func open_help(combat_speed: int = 0, returning := false) -> void:
+	var context := "归航" if returning else "交战"
+	_help_title.text = "%s已暂停    /    档案手册" % context if combat_speed > 0 else "灵纹产线    /    档案手册"
+	_help_close.text = "继续%s    ·    %d×" % [context, combat_speed] if combat_speed > 0 else "合上档案"
+	_show_help_page(2 if returning else (1 if combat_speed > 0 else 0))
 	set_viewport_metrics(_viewport_size, _insets)
 	TransitionDirector.set_modal_open(help_overlay, true, null, null, false, true)
 

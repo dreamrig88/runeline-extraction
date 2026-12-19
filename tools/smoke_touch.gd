@@ -253,6 +253,8 @@ func _check_manual(main: Control) -> bool:
 	main._process(1.4)
 	if not main._help_overlay.visible or main._sim.last_seq != before or main._sim.extraction_ticks_left != left:
 		return _fail("Opening the field manual must freeze combat and extraction")
+	if not main._overlays._help_title.text.contains("暂停") or not main._overlays._help_close.text.contains("1×" if left else "3×"):
+		return _fail("Manual must identify the effective speed, even during extraction")
 	if main._battle_view.can_process():
 		return _fail("Manual left battlefield effects or input active")
 	main._on_android_back()
@@ -294,6 +296,8 @@ func defend_return(main: Control, mobile: bool) -> bool:
 	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
 	if main._extract_btn.disabled or not main._extract_btn.text.contains("启动归航"):
 		return _fail("Missing W2 beacon")
+	if not main._start_wave_btn.text.contains("过 W4") or not main._start_wave_btn.text.contains("2 波"):
+		return _fail("W2 must show the next extraction window before accepting W3")
 	var saved := FileAccess.get_file_as_string("user://save_v1.json")
 	main._extract_btn.pressed.emit()
 	for i in 3:

@@ -124,20 +124,20 @@ static func refresh_inspector(
 	if not is_prep:
 		inspector_lbl.text = "阵型锁定    /    " + build
 		return
-	var tip := "暂存栏可横滑  /  点选或拖动 · 蓝框可放 · 金色推荐 · 右键卸回"
+	var tip := "点选或拖动组件　·　金标推荐　·　暂存栏可横滑"
 	var info := "点选已放组件查看连携或收回"
 	if snapshot.completed_waves > 0:
 		var values: Dictionary = forecast.get("values", {})
-		var peak := -1
-		var rare := ""
-		for item in snapshot.grid:
-			if item.kind == "RELIC" and int(values.get(item.cell, 0)) > peak:
-				peak = int(values.get(item.cell, 0))
-				rare = "%s %d" % [relic_map[item.template_id].name, peak]
-		var exposed: int = values.size() - snapshot.insured_instance_ids.size()
-		info = "最高估值 %s   /   失守丢失 %d 件未保奇物" % [rare, exposed] if peak >= 0 else "尚未装载奇物   /   暂存栏物品无法带出"
-		if exposed > 0 or peak < 0:
-			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
+		var count := values.size()
+		var covered: int = snapshot.insured_instance_ids.size()
+		var exposed := count - covered
+		info = "阵内 %d 件　·　已保 %d　·　未保 %d" % [count, covered, exposed]
+		if count == 0:
+			info = "尚未携带奇物　·　从暂存栏拖入阵眼才能带出"
+		elif snapshot.extract_available:
+			tip = "现在归航预计 +%d　/　失守保底 +%d" % [forecast.extract, forecast.vault]
+		if exposed > 0 or count == 0:
+			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_OCHRE)
 	inspector_lbl.text = "%s\n%s\n%s" % [build, info, tip]
 
 
@@ -174,7 +174,7 @@ static func refresh_battle_header(
 		bp_load_btns[s].text = ("用%d(%d)" % [s + 1, cnt]) if cnt > 0 else ("空%d" % (s + 1))
 
 	start_wave_btn.disabled = not is_prep
-	start_wave_btn.text = (("挑战无尽 W%d" % wave) if endless else ("DEPLOY // 第 %d 波" % wave)) if is_prep else "COMBAT // 交战中"
+	start_wave_btn.text = (("挑战无尽 W%d" % wave) if endless else ("开始第 %d 波" % wave)) if is_prep else "COMBAT // 交战中"
 	speed_btn.visible = phase == "COMBAT" and not finale
 	var can_extract: bool = is_prep and snapshot.extract_available
 	var forecast: Dictionary = snapshot.get("forecast", {})
@@ -194,8 +194,11 @@ static func refresh_battle_header(
 		var next: int = forecast.next
 		var rescue: int = forecast.vault
 		if can_extract:
-			extract_btn.text = "启动归航撤离\n守 20 秒 · 估值 +%d" % current
+			var duration: int = rules.extraction_duration_ticks / rules.tick_hz
+			extract_btn.text = "启动归航 · 守 %d 秒\n携带 %d 件  /  预计 +%d\n负重越大，追兵越快" % [duration, count, current]
 			extract_btn.tooltip_text = "归航携带 %d 件奇物。负重会加速追兵，务必保留火力。\n未护航按原值，归航战不计护航波次。" % count
-		start_wave_btn.text = "深潜 W%d · 估值 +%d\n增收 +%d  /  保底 +%d" % [wave, next, forecast.delta, rescue]
+		var window: int = snapshot.next_extract_wave
+		var route := "再守 %d 波 · 过 W%d 可归航" % [window - completed, window]
+		start_wave_btn.text = "深潜 W%d · 账面 +%d\n%s\n增收 %+d  /  保底 +%d" % [wave, next, route, forecast.delta, rescue]
 		start_wave_btn.tooltip_text = "按当前阵型无损过关并完成精炼估算，不含新掉落。\n下个信标在 W%d 后。失守仅保上锁奇物，按撤离估值六成赔付，最高为基础估值，易碎品先折半。" % snapshot.next_extract_wave
 	return {"wave": wave, "hp": hp, "max_hp": max_hp, "wave_name": wave_name, "bg_theme": bg_theme, "is_prep": is_prep}
