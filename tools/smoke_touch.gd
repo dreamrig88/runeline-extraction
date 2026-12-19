@@ -245,6 +245,22 @@ func _check_geometry(main: Control) -> bool:
 	return true
 
 
+func _check_manual(main: Control) -> bool:
+	var before: int = main._sim.last_seq
+	var speed: int = main._combat_speed
+	var left: int = main._sim.extraction_ticks_left
+	main._layout_refs.help_btn.pressed.emit()
+	main._process(1.4)
+	if not main._help_overlay.visible or main._sim.last_seq != before or main._sim.extraction_ticks_left != left:
+		return _fail("Opening the field manual must freeze combat and extraction")
+	if main._battle_view.can_process():
+		return _fail("Manual left battlefield effects or input active")
+	main._on_android_back()
+	if main._help_overlay.visible or not main._battle_view.can_process() or main._combat_speed != speed:
+		return _fail("Manual lost combat speed or left the battlefield disabled")
+	return true
+
+
 func defend_return(main: Control, mobile: bool) -> bool:
 	_view = main.get_viewport()
 	_board = main._grid_board
@@ -254,6 +270,11 @@ func defend_return(main: Control, mobile: bool) -> bool:
 	main._start_wave_btn.pressed.emit()
 	for i in 3:
 		await main.get_tree().process_frame
+	var old_speed: int = main._combat_speed
+	main._combat_speed = 3
+	if not _check_manual(main):
+		return false
+	main._combat_speed = old_speed
 	if not _tap_overload(main, mobile):
 		return false
 	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 80})
@@ -289,6 +310,8 @@ func defend_return(main: Control, mobile: bool) -> bool:
 	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 99})
 	if sim.extraction_ticks_left != 1 or not sim.summary.is_empty():
 		return _fail("Premature settlement")
+	if not _check_manual(main):
+		return false
 	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
 	if sim.phase != "RUN_SUMMARY" or sim.summary.outcome != "EXTRACTED_EARLY" or not main._summary_overlay.visible:
 		return _fail("Return failed to reach settlement")

@@ -241,7 +241,7 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0 and _toast_lbl:
 			_toast_lbl.visible = false
 
-	if _sim == null or _tutorial_ctrl.paused or _home_portal:
+	if _sim == null or _tutorial_ctrl.paused or _home_portal or _help_overlay.visible:
 		return
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
 		_tutorial_ctrl.tick_combat(delta)
@@ -277,6 +277,12 @@ func _build_ui_tree() -> void:
 	_reward_overlay = _overlays.reward_overlay
 	_summary_overlay = _overlays.summary_overlay
 	_help_overlay = _overlays.help_overlay
+	# Freeze the playfield through the closing animation, independently of tutorial pause.
+	_help_overlay.visibility_changed.connect(func() -> void:
+		_battle_view.process_mode = Node.PROCESS_MODE_DISABLED if _help_overlay.visible else Node.PROCESS_MODE_INHERIT
+		if _help_overlay.visible:
+			_grid_board._pointer.cancel()
+	)
 
 	_toast_lbl = Label.new()
 	_toast_lbl.visible = false
