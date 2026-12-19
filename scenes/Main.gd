@@ -385,6 +385,8 @@ func _load_preferences() -> void:
 
 func _sync_preferences() -> void:
 	_hub.sync_preferences(_mute_btn, _speed_btn, _combat_speed, get_window())
+	if _last_snapshot.get("phase") == "COMBAT":
+		_overload.sync(_last_snapshot, _combat_speed)
 
 func _cycle_speed() -> void:
 	AudioManager.play_ui_click()
@@ -737,7 +739,7 @@ func _refresh_all_views() -> void:
 func _refresh_battle_view(phase: String) -> void:
 	if phase in ["PREP", "REWARD_PICK"]:
 		_last_snapshot["forecast"] = _sim.build_forecast()
-	_overload.sync(_last_snapshot)
+	_overload.sync(_last_snapshot, _combat_speed)
 	_combat_stage.sync_links(_last_links, _last_snapshot)
 	var h := BattleInspector.refresh_battle_header(
 		_top_wave_lbl, _top_hp_lbl, _top_mult_lbl, _start_wave_btn, _speed_btn, _extract_btn,

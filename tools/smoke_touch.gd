@@ -282,6 +282,8 @@ func defend_return(main: Control, mobile: bool) -> bool:
 	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 80})
 	_tap(_cell(19))
 	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 79})
+	if main._overload.wait_ticks() != 17:
+		return _fail("Heat warning should anticipate the end of cooldown")
 	var before: int = sim.last_seq
 	_tap(_cell(19))
 	if sim.last_seq != before:
@@ -289,8 +291,21 @@ func defend_return(main: Control, mobile: bool) -> bool:
 	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
 	if not main._last_snapshot.overload_risky or main._overload._remaining > 0:
 		return _fail("Stale denial obscures the third-tap burnout warning")
+	main._overload.sync(main._last_snapshot, 3)
+	if main._overload.wait_ticks() != 16 or not main._overload.readout()[1].contains("0.3"):
+		return _fail("Speed-aware warning did not round to the next safe tick")
+	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 15})
+	if main._overload.wait_ticks() != 1 or not main._overload.readout()[0].contains("熔断"):
+		return _fail("55.0% is risky")
+	if mobile:
+		main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
+		if main._overload.wait_ticks() != 0 or not main._overload.readout()[0].contains("安全"):
+			return _fail("54.8% must be visibly safe")
 	_tap(_cell(19))
-	if main._last_snapshot.overload_offline_cell != 11 or _board._juice._offline != 11:
+	if mobile:
+		if main._last_snapshot.overload_ticks_left <= 0 or _board._juice._offline != -1:
+			return _fail("First safe tick burned out")
+	elif main._last_snapshot.overload_offline_cell != 11 or _board._juice._offline != 11:
 		return _fail("No visible burnout on the lowest-tier cell")
 	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1200})
 	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
