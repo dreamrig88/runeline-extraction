@@ -210,5 +210,6 @@ func refresh(
 	hub_view.launch.queue_redraw()
 	_workshop_balance.text = hub_view.currency.text
 	hub_view.workshop.caption = "工坊校准 · 刻蚀Lv.%d / 阵眼%d格" % [dmg_lv, cur_cells]
+	hub_view.workshop.accessibility_description = hub_view.workshop.caption
 	hub_view.workshop.available = (not active_dive) and not (_grid_btn.disabled and _dmg_btn.disabled)
 	hub_view.workshop.queue_redraw()

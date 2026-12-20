@@ -58,11 +58,6 @@ func _ready() -> void:
 	_landmarks = [workshop, archive, settings, leave, launch]
 	for mark in _landmarks:
 		add_child(mark)
-	launch.size = Vector2(276, 84)
-	workshop.size = Vector2(224, 78)
-	archive.size = Vector2(218, 74)
-	settings.size = Vector2(218, 74)
-	leave.size = Vector2(192, 48)
 	_film.name = "PaperGrain"
 	_film.mouse_filter = MOUSE_FILTER_IGNORE
 	_grain.shader = GRAIN
@@ -128,15 +123,12 @@ func _build_strips() -> void:
 func _build_signature() -> void:
 	add_child(_signature)
 	_signature.mouse_filter = MOUSE_FILTER_IGNORE
-	_signature.draw.connect(func() -> void:
-		var width := size.x - _safe_start.x - _safe_end.x - 24 if _portrait else 348.0
-		var rect := Rect2(-5, -4, width + 10, 154 if _portrait else 177)
-		_signature.draw_rect(rect, Color("fbfbf6dc"))
-		_signature.draw_line(rect.position, rect.position + Vector2(40, 0), BLUE, 2)
-	)
 	var crop := AtlasTexture.new()
 	crop.atlas = EMBLEM
 	crop.region = Rect2(126, 8, 528, 224)
+	var lettering := ShaderMaterial.new()
+	lettering.shader = preload("res://assets/shaders/home_signature.gdshader")
+	_emblem.material = lettering
 	_emblem.texture = crop
 	_emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_emblem.size = Vector2(334, 142)
@@ -144,6 +136,7 @@ func _build_signature() -> void:
 	_signature.add_child(_emblem)
 	_signature.add_child(stats)
 	stats.position = Vector2(4, 148)
+	stats.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stats.add_theme_font_size_override("font_size", 12)
 	stats.add_theme_color_override("font_color", Color("33405d"))
 	stats.add_theme_color_override("font_outline_color", Color("f9fafdce"))
@@ -158,35 +151,29 @@ func _layout() -> void:
 	cover.pivot_offset = size * CORE
 	var area := Vector2(maxf(300.0, size.x - _safe_start.x - _safe_end.x), maxf(300.0, size.y - _safe_start.y - _safe_end.y))
 	_portrait = size.y > size.x * 1.05
-	_signature.queue_redraw()
+
 	if _portrait:
 		replay.custom_minimum_size = Vector2(68, 36)
 		currency.custom_minimum_size.x = 112
 		tutorial.custom_minimum_size = Vector2(72, 36)
 		manual.custom_minimum_size = Vector2(72, 36)
 		mute.custom_minimum_size = Vector2(64, 36)
-		var pad := 12.0
-		var gap := 10.0
-		var card_w := floorf((area.x - pad * 2.0 - gap) * 0.5)
-		var card_h := 72.0
-		var hero_w := area.x - pad * 2.0
-		var hero_h := 80.0
-		var hero_y := _safe_start.y + area.y - hero_h - 14.0
-		var row2_y := hero_y - card_h - 14.0
-		var row1_y := row2_y - card_h - gap
-		workshop.size = Vector2(card_w, card_h)
-		archive.size = Vector2(card_w, card_h)
-		settings.size = Vector2(card_w, card_h)
-		leave.size = Vector2(card_w, card_h)
-		launch.size = Vector2(hero_w, hero_h)
-		workshop.origin = Vector2(_safe_start.x + pad, row1_y)
-		archive.origin = Vector2(_safe_start.x + pad + card_w + gap, row1_y)
-		settings.origin = Vector2(_safe_start.x + pad, row2_y)
-		leave.origin = Vector2(_safe_start.x + pad + card_w + gap, row2_y)
-		launch.origin = Vector2(_safe_start.x + pad, hero_y)
-		_emblem.size = Vector2(280, 119)
-		stats.position = Vector2(0, 124)
-		stats.size.x = area.x - pad * 2.0
+		# On a phone the whale spans the viewport. Keep the index intact below it.
+		var left := _safe_start.x + 22.0
+		var width := area.x - 40.0
+		var bottom := size.y - _safe_end.y - 20.0
+		var h := clampf((area.y - 108.0 - size.y * 0.59) / 3.0 - 10, 54, 82)
+		launch.size = Vector2(width * 0.63, 78)
+		leave.size = Vector2(width * 0.34, 54)
+		launch.origin = Vector2(left, bottom - 78)
+		leave.origin = Vector2(left + width - leave.size.x, bottom - 66)
+		for i in 3:
+			var item := _landmarks[i]
+			item.size = Vector2(width, h)
+			item.origin = Vector2(left, bottom - 103.0 - h - (2 - i) * (h + 10))
+		_emblem.size = Vector2(295, 125)
+		stats.position = Vector2(0, 128)
+		stats.size.x = area.x - 24
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		replay.custom_minimum_size = Vector2(76, 34)
@@ -195,18 +182,19 @@ func _layout() -> void:
 		manual.custom_minimum_size = Vector2(86, 34)
 		mute.custom_minimum_size = Vector2(76, 34)
 		launch.size = Vector2(276, 84)
-		workshop.size = Vector2(224, 78)
-		archive.size = Vector2(218, 74)
-		settings.size = Vector2(218, 74)
 		leave.size = Vector2(192, 48)
 		launch.origin = _safe_start + Vector2(area.x * 0.5 - 138, area.y - 134)
-		workshop.origin = _safe_start + Vector2(34, 126)
-		archive.origin = _safe_start + Vector2(area.x - 434, 146)
-		settings.origin = _safe_start + Vector2(area.x - 264, area.y * 0.3722)
 		leave.origin = size - _safe_end - Vector2(226, 86)
+		# Match the optical centre of the A03 blue aperture, not the viewport.
+		var spacing := clampf(area.y * 0.145, 90, 126)
+		var width := clampf(size.x * 0.157 - _safe_end.x, 174, 236)
+		for i in 3:
+			var item := _landmarks[i]
+			item.size = Vector2(width, 76)
+			item.origin = Vector2(size.x - _safe_end.x - 27 - width, _safe_start.y + area.y * 0.508 - 38 + (i - 1) * spacing).round()
 		_emblem.size = Vector2(334, 142)
 		stats.position = Vector2(4, 148)
-		stats.size.x = 0.0
+		stats.size.x = 348.0
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place_controls()
 
@@ -245,7 +233,7 @@ func _place_controls() -> void:
 	var seal := smoothstep(0.08, 0.75, _entrance)
 	_signature.modulate.a = seal
 	if _portrait:
-		var sig_y := _safe_start.y + 72.0
+		var sig_y := _safe_start.y + 88.0
 		_signature.position = Vector2(_safe_start.x + 12.0, sig_y + (1.0 - seal) * 14)
 		_emblem.position.x = floorf((size.x - _safe_start.x - _safe_end.x - 24.0 - _emblem.size.x) * 0.5)
 	else:
@@ -299,21 +287,3 @@ func _draw_air() -> void:
 			var pulse := 0.51 + 0.27 * sin(_time * 1.8 - j * 0.42)
 			_air.draw_line(center + axis * (radius + 2), center + axis * (radius + (10 if j == 0 else 5)),
 				Color(BLUE, pulse), 1.0, true)
-	for mark in _landmarks:
-		if mark.highlight > 0.0:
-			var target := mark.position + mark.size * 0.5 + mark.lift()
-			var direction := (target - center).normalized()
-			var half := mark.size * 0.5 + Vector2(14, 14)
-			if mark == launch:
-				half.y += 19.0
-			var distance := 1.0 / maxf(absf(direction.x) / half.x, absf(direction.y) / half.y)
-			var node := center.lerp(target - direction * distance, smoothstep(0.0, 1.0, mark.highlight))
-			var ink := Color(BLUE, mark.highlight * 0.86)
-			var normal := direction.orthogonal()
-			_air.draw_line(center, node, Color(Color.WHITE, ink.a * 0.69), 2.8, true)
-			_air.draw_line(center, node, ink, 1.1, true)
-			_air.draw_circle(node, 9.0, ink, false, 1.0, true)
-			_air.draw_circle(node, 5.0, ink, false, 1.0, true)
-			_air.draw_circle(node, 1.9, ink, true, -1, true)
-			_air.draw_line(node + normal * 7.0, node + normal * 14.0, ink, 1.0, true)
-			_air.draw_line(node - normal * 7.0, node - normal * 14.0, ink, 1.0, true)

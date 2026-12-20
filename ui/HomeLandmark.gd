@@ -14,7 +14,6 @@ var highlight := 0.0
 var origin: Vector2
 var _heading_font := FontVariation.new()
 var _tag_font := FontVariation.new()
-var _surface: ColorRect
 var _metal: ShaderMaterial
 
 # Shared by the navigation plates, utility bars and dialog headers.
@@ -40,6 +39,7 @@ func _init(number: int, code: String, title: String, detail: String) -> void:
 	heading = title
 	caption = detail
 	accessibility_name = title
+	accessibility_description = detail
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	for state in ["normal", "hover", "pressed", "focus"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
@@ -49,82 +49,77 @@ func _init(number: int, code: String, title: String, detail: String) -> void:
 	_tag_font.base_font = ThemeFactory.TYPEFACE
 	_tag_font.variation_embolden = 0.4
 	_tag_font.spacing_glyph = 1
-	_surface = add_metal(self, index == 1, true)
-	_metal = _surface.material as ShaderMaterial
+	if index == 1:
+		_metal = add_metal(self, true, true).material as ShaderMaterial
+		_metal.set_shader_parameter(&"anodized_blue", 0.94)
 	mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 
 func set_light(value: float, seconds: float) -> void:
-	_metal.set_shader_parameter(&"sweep_time", seconds)
+	if _metal:
+		_metal.set_shader_parameter(&"sweep_time", seconds)
+		_metal.set_shader_parameter(&"hover", value)
 	if value != highlight:
 		highlight = value
-		_surface.position = lift()
-		_metal.set_shader_parameter(&"hover", highlight)
 		queue_redraw()
 
-func lift() -> Vector2:
-	return Vector2.UP * (4.0 * smoothstep(0.0, 1.0, highlight))
-
 func _draw() -> void:
-	# Lift the ink while the button's hit area stays still.
-	draw_set_transform(lift())
-	var hero := index == 1
-	var edge := Color("62789e80").lerp(BLUE, highlight)
-	var accent := Color("a6caff") if hero else BLUE
-	var x := 25.0 if hero else 17.0
+	var focus := 1.0 if button_pressed else smoothstep(0, 1, highlight)
+	var ink := INK.lerp(BLUE, focus)
+	var mid := roundf(size.y * 0.5)
 	var rect := Rect2(Vector2.ZERO, size)
-	if button_pressed:
-		draw_rect(rect, Color(INK, 0.14))
-	draw_rect(rect.grow(0.5), edge, false, 1.0)
-	if index == 5:
-		var ink := Color("394763").lerp(BLUE, highlight)
-		draw_string(ThemeFactory.TYPEFACE, Vector2(16, size.y * 0.5 + 6), heading,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 17, ink)
-		_draw_symbol(Vector2(size.x - 27, size.y * 0.5), ink)
+	if index == 1:
+		_draw_launch(focus)
 		return
-	draw_rect(Rect2(0, 0, 5 if hero else 3, size.y), BLUE)
-	var rule := lerpf(0.42 if hero else 0.13, 1.0, smoothstep(0.0, 1.0, highlight))
-	draw_rect(Rect2(0, size.y - 3, roundf(size.x * rule), 3), BLUE)
-	var register := Color(accent, 0.68)
-	draw_rect(Rect2(7, 4, 7, 1), register)
-	draw_rect(Rect2(7, 4, 1, 7), register)
-	draw_rect(Rect2(size.x - 11, 4, 7, 1), register)
-	draw_rect(Rect2(size.x - 5, 4, 1, 7), register)
-	draw_rect(Rect2(size.x - 11, size.y - 6, 7, 1), register)
-	draw_rect(Rect2(size.x - 5, size.y - 12, 1, 7), register)
-	for i in 4:
-		draw_rect(Rect2(size.x - 8, size.y - 16 - 4 * i, 6 if i == 0 else 3, 1), accent)
-	draw_string(_tag_font, Vector2(x, 16), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, accent)
-	if hero:
-		var stamp := "47°N·128°E"
-		draw_string(_tag_font, Vector2(size.x - 82, 16), stamp, HORIZONTAL_ALIGNMENT_RIGHT,
-			66, 9, Color("bfd8ff") if hero else Color("455878"))
-	draw_string(_heading_font, Vector2(x - 1, 48 if hero else 44), heading,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 28 if hero else 22, Color.WHITE if hero else INK)
-	draw_string(ThemeFactory.TYPEFACE, Vector2(x, size.y - 11), caption,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e4ebff") if hero else Color("334463"))
-	if hero:
-		var tip := Vector2(size.x * 0.5, -14.0 - 4 * highlight)
-		draw_line(tip, tip + Vector2(0, 14), BLUE)
-		_diamond(tip, 5, BLUE)
-		_diamond(tip, 2, Color.WHITE)
-		for i in 3:
-			var point := Vector2(size.x - 53 + 9 * i + 4 * highlight, 41)
-			draw_polyline(PackedVector2Array([point + Vector2(-6, -10), point, point + Vector2(-6, 10)]),
-				Color(accent, 0.35 + 0.31 * i), 2.0, true)
-	else:
-		_draw_symbol(Vector2(size.x - 30, 37), accent)
+	# Uncoated paper and a single hairline. The rail is the only common border.
+	draw_rect(rect, Color("fafaf5ef").lerp(Color("edf1ff"), focus))
+	draw_rect(Rect2(0, 0, size.x, 1), ink)
+	draw_rect(Rect2(0, 0, 2 + 2 * focus, size.y), BLUE if index != 5 else ink)
+	if index == 5:
+		draw_string(ThemeFactory.TYPEFACE, Vector2(14, mid + 6), heading,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if size.x < 165 else 16, ink)
+		_draw_symbol(Vector2(size.x - 25 + focus * 3, mid), ink)
+		return
+	var pad := 16.0 + 4 * focus
+	var label := tag.get_slice("//", 1).strip_edges()
+	draw_string(_tag_font, Vector2(pad, mid - 10), "%02d   /   %s" % [index, label],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, BLUE)
+	draw_string(_heading_font, Vector2(pad - 1, mid + 19), heading,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ink)
+	if size.x > 346:
+		draw_string(ThemeFactory.TYPEFACE, Vector2(138, mid + 16), caption,
+			HORIZONTAL_ALIGNMENT_LEFT, int(size.x - 200), 14, Color("364568"))
+	elif focus > 0.0:
+		var pos := Vector2(3, size.y + 16)
+		draw_string_outline(ThemeFactory.TYPEFACE, pos, caption, HORIZONTAL_ALIGNMENT_LEFT,
+			int(size.x), 12, 4, Color(Color.WHITE, focus))
+		draw_string(ThemeFactory.TYPEFACE, pos, caption, HORIZONTAL_ALIGNMENT_LEFT,
+			int(size.x), 12, Color(INK, focus))
 	if available:
-		draw_rect(Rect2(size.x - 54, -6, 54, 19), BLUE)
-		draw_rect(Rect2(size.x - 54, -6, 54, 1), Color("a0d2ff"))
-		draw_rect(Rect2(size.x - 54, 12, 54, 1), Color("081589"))
-		draw_string(_tag_font, Vector2(size.x - 45, 8), "可校准", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
+		_diamond(Vector2(size.x - 50, mid + 3), 5, BLUE)
+	if focus > 0:
+		draw_rect(Rect2(0, size.y - 2, size.x * focus, 2), BLUE)
+	_draw_symbol(Vector2(size.x - 29, mid + 2), BLUE)
+
+func _draw_launch(focus: float) -> void:
+	var w := size.x
+	var y := floorf(size.y * 0.5)
+	if button_pressed:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.24))
+	draw_string(_heading_font, Vector2(22, y + 1), heading,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 29, Color.WHITE)
+	draw_string(_tag_font, Vector2(23, y + 25), caption,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("eef5ff"))
+	var tip := Vector2(w - 28 + focus * 7, y)
+	draw_line(Vector2(w - 74, y), tip, Color.WHITE, 2.0)
+	draw_polyline(PackedVector2Array([tip + Vector2(-14,-14), tip, tip + Vector2(-14,14)]), Color.WHITE, 2.0, true)
+	draw_rect(Rect2(0, size.y - 3, w * focus, 3), Color.WHITE)
 
 func _diamond(p: Vector2, r: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2.UP * r, p + Vector2.RIGHT * r,
 		p + Vector2.DOWN * r, p + Vector2.LEFT * r]), color)
 
 func _draw_symbol(p: Vector2, color: Color) -> void:
-	draw_set_transform(p + lift())
+	draw_set_transform(p)
 	match index:
 		2:
 			for i in 3:
@@ -148,4 +143,4 @@ func _draw_symbol(p: Vector2, color: Color) -> void:
 				Vector2(1, 9)]), color, 1.4, true)
 			draw_line(Vector2(-3, 0), Vector2(10, 0), color, 1.4, true)
 			draw_polyline(PackedVector2Array([Vector2(5, -5), Vector2(10, 0), Vector2(5, 5)]), color, 1.4, true)
-	draw_set_transform(lift())
+	draw_set_transform(Vector2.ZERO)
