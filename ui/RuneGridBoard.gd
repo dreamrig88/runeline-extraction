@@ -207,7 +207,7 @@ func _board_metrics() -> Dictionary:
 	var avail_h := maxf(120.0, size.y - pad_y * 2.0)
 	var cell_w := (avail_w - gap * float(cols - 1)) / float(cols)
 	var cell_h := (avail_h - gap * float(rows - 1)) / float(rows)
-	var cell_sz := floorf(clampf(minf(cell_w, cell_h), 38.0, 114.0))
+	var cell_sz := floorf(clampf(minf(cell_w, cell_h), 32.0, 146.0 if _combat else 128.0))
 	var total_w := cell_sz * float(cols) + gap * float(cols - 1)
 	var total_h := cell_sz * float(rows) + gap * float(rows - 1)
 	var origin := Vector2(floorf((size.x - total_w) * 0.5 + (0.0 if _compact else 4.0)), floorf((size.y - total_h) * 0.5))

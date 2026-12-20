@@ -12,9 +12,8 @@ static func render_normal_telemetry(telemetry_lbl: RichTextLabel, snapshot: Dict
 	var ref_gain := int(snapshot.get("expected_refine_gain_value", 0))
 	var ins_cnt: int = (snapshot.get("insured_instance_ids", []) as Array).size()
 	var vault_cap := int(snapshot.get("safe_vault_slots", 2))
-	if snapshot.get("extraction_active", false):
-		telemetry_lbl.text = "[color=#0d0f14]基础 DPS %.1f[/color]   |   [color=#7d6822]负重 %d 件   /   保险 %d/%d[/color]" % [
-			dps, snapshot.extraction_load, ins_cnt, vault_cap]
+	if snapshot.get("phase") == "COMBAT":
+		telemetry_lbl.text = "[color=#0d0f14]DPS %.1f[/color]　[color=#1430ff]溅射 %.1f[/color]" % [dps, sdps]
 		return
 	telemetry_lbl.text = (
 		"[color=#0d0f14]DPS %.1f[/color] [color=#1430ff](溅射 %.1f)[/color]  |  "
@@ -105,22 +104,6 @@ static func refresh_inspector(
 
 	var paths := Guide.active(snapshot)
 	var build := "  +  ".join(paths) if not paths.is_empty() else "未通电 · 请连接产源、催化与炮台"
-	if snapshot.phase == "COMBAT":
-		var hint := "轻点任一通电格，强化同一路炮台。等热量下降后再按。"
-		if snapshot.overload_offline_cell >= 0:
-			hint = "模块过热离线，本波结束后自动恢复。"
-			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
-		elif snapshot.total_dps_milli == 0:
-			hint = "过载需要通电炮台。备战时检查产源与催化器。"
-		elif snapshot.overload_risky and snapshot.overload_charges > 0:
-			hint = "热量过高，等警告消失再按。熔断会让一件模块本波离线。"
-			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
-		elif snapshot.overload_ticks_left > 0:
-			hint = "白金支路已强化   /   冷却剩余 %.1fs" % (snapshot.overload_cooldown_left * 0.05) if snapshot.overload_charges > 0 else "白金支路已强化   /   最后一次过载"
-		elif snapshot.overload_charges == 0:
-			hint = "本场过载次数用尽。下次交战时重新充能。"
-		inspector_lbl.text = "%s\n%s" % [build, hint]
-		return
 	if not is_prep:
 		inspector_lbl.text = "阵型锁定    /    " + build
 		return
@@ -137,7 +120,7 @@ static func refresh_inspector(
 		elif snapshot.extract_available:
 			tip = "现在归航预计 +%d　/　失守保底 +%d" % [forecast.extract, forecast.vault]
 		if exposed > 0 or count == 0:
-			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_OCHRE)
+			inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_BRIGHT)
 	inspector_lbl.text = "%s\n%s\n%s" % [build, info, tip]
 
 
@@ -162,8 +145,16 @@ static func refresh_battle_header(
 	top_hp_lbl.text = "城门  %d / %d" % [maxi(0, hp), max_hp]
 	var finale: bool = snapshot.extraction_active
 	top_mult_lbl.text = "首个信标 W%d" % snapshot.next_extract_wave if completed == 0 else "护航×%.1f → 下波×%.1f" % [ext_m * 0.001, nxt_m * 0.001]
-	if finale:
-		top_mult_lbl.text = "护航倍率 ×%.1f" % (ext_m * 0.001)
+	if phase == "COMBAT":
+		var packed := 0
+		var stored := 0
+		for item in snapshot.grid:
+			if item.kind == "RELIC":
+				packed += 1
+		for item in snapshot.bench:
+			if item.kind == "RELIC":
+				stored += 1
+		top_mult_lbl.text = "携带 %d 件　·　已保 %d　·　暂存 %d" % [packed, snapshot.insured_instance_ids.size(), stored]
 
 	var is_prep := (phase == "PREP")
 	var bps: Array = snapshot.get("blueprints", [[], [], []])
@@ -182,7 +173,7 @@ static func refresh_battle_header(
 	extract_btn.text = "撤离信标未开\n过 W%d 开启归航" % snapshot.next_extract_wave
 	extract_btn.tooltip_text = ""
 	start_wave_btn.tooltip_text = ""
-	start_wave_btn.add_theme_font_size_override("font_size", 14 if completed > 0 else 17)
+	start_wave_btn.add_theme_font_size_override("font_size", 16 if completed > 0 else 18)
 	if finale:
 		extract_btn.text = "归航已启动\n负重 %d 件奇物" % snapshot.extraction_load
 		start_wave_btn.text = "坚守城门  //  归航中"

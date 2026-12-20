@@ -1,6 +1,6 @@
 extends Control
 ## 《灵纹产线：深渊撤离》深蓝互动(Bluepoch)杂志档案风 × 克莱因蓝版画重构版（1280x720 16:9）
-## 左侧 59% 版画巨构长桥战场 + 左翼防御城门与大型科幻电磁激光巨炮 + 右侧 41% 城门后方档案阵眼蓝图
+## 左侧城防战场与右侧阵眼依阶段调整，竖屏上下分区。
 ## 底层 Contracts v2.2.0 仿真、SaveV3 持久化，兼容旧档。
 
 const TICK_DURATION := 0.05
@@ -61,6 +61,7 @@ var _telemetry_lbl: RichTextLabel
 var _bp_save_btns: Array[Button] = []
 var _bp_load_btns: Array[Button] = []
 var _grid_board: RuneGridBoard
+var _dock := preload("res://ui/BattleDock.gd").new()
 var _overload := preload("res://ui/OverloadRibbon.gd").new()
 var _inspector_lbl: Label
 var _insure_btn: Button
@@ -150,6 +151,8 @@ func _dispatch_write(cmd_type: String, payload: Dictionary = {}) -> Array:
 		return []
 	var cmd := {"type": cmd_type, "seq": _next_seq(), "payload": payload}
 	var events: Array = _sim.dispatch(cmd)
+	if _last_snapshot.get("phase") == "PREP" and not _tutorial_ctrl.pending:
+		_dock.remember(cmd_type, payload, _last_snapshot.grid, events)
 	_handle_events(events)
 	_last_snapshot = _sim.get_snapshot()
 	if _last_snapshot.has("links"):
@@ -420,7 +423,7 @@ func _build_battle_view() -> void:
 
 	# ==================== 1. EDITORIAL MASTHEAD TOP BAR (42px) ====================
 	var top_bar := PanelContainer.new()
-	top_bar.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 1, 5, 2))
+	top_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 5))
 	_battle_view.add_child(top_bar)
 
 	var hud_stack := VBoxContainer.new()
@@ -481,7 +484,6 @@ func _build_battle_view() -> void:
 	_speed_btn.add_theme_font_size_override("font_size", 13)
 	ThemeFactory.style_ink_pill(_speed_btn)
 	_speed_btn.pressed.connect(_cycle_speed)
-	hud.add_child(_speed_btn)
 
 	_mute_btn = Button.new()
 	_mute_btn.text = "音效开"
@@ -526,7 +528,7 @@ func _build_battle_view() -> void:
 	grid_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid_panel.size_flags_stretch_ratio = 1.0
-	grid_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_INK, 0, 2, 6))
+	grid_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 6))
 	stage_split.add_child(grid_panel)
 
 	var grid_vb := VBoxContainer.new()
@@ -537,7 +539,6 @@ func _build_battle_view() -> void:
 	var bp_row := HBoxContainer.new()
 	bp_row.add_theme_constant_override("separation", 4)
 	grid_vb.add_child(bp_row)
-	grid_vb.add_child(_overload)
 	_overload.configure(bp_row, _data.rules)
 
 	var bp_tag := Label.new()
@@ -605,7 +606,7 @@ func _build_battle_view() -> void:
 
 	# Archival Spec Footnote Strip
 	var insp_box := PanelContainer.new()
-	insp_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 0, 1, 5))
+	insp_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 5))
 	grid_vb.add_child(insp_box)
 	var insp_row := HBoxContainer.new()
 	insp_row.add_theme_constant_override("separation", 6)
@@ -648,67 +649,32 @@ func _build_battle_view() -> void:
 	)
 	insp_row.add_child(_remove_btn)
 
-	# ==================== 3. BOTTOM ARCHIVAL COMMAND DOCK ====================
-	var bottom_dock := PanelContainer.new()
-	bottom_dock.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 1, 6, 2))
-	_battle_view.add_child(bottom_dock)
-
-	var dock_hb := BoxContainer.new()
-	dock_hb.add_theme_constant_override("separation", 10)
-	bottom_dock.add_child(dock_hb)
-
-	var bench_vb := VBoxContainer.new()
-	bench_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bench_vb.add_theme_constant_override("separation", 3)
-	dock_hb.add_child(bench_vb)
-
-	_bench_hint_lbl = Label.new()
-	_bench_hint_lbl.add_theme_font_size_override("font_size", 12)
-	_bench_hint_lbl.custom_minimum_size.y = 20
-	_bench_hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	bench_vb.add_child(_bench_hint_lbl)
-
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 78)
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	bench_vb.add_child(scroll)
-	_bench_scroll = scroll
-
-	_bench_box = HBoxContainer.new()
-	_bench_box.add_theme_constant_override("separation", 7)
-	_bench_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_bench_box)
-
-	var act_row := HBoxContainer.new()
-	act_row.custom_minimum_size = Vector2(360, 0)
-	act_row.add_theme_constant_override("separation", 10)
-	dock_hb.add_child(act_row)
-
-	_extract_btn = Button.new()
-	_extract_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_extract_btn.custom_minimum_size = Vector2(150, 74)
-	_extract_btn.add_theme_font_size_override("font_size", 14)
-	ThemeFactory.style_primary_button(_extract_btn, ThemeFactory.COL_OCHRE_BG, ThemeFactory.COL_INK, ThemeFactory.COL_INK)
-	_extract_btn.pressed.connect(func() -> void: _dispatch_write("CMD_EXTRACT", {}))
-	act_row.add_child(_extract_btn)
-
-	_start_wave_btn = Button.new()
-	_start_wave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_start_wave_btn.custom_minimum_size = Vector2(190, 74)
-	_start_wave_btn.add_theme_font_size_override("font_size", 17)
-	ThemeFactory.style_klein_cta(_start_wave_btn)
+	_battle_view.add_child(_dock)
+	_dock.build(_overload, _speed_btn)
+	_bench_hint_lbl = _dock.hint
+	_bench_scroll = _dock.scroll
+	_bench_box = _dock.bench
+	_extract_btn = _dock.extract
+	_start_wave_btn = _dock.launch
+	_extract_btn.pressed.connect(func() -> void: _dispatch_write("CMD_EXTRACT"))
 	_start_wave_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("sfx_place", 0.85)
-		_dispatch_write("CMD_START_WAVE", {})
+		_dispatch_write("CMD_START_WAVE")
 	)
-	act_row.add_child(_start_wave_btn)
+	_dock.undo_requested.connect(func(commands: Array) -> void:
+		_selected_bench_id = -1
+		_selected_grid_cell = -1
+		_grid_board.clear_selection()
+		for action in commands:
+			_dispatch_write(action[0], action[1])
+		_show_toast("已撤销上次布阵", 1.1)
+	)
 	_layout_refs = {"battle_view": _battle_view, "hud_stack": hud_stack, "hud_row1": hud, "hud_row2": hud_row2,
 		"hud_row3": hud_row3, "top_wave": _top_wave_lbl, "top_hp": _top_hp_lbl, "top_mult": _top_mult_lbl,
 		"telemetry": _telemetry_lbl, "speed_btn": _speed_btn, "mute_btn": _mute_btn, "tut_btn": tut_btn, "help_btn": hbtn,
 		"stage_split": stage_split, "combat_frame": combat_frame, "grid_panel": grid_panel, "bp_tag": bp_tag,
 		"bp_save_btns": _bp_save_btns, "bp_load_btns": _bp_load_btns, "grid_board": _grid_board, "inspector_lbl": _inspector_lbl,
-		"insure_btn": _insure_btn, "remove_btn": _remove_btn, "dock_box": dock_hb, "act_row": act_row,
+		"insure_btn": _insure_btn, "remove_btn": _remove_btn, "dock_box": _dock.prep, "act_row": _dock.actions, "inspector": insp_box,
 		"bench_scroll": _bench_scroll, "extract_btn": _extract_btn, "start_wave_btn": _start_wave_btn}
 
 func _refresh_all_views() -> void:
@@ -753,9 +719,12 @@ func _refresh_battle_view(phase: String) -> void:
 		_combat_stage.sync_enemies_from_snapshot(_last_snapshot.get("enemies", []))
 	_grid_board.set_editable(is_prep)
 	_grid_board.update_from_snapshot(_last_snapshot, _last_links)
+	_dock.sync(_last_snapshot)
+	_responsive.set_combat(phase == "COMBAT")
 	_render_normal_telemetry()
 	_refresh_inspector_bar()
-	_refresh_bench_tray(is_prep)
+	if phase != "COMBAT":
+		_refresh_bench_tray(is_prep)
 
 func _render_normal_telemetry() -> void:
 	BattleInspector.render_normal_telemetry(_telemetry_lbl, _last_snapshot)

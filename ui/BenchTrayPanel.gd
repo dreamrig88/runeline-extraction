@@ -44,16 +44,12 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 		if str(b.get("kind", "")) == "RELIC":
 			unplaced_relics += 1
 
-	if _grid_board._combat:
-		_bench_hint_lbl.text = "  暂存栏  /  %02d      阵型锁定    ·    %d 件奇物留在暂存栏" % [bench.size(), unplaced_relics]
-		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK_SOFT)
-		_bench_hint_lbl.remove_theme_stylebox_override("normal")
-	elif unplaced_relics > 0:
-		_bench_hint_lbl.text = "  !   暂存栏  /  %02d      %d 件奇物未上阵    ·    放入阵眼后方可精炼与带出" % [bench.size(), unplaced_relics]
+	if unplaced_relics > 0:
+		_bench_hint_lbl.text = "  暂存栏　·　%d 件奇物未上阵，无法带出" % unplaced_relics
 		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
 		_bench_hint_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_CRIMSON_BG, ThemeFactory.COL_CRIMSON, 0, 0, 2))
 	else:
-		_bench_hint_lbl.text = "  暂存栏  /  %02d     +     B E N C H" % bench.size()
+		_bench_hint_lbl.text = "  暂存栏　·　%d 件组件" % bench.size()
 		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK_SOFT)
 		_bench_hint_lbl.remove_theme_stylebox_override("normal")
 

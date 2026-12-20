@@ -6,6 +6,7 @@ extends RefCounted
 var _refs: Dictionary = {}
 var _portrait := false
 var _initialized := false
+var _combat := false
 
 func configure(refs: Dictionary) -> void:
 	_refs = refs
@@ -77,7 +78,7 @@ func _apply_battle_mode(portrait: bool) -> void:
 	hud_row3.visible = portrait
 
 	if portrait:
-		_place_children(hud_row1, [top_wave, speed_btn, mute_btn, tut_btn, help_btn])
+		_place_children(hud_row1, [top_wave, mute_btn, tut_btn, help_btn])
 		_place_children(hud_row2, [top_hp, top_mult])
 		_place_children(hud_row3, [telemetry])
 		top_wave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -91,12 +92,12 @@ func _apply_battle_mode(portrait: bool) -> void:
 		top_mult.add_theme_font_size_override("font_size", 13)
 		telemetry.custom_minimum_size = Vector2(0, 20)
 		telemetry.add_theme_font_size_override("normal_font_size", 12)
-		speed_btn.custom_minimum_size = Vector2(40, 30)
+		speed_btn.custom_minimum_size = Vector2(62, 54)
 		mute_btn.custom_minimum_size = Vector2(54, 30)
 		tut_btn.custom_minimum_size = Vector2(60, 30)
-		help_btn.custom_minimum_size = Vector2(30, 30)
+		help_btn.custom_minimum_size = Vector2(54, 42)
 	else:
-		_place_children(hud_row1, [top_wave, top_hp, top_mult, telemetry, speed_btn, mute_btn, tut_btn, help_btn])
+		_place_children(hud_row1, [top_wave, top_hp, top_mult, telemetry, mute_btn, tut_btn, help_btn])
 		top_wave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		top_wave.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		top_wave.clip_text = false
@@ -108,18 +109,30 @@ func _apply_battle_mode(portrait: bool) -> void:
 		top_mult.add_theme_font_size_override("font_size", 14)
 		telemetry.custom_minimum_size = Vector2(280, 0)
 		telemetry.add_theme_font_size_override("normal_font_size", 14)
-		speed_btn.custom_minimum_size = Vector2(46, 28)
+		speed_btn.custom_minimum_size = Vector2(88, 54)
 		mute_btn.custom_minimum_size = Vector2(62, 28)
 		tut_btn.custom_minimum_size = Vector2(68, 28)
-		help_btn.custom_minimum_size = Vector2(30, 28)
+		help_btn.custom_minimum_size = Vector2(56, 42)
 
 	var stage_split: BoxContainer = _refs["stage_split"]
 	var combat_frame: PanelContainer = _refs["combat_frame"]
 	var grid_panel: PanelContainer = _refs["grid_panel"]
 	stage_split.vertical = portrait
-	stage_split.add_theme_constant_override("separation", 4 if portrait else 0)
-	combat_frame.size_flags_stretch_ratio = 0.70 if portrait else 1.48
-	grid_panel.size_flags_stretch_ratio = 1.18 if portrait else 1.0
+	stage_split.add_theme_constant_override("separation", 6)
+	combat_frame.size_flags_stretch_ratio = (0.60 if _combat else 0.54) if portrait else (1.45 if _combat else 0.90)
+	grid_panel.size_flags_stretch_ratio = 1.0
+	_refs.inspector.visible = not _combat
+	hud_row3.visible = portrait and not _combat
+	telemetry.visible = not (_combat and portrait)
+	help_btn.text = "帮助"
+	for button in [mute_btn, tut_btn, help_btn]:
+		button.add_theme_font_size_override("font_size", 15)
+		button.custom_minimum_size.y = 42
+		ThemeFactory.style_primary_button(button, ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_LINE_SUBTLE)
+	if portrait:
+		top_wave.add_theme_font_size_override("font_size", 15)
+		top_mult.add_theme_font_size_override("font_size", 15)
+		telemetry.add_theme_font_size_override("normal_font_size", 14)
 
 	var bp_tag: Label = _refs["bp_tag"]
 	bp_tag.text = " + 蓝图 " if portrait else "  +  城后蓝图  "
@@ -129,7 +142,8 @@ func _apply_battle_mode(portrait: bool) -> void:
 		btn.custom_minimum_size = Vector2(46 if portrait else 52, 30 if portrait else 25)
 
 	var inspector_lbl: Label = _refs["inspector_lbl"]
-	inspector_lbl.custom_minimum_size = Vector2(0, 42 if portrait else 48)
+	inspector_lbl.custom_minimum_size = Vector2(0, 62)
+	inspector_lbl.add_theme_font_size_override("font_size", 14)
 	var insure_btn: Button = _refs["insure_btn"]
 	var remove_btn: Button = _refs["remove_btn"]
 	insure_btn.custom_minimum_size = Vector2(76, 36 if portrait else 32)
@@ -143,10 +157,17 @@ func _apply_battle_mode(portrait: bool) -> void:
 	dock_box.vertical = portrait
 	dock_box.add_theme_constant_override("separation", 6 if portrait else 10)
 	bench_scroll.custom_minimum_size = Vector2(0, 74 if portrait else 78)
-	act_row.custom_minimum_size = Vector2(0, 62) if portrait else Vector2(360, 0)
-	extract_btn.custom_minimum_size = Vector2(0, 60) if portrait else Vector2(150, 74)
-	start_btn.custom_minimum_size = Vector2(0, 60) if portrait else Vector2(190, 74)
-	extract_btn.add_theme_font_size_override("font_size", 13 if portrait else 14)
+	act_row.custom_minimum_size = Vector2(0, 82) if portrait else Vector2(440, 0)
+	extract_btn.custom_minimum_size = Vector2(0, 80) if portrait else Vector2(212, 80)
+	start_btn.custom_minimum_size = Vector2(0, 80) if portrait else Vector2(212, 80)
+	extract_btn.add_theme_font_size_override("font_size", 16)
+
+func set_combat(enabled: bool) -> void:
+	if _combat == enabled:
+		return
+	_combat = enabled
+	_apply_battle_mode(_portrait)
+
 
 func _tune_battle_proportions(portrait: bool, viewport_size: Vector2, insets: Dictionary) -> void:
 	var combat_frame: PanelContainer = _refs["combat_frame"]

@@ -235,7 +235,9 @@ func _check_geometry(main: Control) -> bool:
 	var stage: Control = main._combat_stage
 	var ribbon: Control = main._overload
 	var boxes := []
-	for control in [stage, _board, ribbon, main._extract_btn, main._start_wave_btn, main._layout_refs.hud_stack]:
+	if main._extract_btn.is_visible_in_tree() or main._start_wave_btn.is_visible_in_tree() or main._bench_scroll.is_visible_in_tree():
+		return _fail("Locked PREP controls should give way to the combat dock")
+	for control in [stage, _board, ribbon, main._layout_refs.hud_stack]:
 		var box: Rect2 = control.get_global_rect()
 		if not control.is_visible_in_tree() or not main.get_global_rect().encloses(box):
 			return _fail("Hidden or clipped control %s at %s in %s" % [control.name, box, main.size])
@@ -273,12 +275,23 @@ func defend_return(main: Control, mobile: bool) -> bool:
 	var sim: SimWorld = main._sim
 	if not main._extract_btn.disabled or not main._extract_btn.text.contains("过 W2"):
 		return _fail("W1 must advertise the closed W2 beacon")
-	if not mobile:
+	if mobile:
+		main._dispatch_write("CMD_TOGGLE_INSURE", {"cell": 26})
+		main._dispatch_write("CMD_PLACE_ITEM", {"instance_id": 12, "target_cell": 26})
+		main._dock.undo.pressed.emit()
+		if sim.grid[26].instance_id != 11 or not sim.grid[26].insured or main._dock.undo.visible:
+			return _fail("Undo must restore the displaced relic and its insurance")
+	else:
 		var digest: String = sim.compute_state_hash()
 		var free := sim.preview_cargo(11, -1, 26)
 		var hazard := sim.preview_cargo(11, -1, 19)
 		if free.count != 1 or free.delta != 0 or hazard.dps != 0 or hazard.delta >= 0 or sim.compute_state_hash() != digest:
 			return _fail("Incorrect or mutating placement preview")
+	for i in 3:
+		await main.get_tree().process_frame
+	for button in [main._extract_btn, main._start_wave_btn]:
+		if not button.is_visible_in_tree() or not main.get_global_rect().encloses(button.get_global_rect()):
+			return _fail("Clipped PREP action")
 	main._start_wave_btn.pressed.emit()
 	for i in 3:
 		await main.get_tree().process_frame

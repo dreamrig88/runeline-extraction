@@ -339,7 +339,10 @@ func _process(delta: float) -> void:
 		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
 		eff_delta = delta * 0.08
 	_current_shake = _vfx.step_shake(delta)
-	_plates.step_alerts(delta)
+	if _in_combat:
+		_plates.step_alerts(delta)
+	else:
+		_plates.clear_alerts()
 	_anim_time += eff_delta
 	_signal = maxf(0.0, _signal - eff_delta)
 	if _wall_hold > 0:
