@@ -176,3 +176,26 @@ func test_full_board_preview() -> bool:
 	times.sort()
 	print("48 cells preview us p50=%d p99=%d max=%d" % [times[249], times[494], times.back()])
 	return before == world.get_snapshot() and times[494] < 1000
+
+
+func test_cargo_projection_isolated_and_invalidated() -> bool:
+	setup()
+	advance()
+	var saved := world.export_save_v3(5)
+	var cmd := {"source_kind":"BENCH", "instance_id":11, "from_cell":-1, "to_cell":26}
+	var result: Dictionary = send("PREVIEW_PLACEMENT", cmd)[0].payload
+	if result.preview_links.is_empty():
+		return false
+	result.preview_links[0].to_cell = -1
+	var again: Dictionary = send("PREVIEW_PLACEMENT", cmd)[0].payload
+	if again.preview_links[0].to_cell == -1:
+		return false
+	var first := world.preview_cargo(11, -1, 26)
+	send("REMOVE_ITEM", {"from_cell":19})
+	if first.dps <= 0 or world.preview_cargo(11, -1, 26).dps != 0:
+		return false
+	if not world.import_save_v1(saved).ok or world.preview_cargo(11, -1, 26) != first:
+		return false
+	place(11, 26)
+	var actual := world.build_forecast()
+	return first.extract == actual.extract and first.next == actual.next and first.dps == world.metrics.total_dps_milli

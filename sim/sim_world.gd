@@ -67,6 +67,7 @@ var _modules := {}
 var _enemy_specs := {}
 var _waves := {}
 var _dag: GridDag
+var _placement := preload("res://sim/placement_preview.gd").new()
 var _weights := []
 var _offer_ids := []
 var _turrets := []
@@ -156,6 +157,7 @@ func _empty_blueprints() -> Array:
 
 
 func _clear_run() -> void:
+	_placement.clear()
 	_damage_by_module.clear()
 	_initial_blueprints = []
 	_groups = []
@@ -308,6 +310,7 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 			"seq": seq, "cmd_type": kind, "code": code, "detail": "%s / %s / %s" % [phase, kind, code]})]
 	if kind == PREVIEW:
 		return [_event("EVT_PREVIEW_RESULT", _preview(p))]
+	_placement.clear()
 	last_seq = seq
 	var events: Array[Dictionary] = []
 	match kind:
@@ -449,6 +452,7 @@ func _meta_bonus() -> int:
 
 
 func _recompute(events: Variant = null) -> void:
+	_placement.clear()
 	var live := grid
 	if overload.offline >= 0:
 		live = grid.duplicate()
@@ -461,9 +465,8 @@ func _recompute(events: Variant = null) -> void:
 
 
 func _preview(p: Dictionary) -> Dictionary:
-	var item: Dictionary = grid[p.from_cell] if p.source_kind == "GRID" else bench[_bench_index(p.instance_id)]
-	var trial: Dictionary = _dag.preview(grid, item, p.from_cell, p.to_cell, _meta_bonus()).metrics
-	var result := {"valid": true, "preview_links": trial.links}
+	var trial: Dictionary = _placement.project(self, p.instance_id, p.from_cell, p.to_cell)
+	var result := {"valid": true, "preview_links": trial.links.duplicate(true)}
 	var keys := {"dps_milli": "total_dps_milli", "splash_dps_milli": "total_splash_dps_milli",
 		"refine_gain": "expected_refine_gain_value"}
 	for name in keys:
@@ -742,15 +745,8 @@ func preview_cargo(instance_id: int, from_cell: int, to_cell: int) -> Dictionary
 		"instance_id": instance_id, "from_cell": from_cell, "to_cell": to_cell}
 	if _validate(PREVIEW, 0, args) != "":
 		return {}
-	var trial := grid.duplicate()
-	if from_cell >= 0:
-		trial[from_cell] = grid[to_cell]
-		trial[to_cell] = grid[from_cell]
-	else:
-		trial[to_cell] = bench[_bench_index(instance_id)]
-	var projected: Dictionary = _dag.evaluate(trial, _meta_bonus(), true).metrics
-	var query := preload("res://sim/build_forecast.gd").new(_dag, trial, projected, unlocked_cells, _meta_bonus())
-	var result := query.read([], [], _multiplier(completed_waves), _multiplier(completed_waves + 1))
+	var projected := _placement.project(self, instance_id, from_cell, to_cell)
+	var result := _placement.cargo(self)
 	return {"extract": result.extract, "next": result.next, "count": result.values.size(),
 		"dps": projected.total_dps_milli, "delta": projected.total_dps_milli - metrics.total_dps_milli}
 
