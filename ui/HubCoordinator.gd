@@ -17,6 +17,8 @@ var _grid_btn: Button
 var _settings_audio: Button
 var _settings_speed: Button
 var _settings_display: Button
+var _settings_motion: Button
+var reduced_motion := false
 
 func build(parent: Control, cb: Dictionary) -> void:
 	hub_view = HomeScreen.new()
@@ -67,6 +69,12 @@ func _build_settings(parent: Control, cb: Dictionary) -> void:
 	_settings_audio.pressed.connect(cb["toggle_mute"] as Callable)
 	_settings_speed = panel.option("默认战斗倍速")
 	_settings_speed.pressed.connect(cb["cycle_speed"] as Callable)
+	_settings_motion = panel.option("减弱震动与闪光")
+	_settings_motion.pressed.connect(func() -> void:
+		reduced_motion = not reduced_motion
+		TutorialOverlay.merge_preferences({"reduced_motion": reduced_motion})
+		cb["sync"].call()
+	)
 	_settings_display = panel.option("显示模式")
 	_settings_display.disabled = OS.has_feature("web")
 	_settings_display.pressed.connect(cb["toggle_fullscreen"] as Callable)
@@ -75,6 +83,7 @@ func _build_settings(parent: Control, cb: Dictionary) -> void:
 
 func load_preferences(window: Window) -> int:
 	var prefs := TutorialOverlay._preferences()
+	reduced_motion = bool(prefs.get("reduced_motion", false))
 	AudioManager.set_muted(bool(prefs.get("muted", false)))
 	var speed := clampi(int(prefs.get("combat_speed", 1)), 1, 3)
 	if not OS.has_feature("web") and DisplayServer.get_name() != "headless" and prefs.has("fullscreen"):
@@ -87,6 +96,7 @@ func sync_preferences(mute_btn: Button, speed_btn: Button, combat_speed: int, wi
 	_settings_audio.text = "已静音" if AudioManager.muted else "开启"
 	speed_btn.text = "%dx" % combat_speed
 	_settings_speed.text = speed_btn.text
+	_settings_motion.text = "开启" if reduced_motion else "关闭"
 	_settings_display.text = "全屏" if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else "窗口化"
 	if OS.has_feature("web"):
 		_settings_display.text = "由浏览器管理"

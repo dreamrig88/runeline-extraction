@@ -10,6 +10,27 @@ var _actors: Array[Sprite2D] = []
 var _meters: Array[Dictionary] = []
 var _boss := {}
 var _used := 0
+var reduced_motion := false
+var _damage := 0
+var _damage_timer := 0.0
+var _cracks := 0
+var _crack_timer := 0.0
+
+func clear_alerts() -> void:
+	_damage_timer = 0.0
+	_crack_timer = 0.0
+
+func wall_hit(amount: int) -> void:
+	_damage = amount + (_damage if _damage_timer > 0.65 else 0)
+	_damage_timer = 1.2
+
+func relic_cracked() -> void:
+	_cracks = 1 + (_cracks if _crack_timer > 0.0 else 0)
+	_crack_timer = 2.0
+
+func step_alerts(delta: float) -> void:
+	_damage_timer = maxf(0.0, _damage_timer - delta)
+	_crack_timer = maxf(0.0, _crack_timer - delta)
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -52,7 +73,7 @@ func place(stage: Control, tex: Texture2D, e: Dictionary, base: Vector2, shake: 
 	var phase := t * (2.8 + speed) + float(e.phase)
 	var bob := sin(phase) * (5.5 if flying else 2.3)
 	var pos := base + Vector2(float(e.hit_push), bob)
-	var hit := clampf(e.hit_flash / 0.13, 0, 1)
+	var hit := clampf(e.hit_flash / 0.13, 0, 1) * (0.3 if reduced_motion else 1.0)
 	var stretch := sin(hit * 5.5 - 1.5) * hit * 0.19
 	var breath := 1.0 + cos(phase) * 0.022
 	var lean := sin(phase) * 0.039 + speed * -0.037 + hit * 0.09
@@ -188,11 +209,32 @@ func _draw_boss_banner(boss: Dictionary, title: String, font: Font, warning: flo
 		draw_rect(Rect2(origin.x + sweep, origin.y + 41, 3, 19), EMBER)
 	draw_string(font, origin + Vector2(12, 55), warning_text, HORIZONTAL_ALIGNMENT_LEFT, int(w - 24), 12, Color.WHITE)
 
-func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: float, gate: float, ascent: RefCounted, t: float) -> void:
+func _draw_alerts(font: Font, used: Array[Rect2], hp_ratio: float) -> void:
+	# Reserve independent slots on the gate and the causeway before placing
+	# any damage numbers. A full popup queue must never hide a lost relic.
+	if _damage_timer > 0.0 or hp_ratio < 0.35:
+		var box := Rect2(6, 8, 92, 31)
+		used.append(box.grow(3))
+		draw_rect(box, ThemeFactory.COL_INK)
+		draw_rect(Rect2(box.position, Vector2(4, box.size.y)), THREAT)
+		var text := "城门 -%d" % _damage if _damage_timer > 0.0 else "城门告急"
+		draw_string(font, box.position + Vector2(3, 21), text, HORIZONTAL_ALIGNMENT_CENTER, 87, 16, Color.WHITE)
+	if _crack_timer > 0.0:
+		var count := " ×%d" % _cracks if _cracks > 1 else ""
+		var text := "琉璃盏碎裂%s   /   估值折半" % count
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 30
+		var box := Rect2(10, size.y - 45, w, 35)
+		used.append(box.grow(4))
+		draw_rect(box, ThemeFactory.COL_INK)
+		draw_rect(Rect2(box.position, Vector2(5, box.size.y)), THREAT)
+		draw_string(font, box.position + Vector2(4, 24), text, HORIZONTAL_ALIGNMENT_CENTER, int(w - 4), 17, Color.WHITE)
+
+func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: float, gate: float, ascent: RefCounted, t: float, hp_ratio: float) -> void:
 	var font := get_theme_default_font()
 	if not font:
 		return
 	var used: Array[Rect2] = []
+	_draw_alerts(font, used, hp_ratio)
 	if ascent.active:
 		used.append(ascent.banner_rect(size).grow(5))
 	for meter in _meters:
@@ -204,17 +246,8 @@ func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: flo
 	if not _boss.is_empty() and int(_boss.hp) > 0:
 		_draw_boss_banner(_boss, defs[_boss.enemy_id].name, font, warning, gate)
 		return
-	draw_set_transform(Vector2(ceilf(size.x * gate), 0), 0, Vector2.ONE)
-	var state_tag := "L I V E    /    轨道激光阵列交火中" if combat else "S T A N D B Y    /    城门整备中"
-	var tag_bg := CombatVfxSystem.ALLY if combat else ThemeFactory.COL_PAPER_CARD
-	var tag_fg := ThemeFactory.COL_WHITE if combat else ThemeFactory.COL_INK
-	var bw := minf(244.0, maxf(188.0, size.x * (1.0 - gate) - 24.0))
-	draw_rect(Rect2(14, 14, bw, 24), ThemeFactory.COL_INK, true)
-	draw_rect(Rect2(11, 11, bw, 24), tag_bg, true)
-	draw_rect(Rect2(11, 11, bw, 24), ThemeFactory.COL_INK, false, 1.5)
-	draw_rect(Rect2(11, 11, 5, 24), ThemeFactory.COL_INK if combat else CombatVfxSystem.ALLY, true)
-	draw_string(font, Vector2(22, 27), state_tag, HORIZONTAL_ALIGNMENT_LEFT, int(bw - 28.0), 11 if bw < 220.0 else 12, tag_fg)
-	ThemeFactory.registration(self, Vector2(bw - 3.0, 23), tag_fg)
+	if not combat and hp_ratio >= 0.35 and _damage_timer <= 0:
+		draw_string(font, Vector2(10, 28), "整 备 中", HORIZONTAL_ALIGNMENT_LEFT, 78, 14, ThemeFactory.COL_PAPER)
 
 static func draw_ground_shadows(stage: Control, enemies: Dictionary, shake: Vector2) -> void:
 	for enemy in enemies.values():

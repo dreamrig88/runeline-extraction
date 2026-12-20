@@ -210,10 +210,10 @@ func _tap_overload(main: Control, mobile: bool) -> bool:
 	var target := _cell(11)
 	var before: int = main._sim.last_seq
 	_touch(target, true)
-	if not _board._feedback._highlight.has(19) or _board._feedback._routes[11].fuse != 11:
+	if main._combat_stage.ascent.preview_slots.is_empty() or not _board._feedback._highlight.has(19) or _board._feedback._routes[11].fuse != 11:
 		return _fail("Held cell did not highlight the source or identify its fuse")
 	_touch(target, false, 0, true)
-	if not _board._feedback._highlight.is_empty():
+	if not _board._feedback._highlight.is_empty() or not main._combat_stage.ascent.preview_slots.is_empty():
 		return _fail("Canceled tap left a branch lit")
 	_touch(target, true)
 	_drag(_cell(19))

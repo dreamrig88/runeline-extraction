@@ -331,7 +331,7 @@ func _build_hub_view() -> void:
 		"return_to_title": _return_to_title,
 		"replay_tutorial": func() -> void: _tutorial_ctrl.replay(),
 		"open_help": func() -> void: _overlays.open_help(),
-		"toggle_mute": _on_toggle_mute,
+		"toggle_mute": _on_toggle_mute, "sync": _sync_preferences,
 		"start_run": _on_start_run_pressed,
 		"open_archive": func() -> void: _archive_overlay.inspect(_last_snapshot),
 		"save_and_exit": _save_and_exit,
@@ -386,7 +386,9 @@ func _load_preferences() -> void:
 
 func _sync_preferences() -> void:
 	_hub.sync_preferences(_mute_btn, _speed_btn, _combat_speed, get_window())
+	_grid_board.reduced_motion = _hub.reduced_motion
 	if _last_snapshot.get("phase") == "COMBAT":
+		_combat_stage.set_presentation(1 if _last_snapshot.extraction_active else _combat_speed, _hub.reduced_motion)
 		_overload.sync(_last_snapshot, _combat_speed)
 
 func _cycle_speed() -> void:
@@ -569,6 +571,7 @@ func _build_battle_view() -> void:
 	_grid_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid_board.configure(_data["modules"], _data["relics"])
 	_grid_board.overload_requested.connect(func(cell: int) -> void: _dispatch_write("CMD_TRIGGER_OVERLOAD", {"cell": cell}))
+	_grid_board.branch_preview.connect(_combat_stage.preview_branch)
 	_grid_board.preview_requested.connect(_dispatch_preview)
 	_grid_board.preview_query = _dispatch_preview.bind(false)
 	_grid_board.preview_cleared.connect(_render_normal_telemetry)
@@ -708,8 +711,6 @@ func _build_battle_view() -> void:
 		"insure_btn": _insure_btn, "remove_btn": _remove_btn, "dock_box": dock_hb, "act_row": act_row,
 		"bench_scroll": _bench_scroll, "extract_btn": _extract_btn, "start_wave_btn": _start_wave_btn}
 
-# =========================== VIEW REFRESH ===========================
-
 func _refresh_all_views() -> void:
 	if _last_snapshot.is_empty():
 		return
@@ -741,6 +742,7 @@ func _refresh_battle_view(phase: String) -> void:
 	if phase in ["PREP", "REWARD_PICK"]:
 		_last_snapshot["forecast"] = _sim.build_forecast()
 	_overload.sync(_last_snapshot, _combat_speed)
+	_combat_stage.set_presentation(1 if _last_snapshot.extraction_active else _combat_speed, _hub.reduced_motion)
 	_combat_stage.sync_links(_last_links, _last_snapshot)
 	var h := BattleInspector.refresh_battle_header(
 		_top_wave_lbl, _top_hp_lbl, _top_mult_lbl, _start_wave_btn, _speed_btn, _extract_btn,

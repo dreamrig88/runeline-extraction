@@ -18,6 +18,17 @@ var aperture_rings: Array[Dictionary] = []
 var dissipate_particles: Array[Dictionary] = []
 var popups: Array[Dictionary] = []
 var ambient_motes: Array[Dictionary] = []
+var speed := 1
+var reduced_motion := false
+var _density_divisor := 1
+
+func set_presentation(multiplier: int, reduced: bool) -> void:
+	speed = clampi(multiplier, 1, 3)
+	reduced_motion = reduced
+	_density_divisor = speed * (2 if reduced else 1)
+	if reduced:
+		reset_shake()
+		flares.clear()
 
 var _kick_offset: Vector2 = Vector2.ZERO
 var _kick_vel: Vector2 = Vector2.ZERO
@@ -26,6 +37,8 @@ var _tremor_max: float = 0.20
 var _tremor_amp: float = 0.0
 
 func add_kick(impulse: Vector2, tremor_amp: float = 0.0, tremor_dur: float = 0.18) -> void:
+	if reduced_motion:
+		return
 	_kick_vel += impulse
 	if _kick_vel.length() > 140.0:
 		_kick_vel = _kick_vel.normalized() * 140.0
@@ -68,13 +81,8 @@ func init_ambient_motes() -> void:
 	ambient_motes.clear()
 	for _i in range(28):
 		ambient_motes.append({
-			"u": randf(),
-			"v": randf(),
-			"vx": randf_range(0.010, 0.026),
-			"vy": randf_range(-0.014, -0.003),
-			"r": randf_range(1.2, 2.6),
-			"light": randf() < 0.35,
-			"alpha": randf_range(0.22, 0.55),
+			"u": randf(), "v": randf(), "vx": randf_range(0.010, 0.026), "vy": randf_range(-0.014, -0.003),
+			"r": randf_range(1.2, 2.6), "light": randf() < 0.35, "alpha": randf_range(0.22, 0.55),
 		})
 
 func clear() -> void:
@@ -95,6 +103,7 @@ func _push_particle(p: Dictionary) -> void:
 	dissipate_particles.append(p)
 
 func spawn_line_dissipation(p0: Vector2, p1: Vector2, col: Color, count: int, shape: String = "square") -> void:
+	count = ceili(float(count) / _density_divisor)
 	var seg_dir := (p1 - p0).normalized()
 	var perp := Vector2(-seg_dir.y, seg_dir.x)
 	for i in range(count):
@@ -104,20 +113,14 @@ func spawn_line_dissipation(p0: Vector2, p1: Vector2, col: Color, count: int, sh
 		var life := randf_range(0.27, 0.39)
 		var pcol := col if randf() < 0.65 else (ThemeFactory.COL_INK if randf() < 0.55 else Color.WHITE)
 		_push_particle({
-			"pos": base_pos,
-			"vel": drift,
-			"drag": randf_range(1.6, 2.7),
-			"color": pcol,
-			"size": randf_range(2.2, 4.6),
-			"shape": shape,
-			"rot": randf_range(0.0, TAU),
-			"vrot": randf_range(-5.0, 5.0),
-			"ttl": life,
-			"max_ttl": life,
+			"pos": base_pos, "vel": drift, "drag": randf_range(1.6, 2.7),
+			"color": pcol, "size": randf_range(2.2, 4.6), "shape": shape,
+			"rot": randf_range(0.0, TAU), "vrot": randf_range(-5.0, 5.0),
+			"ttl": life, "max_ttl": life,
 		})
 
 func spawn_burst_dissipation(origin: Vector2, col: Color, count: int, speed_max: float = 145.0, shape: String = "shard") -> void:
-	for _i in range(count):
+	for _i in ceili(float(count) / _density_divisor):
 		var ang := randf_range(0.0, TAU)
 		var spd := randf_range(24.0, speed_max)
 		var life := randf_range(0.48, 1.02)
@@ -126,13 +129,9 @@ func spawn_burst_dissipation(origin: Vector2, col: Color, count: int, speed_max:
 			"pos": origin + Vector2(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0)),
 			"vel": Vector2(cos(ang), sin(ang)) * spd + Vector2(-18.0, -24.0),
 			"drag": randf_range(1.8, 3.1),
-			"color": pcol,
-			"size": randf_range(2.2, 5.4),
-			"shape": shape,
-			"rot": randf_range(0.0, TAU),
-			"vrot": randf_range(-7.0, 7.0),
-			"ttl": life,
-			"max_ttl": life,
+			"color": pcol, "size": randf_range(2.2, 5.4), "shape": shape,
+			"rot": randf_range(0.0, TAU), "vrot": randf_range(-7.0, 7.0),
+			"ttl": life, "max_ttl": life,
 		})
 
 func _push_capped(arr: Array[Dictionary], item: Dictionary, cap: int) -> void:
@@ -141,29 +140,26 @@ func _push_capped(arr: Array[Dictionary], item: Dictionary, cap: int) -> void:
 	arr.append(item)
 
 func spawn_flare(pos: Vector2, col: Color, rx: float, ry: float, ttl: float = 0.24) -> void:
+	if reduced_motion:
+		return
 	_push_capped(flares, {"pos": pos, "color": col, "rx": rx, "ry": ry, "ttl": ttl, "max_ttl": ttl}, 64)
 
-func spawn_aperture_rings(src: Vector2, aim_dir: Vector2, col: Color) -> void:
-	for r_i in range(3):
+func spawn_aperture_rings(src: Vector2, aim_dir: Vector2, col: Color, slot: int) -> void:
+	# A fresh shot replaces only the rings on its own muzzle.
+	for i in range(aperture_rings.size() - 1, -1, -1):
+		if aperture_rings[i].slot == slot:
+			aperture_rings.remove_at(i)
+	for r_i in maxi(1, 4 - _density_divisor):
 		_push_capped(aperture_rings, {
-			"pos": src + aim_dir * (8.0 + float(r_i) * 14.0),
-			"dir": aim_dir,
-			"radius": 10.0 + float(r_i) * 6.0,
-			"color": col,
-			"ttl": 0.22,
-			"max_ttl": 0.22,
+			"pos": src + aim_dir * (8.0 + float(r_i) * 14.0), "dir": aim_dir, "slot": slot,
+			"radius": 10.0 + float(r_i) * 6.0, "color": col, "ttl": 0.22, "max_ttl": 0.22,
 		}, 48)
 
 func add_beam(from_pos: Vector2, to_pos: Vector2, col: Color, width: float, shape: String, mid: int) -> void:
 	var ttl := 0.23 if mid in [200201, 200205] else 0.19
 	_push_capped(beams, {
-		"mid": mid, "from_pos": from_pos,
-		"to_pos": to_pos,
-		"color": col,
-		"ttl": ttl,
-		"max_ttl": ttl,
-		"width": width,
-		"shape": shape,
+		"mid": mid, "from_pos": from_pos, "to_pos": to_pos, "color": col,
+		"ttl": ttl, "max_ttl": ttl, "width": width, "shape": shape,
 	}, 64)
 
 func shatter(pos: Vector2, tex: Texture2D, size: float) -> void:
@@ -185,7 +181,7 @@ func add_slash(pos: Vector2, length: float, col: Color, ttl: float = 0.26) -> vo
 func add_damage(uid: int, pos: Vector2, amount: int, critical: bool) -> void:
 	# Simultaneous area hits share one total per victim. Crit stamps keep their own sum.
 	for pop in popups:
-		if pop.uid == uid and pop.badge == critical and pop.ttl >= 0.24:
+		if pop.uid == uid and pop.badge == critical and pop.ttl >= (0.24 if speed == 1 else 0.12):
 			pop.amount += amount
 			return
 	add_popup(pos, "", ALLY if critical else ThemeFactory.COL_INK, 0.43, 1.0, critical)
@@ -197,24 +193,26 @@ func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_
 		"ttl": ttl, "max_ttl": ttl, "scale": scale_val, "badge": is_badge}, 32)
 
 func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: float, hp_ratio: float) -> void:
+	# Motion and numbers stay on the player's clock. Shorten only the tails.
+	var fade := delta * (1.0 + 0.43 * (speed - 1))
 	for m in ambient_motes:
 		m["u"] = fposmod(float(m["u"]) + float(m["vx"]) * delta, 1.0)
 		m["v"] = fposmod(float(m["v"]) + float(m["vy"]) * delta, 1.0)
 
 	for i in range(echoes.size() - 1, -1, -1):
-		echoes[i].ttl -= delta
+		echoes[i].ttl -= fade
 		if echoes[i].ttl <= 0:
 			echoes.remove_at(i)
 	for i in range(beams.size() - 1, -1, -1):
 		var b: Dictionary = beams[i]
-		b["ttl"] = float(b["ttl"]) - delta
+		b["ttl"] = float(b["ttl"]) - fade
 		if float(b["ttl"]) <= 0.0:
 			spawn_line_dissipation(b["from_pos"], b["to_pos"], b["color"], 20, str(b["shape"]))
 			beams.remove_at(i)
 
 	for i in range(chains.size() - 1, -1, -1):
 		var ch: Dictionary = chains[i]
-		ch["ttl"] = float(ch["ttl"]) - delta
+		ch["ttl"] = float(ch["ttl"]) - fade
 		if not bool(ch["dissipated"]) and float(ch["ttl"]) <= float(ch["max_ttl"]) * 0.45:
 			ch["dissipated"] = true
 			var pts: Array = ch["pts"]
@@ -225,25 +223,25 @@ func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: 
 
 	for i in range(aperture_rings.size() - 1, -1, -1):
 		var ap: Dictionary = aperture_rings[i]
-		ap["ttl"] = float(ap["ttl"]) - delta
+		ap["ttl"] = float(ap["ttl"]) - fade
 		ap["pos"] = Vector2(ap["pos"]) + Vector2(ap["dir"]) * 48.0 * delta
 		ap["radius"] = float(ap["radius"]) + 24.0 * delta
 		if float(ap["ttl"]) <= 0.0:
 			aperture_rings.remove_at(i)
 
 	for i in range(flares.size() - 1, -1, -1):
-		flares[i]["ttl"] = float(flares[i]["ttl"]) - delta
+		flares[i]["ttl"] = float(flares[i]["ttl"]) - fade
 		if float(flares[i]["ttl"]) <= 0.0:
 			flares.remove_at(i)
 
 	for i in range(slashes.size() - 1, -1, -1):
-		slashes[i]["ttl"] = float(slashes[i]["ttl"]) - delta
+		slashes[i]["ttl"] = float(slashes[i]["ttl"]) - fade
 		if float(slashes[i]["ttl"]) <= 0.0:
 			slashes.remove_at(i)
 
 	for i in range(rings.size() - 1, -1, -1):
 		var rg: Dictionary = rings[i]
-		rg["ttl"] = float(rg["ttl"]) - delta
+		rg["ttl"] = float(rg["ttl"]) - fade
 		var frac := 1.0 - clampf(float(rg["ttl"]) / float(rg["max_ttl"]), 0.0, 1.0)
 		rg["radius"] = lerpf(8.0, float(rg["max_radius"]), 1.0 - pow(1.0 - frac, 2.0))
 		if float(rg["ttl"]) <= 0.0:
@@ -251,7 +249,7 @@ func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: 
 
 	for i in range(dissipate_particles.size() - 1, -1, -1):
 		var pt: Dictionary = dissipate_particles[i]
-		pt["ttl"] = float(pt["ttl"]) - delta
+		pt["ttl"] = float(pt["ttl"]) - fade
 		var vel: Vector2 = pt["vel"]
 		var drag: float = float(pt["drag"])
 		vel = vel * maxf(0.0, 1.0 - drag * delta)
@@ -365,9 +363,10 @@ func draw_fx(canvas: Control) -> void:
 			for k in 3:
 				var center: Vector2 = b.to_pos + dir * (k * 18 + 15 * (1 - a))
 				canvas.draw_arc(center, 8 + (1 - a) * 14, 0, TAU, 20, Color(col, a), 2, true)
-		canvas.draw_line(start, end, Color(col, a * 0.34), w * 3.6)
+		if not reduced_motion:
+			canvas.draw_line(start, end, Color(col, a * (0.34 if speed == 1 else 0.18)), w * 3.6)
 		canvas.draw_line(start, end, Color(col, a * 0.92), w * 1.55)
-		canvas.draw_line(start, end, Color(Color.WHITE, a), maxf(1.5, w * 0.65))
+		canvas.draw_line(start, end, Color(Color.WHITE, a * (0.48 if reduced_motion else 1.0)), maxf(1.5, w * 0.65))
 
 	for ch in chains:
 		var a := clampf(float(ch["ttl"]) / float(ch["max_ttl"]), 0.0, 1.0)
@@ -379,7 +378,9 @@ func draw_fx(canvas: Control) -> void:
 			var seg := PackedVector2Array([p0])
 			for s in range(1, 5):
 				var t := float(s) / 5.0
-				var mid := p0.lerp(p1, t) + Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
+				var mid := p0.lerp(p1, t)
+				if not reduced_motion:
+					mid += Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
 				seg.append(mid)
 			seg.append(p1)
 			canvas.draw_polyline(seg, col * Color(1, 1, 1, a * 0.85), 4.2)

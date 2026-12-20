@@ -103,7 +103,6 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	var muzzle_y_ratios: PackedFloat32Array = s["muzzle_y_ratios"]
 	var wall_hp: int = int(s["wall_hp"])
 	var wall_max_hp: int = int(s["wall_max_hp"])
-	var wall_trail: float = float(s["wall_trail"])
 	var wall_flash: float = float(s["wall_flash"])
 	var wall_heal_flash: float = float(s["wall_heal_flash"])
 	var slit_col: Color = s["gate_color"]
@@ -152,7 +151,7 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 		canvas.draw_line(Vector2(door_rect.position.x + 2.0, sy + 2.0), Vector2(door_rect.end.x - 2.0, sy + 2.0), Color("d8dce4", 0.55), 1.0)
 
 	var mid_x := door_rect.position.x + door_rect.size.x * 0.54
-	var slit_pulse := 0.72 + 0.28 * sin(anim_time * (8.0 if hp_ratio < 0.35 else 2.5))
+	var slit_pulse := 0.9 if s.reduced_motion else 0.72 + 0.28 * sin(anim_time * (8.0 if hp_ratio < 0.35 else 2.5))
 	canvas.draw_rect(Rect2(mid_x - 4.0, door_rect.position.y + 6.0, 8.0, door_rect.size.y - 12.0), ThemeFactory.COL_INK, true)
 	canvas.draw_line(Vector2(mid_x, door_rect.position.y + 10.0), Vector2(mid_x, door_rect.end.y - 10.0), slit_col * Color(1, 1, 1, slit_pulse), 3.0)
 
@@ -175,30 +174,21 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 
 	for slot in range(3):
 		var my: float = h * muzzle_y_ratios[slot]
-		canvas.draw_line(Vector2(gx + 8.0, my), Vector2(sz.x, my), CombatVfxSystem.ALLY, 2.4)
-		canvas.draw_rect(Rect2(sz.x - 6.0, my - 4.0, 6.0, 8.0), CombatVfxSystem.ALLY, true)
+		var line := CombatVfxSystem.EMBER if s.charged_slots.has(slot) else CombatVfxSystem.ALLY
+		if s.preview_slots.has(slot):
+			line = CombatVfxSystem.THREAT if s.preview_risky else CombatVfxSystem.EMBER
+		canvas.draw_line(Vector2(gx + 8.0, my), Vector2(sz.x, my), line, 2.4)
+		canvas.draw_rect(Rect2(sz.x - 6.0, my - 4.0, 6.0, 8.0), line, true)
 
-
-	if wall_flash > 0.0:
+	if wall_flash > 0.0 and not s.reduced_motion:
 		canvas.draw_rect(Rect2(gx - 12.0, 0.0, gw + 12.0, h), CombatVfxSystem.THREAT * Color(1, 1, 1, wall_flash * 0.85), true)
-	if wall_heal_flash > 0.0:
+	if wall_heal_flash > 0.0 and not s.reduced_motion:
 		var sweep_y := lerpf(h, 0.0, 1.0 - wall_heal_flash / 0.55)
 		canvas.draw_rect(Rect2(gx - 8.0, sweep_y - 24.0, gw + 8.0, 48.0), CombatVfxSystem.FROST * Color(1, 1, 1, wall_heal_flash * 0.65), true)
 
 	canvas.draw_set_transform(shake, 0, Vector2.ONE)
 	for slot in [0, 2, 1]:
 		draw_scifi_laser_turret(canvas, slot, slot == 1, s)
-	var compact := stage_scale(sz) < 0.85
-	var ph := 46.0 if compact else 60.0
-	var plate := Rect2(6 if compact else 8, 6 if compact else 9, maxf(gw + 1, 88.0), ph)
-	canvas.draw_rect(plate, ThemeFactory.COL_PAPER_CARD)
-	canvas.draw_rect(plate, ThemeFactory.COL_INK, false, 2)
-	canvas.draw_rect(Rect2(plate.position, Vector2(4, ph)), slit_col)
-	var font := canvas.get_theme_default_font()
-	var origin := plate.position + Vector2(8 if compact else 10, 12 if compact else 14)
-	canvas.draw_string(font, origin, "GATE / 01" if compact else "G A T E   /   01", HORIZONTAL_ALIGNMENT_LEFT, int(plate.size.x - 12), 9 if compact else 10, ThemeFactory.COL_INK_SOFT)
-	canvas.draw_string(font, origin + Vector2(0, 15 if compact else 20), "%d / %d" % [wall_hp, wall_max_hp], HORIZONTAL_ALIGNMENT_LEFT, int(plate.size.x - 12), 13 if compact else 16, ThemeFactory.COL_INK)
-	draw_meter(canvas, Rect2(origin + Vector2(0, 21 if compact else 27), Vector2(plate.size.x - 16, 7 if compact else 10)), hp_ratio, wall_trail, slit_col)
 
 static func turret_slot(cell: int, mid: int) -> int:
 	var row := int(cell / 8)
@@ -225,13 +215,19 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	var powered: bool = s.charged_slots.has(slot)
 	var blue := CombatVfxSystem.EMBER if powered else CombatVfxSystem.ALLY
 	var r := (39.0 if is_heavy else 26.0) * sc
+	if s.preview_slots.has(slot):
+		var ink := CombatVfxSystem.THREAT if s.preview_risky else CombatVfxSystem.EMBER
+		for quadrant in 4:
+			var start := PI * 0.5 * quadrant + 0.18
+			canvas.draw_arc(piv, r + 10, start, start + 1.21, 20, ThemeFactory.COL_INK, 8, true)
+			canvas.draw_arc(piv, r + 10, start, start + 1.21, 20, ink, 4, true)
 	if powered:
-		var ring := r + 10.0 + 2.5 * sin(anim_time * 17)
+		var ring := r + 10.0 + (0.0 if s.reduced_motion else 2.5 * sin(anim_time * 17))
 		canvas.draw_circle(piv, ring + 6, Color(CombatVfxSystem.RELIC, 0.43))
 		canvas.draw_arc(piv, ring, 0, TAU, 56, blue, 6, true)
 		canvas.draw_arc(piv, ring, 0, TAU, 56, Color.WHITE, 2.2, true)
 		for segment in 4:
-			var rad := anim_time * 5 + segment * PI * 0.5
+			var rad := (0.0 if s.reduced_motion else anim_time * 5) + segment * PI * 0.5
 			canvas.draw_arc(piv, ring + 5, rad, rad + 0.65, 14, CombatVfxSystem.RELIC, 2, true)
 	canvas.draw_circle(piv, r + 4, ThemeFactory.COL_INK)
 	canvas.draw_circle(piv, r + 2, ThemeFactory.COL_PAPER)

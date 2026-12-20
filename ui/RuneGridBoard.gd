@@ -263,26 +263,24 @@ func _draw() -> void:
 	# Subtle Klein Blue architectural index strip along top edge of matrix plate
 	draw_rect(Rect2(frame.position.x, frame.position.y, 44, 3), ThemeFactory.COL_KLEIN, true)
 
-	# 2. Klein-Blue Power Conduits feeding LEFTWARD directly into the Fortress Gate's Heavy Laser Turrets!
-	var powered_turrets := 0
-	for c in _unlocked_cells:
-		if _grid_map.has(c):
-			var it: Dictionary = _grid_map[c]
-			if str(it.get("kind", "")) == "MODULE" and bool(it.get("active", false)):
-				var mdef: Dictionary = _module_defs.get(int(it.get("template_id", 0)), {})
-				if int(mdef.get("dag_tier", -1)) == 2:
-					powered_turrets += 1
-	var rows: int = m["rows"]
-	for r_idx in range(rows):
-		var cy := org.y + (float(r_idx) + 0.5) * (cs + float(m["gap"])) - float(m["gap"]) * 0.5
-		if _juice.glowing_rows.has(r_idx + _min_row):
+	# Group outgoing lines by physical muzzle, including turrets sharing a slot.
+	var sockets := {}
+	for link in _links:
+		if link.kind == "BUFF_TURRET":
+			var target: int = link.to_cell
+			var slot := CombatStageRenderer.turret_slot(target, _grid_map[target].template_id)
+			sockets[slot] = bool(sockets.get(slot, false)) or target in _juice._charges
+	for slot in 3:
+		var cy := roundf(frame.position.y + frame.size.y * (slot + 0.5) / 3.0)
+		var powered_turrets := int(sockets.has(slot))
+		if sockets.get(slot, false):
 			_juice.draw_current(Vector2(frame.position.x, cy), Vector2(4, cy), _link_time)
 			continue
 		var line_col := ThemeFactory.COL_KLEIN if powered_turrets > 0 else Color("9ea2ab")
 		draw_line(Vector2(0.0, cy), Vector2(frame.position.x, cy), line_col, 2.0)
 		draw_rect(Rect2(0.0, cy - 3.0, 5.0, 6.0), line_col, true)
-		if powered_turrets > 0:
-			var t := fposmod(_link_time * 0.95 + float(r_idx) * 0.27, 1.0)
+		if powered_turrets > 0 and not reduced_motion:
+			var t := fposmod(_link_time * 0.95 + float(slot) * 0.27, 1.0)
 			var px := lerpf(frame.position.x, 4.0, t)
 			draw_rect(Rect2(px - 3.0, cy - 3.0, 6.0, 6.0), ThemeFactory.COL_KLEIN, true)
 			draw_rect(Rect2(px - 1.5, cy - 1.5, 3.0, 3.0), Color.WHITE, true)

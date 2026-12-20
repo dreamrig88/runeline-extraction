@@ -16,20 +16,17 @@ var _initialized: bool = false
 var _pending_blueprint_snap: bool = false
 var _last_action_cell: int = -1
 var _resonance := {}
-var glowing_rows := {}
+var _charge_started := 0.0
 var _charges := []
 var _offline := -1
 var _ascending := false
 
 func sync_battle(snapshot: Dictionary) -> void:
+	if _charges.is_empty() and not snapshot.overload_cells.is_empty():
+		_charge_started = _board._link_time
 	_charges = snapshot.overload_cells
 	_offline = snapshot.overload_offline_cell
 	_ascending = snapshot.extraction_active
-	glowing_rows.clear()
-	if not _charges.is_empty():
-		for link in _board._links:
-			if link.kind == "BUFF_TURRET" and link.to_cell in _charges:
-				glowing_rows[int(link.to_cell) / 8] = true
 
 
 func bind_board(board: RuneGridBoard) -> void:
@@ -194,6 +191,8 @@ func apply_events(events: Array) -> void:
 							trigger_invalid(target)
 
 func cell_visual(cell: int) -> Dictionary:
+	if _board.reduced_motion:
+		return {"scale": 1.0, "offset": Vector2.ZERO}
 	var sc := 1.0
 	var off := Vector2.ZERO
 	if _springs.has(cell):
@@ -344,7 +343,10 @@ func _draw_conduit(link: Dictionary, clock: float, preview: bool) -> void:
 	if forward.y < 0:
 		end.y = b.y + source.size.y * 0.5 - 1
 	if fc in _charges and tc in _charges:
-		draw_current(start, end, clock)
+		var travel := 1.0 if _board.reduced_motion else clampf((clock - _charge_started) / 0.08 - (1 if link.kind == "BUFF_TURRET" else 0), 0.0, 1.0)
+		_board.draw_line(start, end, ThemeFactory.COL_KLEIN, 3.0)
+		if travel > 0.0:
+			draw_current(start, start.lerp(end, travel), clock)
 		return
 	var gold: bool = link.kind == "REFINE_RELIC"
 	var accent := Color("b68522") if gold else ThemeFactory.COL_KLEIN
@@ -368,12 +370,14 @@ func _draw_conduit(link: Dictionary, clock: float, preview: bool) -> void:
 
 func draw_current(a: Vector2, b: Vector2, clock: float) -> void:
 	var factor := minf(1.0, float(_board._board_metrics().cell) / 72.0)
-	var pulse := 0.5 + 0.5 * sin(clock * 18)
+	var pulse := 0.4 if _board.reduced_motion else 0.5 + 0.5 * sin(clock * 10)
 	var ball := a.lerp(b, fposmod(clock * 2.4 + a.x * 0.01 + a.y * 0.003, 1))
 	_board.draw_line(a, b, Color("ffc032", 0.36), (17 + pulse * 5) * factor, true)
 	_board.draw_line(a, b, Color("a4731b"), 8 * factor, true)
 	_board.draw_line(a, b, Color("ffda70"), 6 * factor, true)
 	_board.draw_line(a, b, Color.WHITE, 3 * factor, true)
+	if _board.reduced_motion:
+		return
 	_board.draw_circle(ball, (8.5 + pulse * 3) * factor, Color("ffcb59", 0.60))
 	_board.draw_circle(ball, 5.5 * factor, Color.WHITE)
 	CombatVfxSystem.draw_cross_flare(_board, ball, 10 * factor, 10 * factor, Color("fff1b0"))
@@ -400,11 +404,16 @@ func _draw_overload(clock: float) -> void:
 			var pt := center + Vector2.from_angle(clock * 3.0) * r
 			CombatVfxSystem.draw_cross_flare(_board, pt, 8, 10, Color("ffe79f"))
 		if cell in _charges:
-			var power := 0.64 + 0.22 * sin(clock * 16.0 + cell)
+			var delay := int(_board._module_defs.get(item.template_id, {}).get("dag_tier", 0)) * 0.075
+			if not _board.reduced_motion and clock - _charge_started < delay:
+				continue
+			var power := 0.56 if _board.reduced_motion else 0.55 + 0.15 * sin(clock * 9.0 + cell)
 			_board.draw_rect(rect.grow(-2), Color("ffc23f", power * 0.64), false, 10)
 			_board.draw_rect(rect.grow(-2), Color("aa721a"), false, 4)
 			_board.draw_rect(rect.grow(-2), Color.WHITE, false, 2)
 			draw_corner_brackets(_board, rect.grow(-4), 10, Color("ffca5e"), 3)
+			if _board.reduced_motion:
+				continue
 			var tip := rect.position + Vector2(rect.size.x * fposmod(clock * 1.35 + cell * 0.1, 1), 2)
 			CombatVfxSystem.draw_cross_flare(_board, tip, 10, 7, Color("ffd973"))
 

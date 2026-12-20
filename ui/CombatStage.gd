@@ -90,6 +90,8 @@ func sync_header(wave_index: int, wall_hp: int, wall_max_hp: int, in_combat: boo
 func reset_stage() -> void:
 	_enemies.clear()
 	_vfx.clear()
+	_plates.clear_alerts()
+	ascent.preview_branch([])
 	_signal = 0.0
 	_muzzle_recoil = PackedFloat32Array([0.0, 0.0, 0.0])
 	_muzzle_angle = PackedFloat32Array([0.0, 0.0, 0.0])
@@ -121,6 +123,18 @@ func sync_links(links: Array, snapshot: Dictionary) -> void:
 	for link in links:
 		if link.kind == "BUFF_TURRET":
 			_boosts[link.to_cell] = _boosts.get(link.to_cell, 0) + 1
+
+func preview_branch(cells: Array) -> void:
+	ascent.preview_branch(cells)
+	queue_redraw()
+
+func set_presentation(speed: int, reduced_motion: bool) -> void:
+	_vfx.set_presentation(speed, reduced_motion)
+	_plates.reduced_motion = reduced_motion
+	ascent.reduced_motion = reduced_motion
+	if reduced_motion:
+		_current_shake = Vector2.ZERO
+		_hitstop_timer = 0.0
 
 func _track_enemy(state: Dictionary) -> void:
 	var uid := int(state.enemy_uid)
@@ -179,7 +193,7 @@ func _turret_tip(slot: int) -> Vector2:
 	return piv + Vector2.from_angle(ang) * length
 
 func _trigger_hitstop(dur: float, min_cd: float) -> void:
-	if DisplayServer.get_name() == "headless":
+	if _vfx.reduced_motion or DisplayServer.get_name() == "headless":
 		return
 	# Strictly stronger impacts override the active cooldown window; equal/weaker impacts wait out cooldown.
 	if _hitstop_cooldown <= 0.0 or dur > _hitstop_peak:
@@ -207,15 +221,16 @@ func apply_events(events: Array) -> void:
 					_vfx.shatter(kpos, _enemy_textures[_enemies[kuid].enemy_id], Plates.extent(_enemies[kuid]) * CombatStageRenderer.stage_scale(size))
 					var elite_kill := bool(_enemies[kuid]["is_elite"]) or boss_kill
 					var kcol := CombatVfxSystem.THREAT
-					_vfx.add_slash(kpos, 128.0 if boss_kill else (106.0 if elite_kill else 62.0), kcol, 0.28)
-					_vfx.spawn_flare(kpos, kcol, 62.0 if boss_kill else (50.0 if elite_kill else 30.0), 42.0 if elite_kill else 22.0, 0.32)
-					_vfx.add_ring(kpos, kcol, 98.0 if boss_kill else (68.0 if elite_kill else 38.0), 0.34, 2.8 if elite_kill else 2.2, true)
+					if elite_kill:
+						_vfx.add_slash(kpos, 128.0 if boss_kill else 106.0, kcol, 0.28)
+						_vfx.spawn_flare(kpos, kcol, 62.0 if boss_kill else 50.0, 42.0, 0.32)
+						_vfx.add_ring(kpos, kcol, 98.0 if boss_kill else 68.0, 0.34, 2.8, true)
+						_vfx.add_kick(Vector2(65.0 if boss_kill else 38.0, -14.0), 8.2 if boss_kill else 4.2, 0.34 if boss_kill else 0.20)
+						_trigger_hitstop(0.072 if boss_kill else 0.035, 0.12)
 					if boss_kill:
 						_vfx.add_ring(kpos, CombatVfxSystem.EMBER, 146.0, 0.44, 2.2, true)
 					_vfx.spawn_burst_dissipation(kpos, ThemeFactory.COL_INK, 24 if boss_kill else (18 if elite_kill else 10), 180.0 if elite_kill else 115.0, "shard")
 					_vfx.spawn_burst_dissipation(kpos, kcol, 16 if boss_kill else (12 if elite_kill else 6), 155.0, "square")
-					_vfx.add_kick(Vector2(65.0 if boss_kill else (38.0 if elite_kill else 16.0), -14.0), 8.2 if boss_kill else (4.2 if elite_kill else 1.8), 0.34 if boss_kill else (0.20 if elite_kill else 0.11))
-					_trigger_hitstop(0.072 if boss_kill else (0.048 if elite_kill else 0.026), 0.12)
 					_enemies.erase(kuid)
 			"EVT_WALL_DAMAGED":
 				var wuid: int = int(p.get("enemy_uid", 0))
@@ -230,7 +245,7 @@ func apply_events(events: Array) -> void:
 				_vfx.add_ring(ghit, CombatVfxSystem.THREAT, 84.0, 0.34, 2.8, true)
 				_vfx.spawn_flare(ghit, CombatVfxSystem.EMBER, 46.0, 58.0, 0.26)
 				_vfx.spawn_burst_dissipation(ghit, CombatVfxSystem.THREAT, 18, 175.0, "shard")
-				_vfx.add_popup(Vector2(size.x * GATE_FACE_RATIO + 16.0, size.y * 0.44), "-%d 城门受损" % wdmg, CombatVfxSystem.THREAT, 0.92, 1.25, true)
+				_plates.wall_hit(wdmg)
 			"EVT_WALL_HEALED":
 				var amt: int = int(p.get("amount", 0))
 				_set_wall(int(p.get("wall_hp", _wall_hp)), _wall_max_hp)
@@ -240,7 +255,7 @@ func apply_events(events: Array) -> void:
 				_vfx.spawn_burst_dissipation(Vector2(size.x * GATE_FACE_RATIO, size.y * 0.56), CombatVfxSystem.FROST, 14, 95.0, "diamond")
 				_vfx.add_popup(Vector2(size.x * GATE_FACE_RATIO + 16.0, size.y * 0.36), "+%d 镇魂修复" % amt, CombatVfxSystem.FROST, 1.05, 1.2)
 			"EVT_RELIC_CRACKED":
-				_vfx.add_popup(Vector2(size.x * 0.36, size.y * 0.24), "⚠ 易碎琉璃盏碎裂 · 估值折半", CombatVfxSystem.THREAT, 1.5, 1.3)
+				_plates.relic_cracked()
 			"EVT_RELIC_REFINED":
 				var new_val: int = int(p.get("new_base_value", 0))
 				var new_st: int = int(p.get("new_stacks", 1))
@@ -260,7 +275,7 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		var dvec := first_pos - _turret_pivot(slot)
 		_muzzle_angle[slot] = clampf(atan2(dvec.y, dvec.x), -0.46, 0.46)
 
-	_muzzle_recoil[slot] = 1.0
+	_muzzle_recoil[slot] = 0.32 if _vfx.reduced_motion else 1.0
 	var src := _turret_tip(slot)
 	_muzzle_charge[slot] = 0.15
 	var chain_pts: Array[Vector2] = [src]
@@ -281,13 +296,9 @@ func _handle_turret_fired(p: Dictionary) -> void:
 	var boosted := int(_boosts.get(cell, 0))
 	width += minf(boosted * 1.25, 3.5)
 	var aim_dir := Vector2.from_angle(_muzzle_angle[slot])
-	_vfx.spawn_aperture_rings(src, aim_dir, bcol)
+	_vfx.spawn_aperture_rings(src, aim_dir, bcol, slot)
 	_vfx.spawn_flare(src, bcol, 32.0 if slot == 1 else 22.0, 22.0, 0.20)
 	_vfx.spawn_burst_dissipation(src - aim_dir * 26.0, bcol, 5, 65.0, "square")
-	if slot == 1 or is_crit:
-		_vfx.add_kick(Vector2(-28.0 if is_crit else -16.0, randf_range(-5.0, 5.0)), 2.8 if is_crit else 1.0, 0.14)
-	if is_crit:
-		_trigger_hitstop(0.022, 0.14)
 
 	for i in range(targets.size()):
 		var tuid: int = int(targets[i])
@@ -297,7 +308,7 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		var e: Dictionary = _enemies[tuid]
 		_set_enemy_hp(e, maxi(0, int(e["hp"]) - dmg))
 		e["hit_flash"] = 0.16 if is_crit else 0.13
-		e["hit_push"] = 8.5 if is_crit else 4.0
+		e["hit_push"] = 0.0 if _vfx.reduced_motion else (8.5 if is_crit else 4.0)
 		var tpos := _enemy_screen_pos(e)
 		chain_pts.append(tpos)
 		if mid != 200203:
@@ -328,6 +339,7 @@ func _process(delta: float) -> void:
 		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
 		eff_delta = delta * 0.08
 	_current_shake = _vfx.step_shake(delta)
+	_plates.step_alerts(delta)
 	_anim_time += eff_delta
 	_signal = maxf(0.0, _signal - eff_delta)
 	if _wall_hold > 0:
@@ -377,6 +389,8 @@ func _set_wall(hp: int, capacity: int) -> void:
 
 func _gate_color() -> Color:
 	if _wall_ratio() < 0.35:
+		if _vfx.reduced_motion:
+			return CombatVfxSystem.THREAT
 		return CombatVfxSystem.THREAT.lerp(Color("ff6351"), 0.32 + 0.32 * sin(_anim_time * 7.0))
 	return CombatVfxSystem.ALLY
 
@@ -411,9 +425,10 @@ func _draw() -> void:
 	CombatStageRenderer.draw_fortress_gate(self, {
 		"gate_face_ratio": 1.0 - GATE_FACE_RATIO, "muzzle_y_ratios": MUZZLE_Y_RATIOS, "turret_lengths": TURRET_LENGTHS,
 		"muzzle_angle": _muzzle_angle, "muzzle_recoil": _muzzle_recoil, "muzzle_charge": _muzzle_charge,
-		"wall_hp": _wall_hp, "wall_max_hp": _wall_max_hp, "wall_trail": _wall_trail,
+		"wall_hp": _wall_hp, "wall_max_hp": _wall_max_hp, "reduced_motion": _vfx.reduced_motion,
 		"wall_flash": _wall_flash, "wall_heal_flash": _wall_heal_flash, "gate_color": _gate_color(),
 		"current_shake": _current_shake, "anim_time": _anim_time, "charged_slots": ascent.charged_slots,
+		"preview_slots": ascent.preview_slots, "preview_risky": ascent.preview_risky,
 	})
 	var ordered := _enemies.values()
 	ordered.sort_custom(func(a, b): return a.y_lane < b.y_lane)
@@ -427,4 +442,4 @@ func _draw_foreground() -> void:
 	_vfx.draw_fx(_plates)
 	_vfx.draw_dust(_plates, size, GATE_FACE_RATIO)
 	_plates.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-	_plates.draw_hud(_enemy_defs, _vfx, _in_combat, _signal, GATE_FACE_RATIO, ascent, _anim_time)
+	_plates.draw_hud(_enemy_defs, _vfx, _in_combat, _signal, GATE_FACE_RATIO, ascent, _anim_time, _wall_ratio())
