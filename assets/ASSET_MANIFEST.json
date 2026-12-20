@@ -155,6 +155,7 @@
       "assets/shaders/abyss_vignette.gdshader",
       "assets/shaders/energy_link.gdshader",
       "assets/shaders/film_grain_overlay.gdshader",
+      "assets/shaders/home_ink_reveal.gdshader",
       "assets/shaders/home_signature.gdshader",
       "assets/shaders/metallic_plaque.gdshader",
       "assets/shaders/portal_match_cut.gdshader",

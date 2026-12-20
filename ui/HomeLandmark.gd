@@ -53,6 +53,15 @@ func _init(number: int, code: String, title: String, detail: String) -> void:
 		_metal = add_metal(self, true, true).material as ShaderMaterial
 		_metal.set_shader_parameter(&"anodized_blue", 0.94)
 	mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
+	gui_input.connect(_on_pointer_motion)
+
+func _on_pointer_motion(event: InputEvent) -> void:
+	# A stationary cursor must not steal Tab focus. Resume the pointer route
+	# only after actual motion over a plate, never when the menu slides in.
+	if event is InputEventMouseMotion and not event.relative.is_zero_approx():
+		var previous := get_viewport().gui_get_focus_owner()
+		if previous is HomeLandmark and previous.has_focus(true):
+			previous.release_focus()
 
 func set_light(value: float, seconds: float) -> void:
 	if _metal:
@@ -77,12 +86,13 @@ func _draw() -> void:
 	if index == 5:
 		draw_string(ThemeFactory.TYPEFACE, Vector2(14, mid + 6), heading,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if size.x < 165 else 16, ink)
-		_draw_symbol(Vector2(size.x - 25 + focus * 3, mid), ink)
+		if size.x >= 150 or (size.x >= 124 and heading.length() <= 5):
+			_draw_symbol(Vector2(size.x - 25 + focus * 3, mid), ink)
 		return
 	var pad := 16.0 + 4 * focus
 	var label := tag.get_slice("//", 1).strip_edges()
 	draw_string(_tag_font, Vector2(pad, mid - 10), "%02d   /   %s" % [index, label],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, BLUE)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 9 if size.x < 190 else 10, BLUE)
 	draw_string(_heading_font, Vector2(pad - 1, mid + 19), heading,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ink)
 	if size.x > 346:
@@ -107,8 +117,12 @@ func _draw_launch(focus: float) -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.24))
 	draw_string(_heading_font, Vector2(22, y + 1), heading,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 29, Color.WHITE)
+	# The subtitle sits below the arrow. Fit the whole line, including resume waves.
+	var subtitle_size := 11
+	while subtitle_size > 9 and _tag_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle_size).x > w - 48:
+		subtitle_size -= 1
 	draw_string(_tag_font, Vector2(23, y + 25), caption,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("eef5ff"))
+		HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle_size, Color("eef5ff"))
 	var tip := Vector2(w - 28 + focus * 7, y)
 	draw_line(Vector2(w - 74, y), tip, Color.WHITE, 2.0)
 	draw_polyline(PackedVector2Array([tip + Vector2(-14,-14), tip, tip + Vector2(-14,14)]), Color.WHITE, 2.0, true)

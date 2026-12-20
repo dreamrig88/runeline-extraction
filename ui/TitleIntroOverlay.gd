@@ -14,7 +14,7 @@ const BLUE := Color("437ad9")
 const BURIAL_SECONDS := 0.92
 const REVEAL_SECONDS := 1.58
 const DURATION := BURIAL_SECONDS + REVEAL_SECONDS
-const HOME_READY := 1.75
+const HOME_READY := 1.84
 const DUST := 90
 const NEEDLES := 130
 const FLAKES := 24
@@ -112,11 +112,11 @@ static func progress_at(seconds: float) -> float:
 		var u := maxf(0.0, seconds / BURIAL_SECONDS)
 		return 0.15 * u + 0.85 * pow(u, 2.35)
 	var u := clampf((seconds - BURIAL_SECONDS) / REVEAL_SECONDS, 0.0, 1.0)
-	return 2.0 - pow(1.0 - u, 3.2)
+	return 1.0 + u
 
 static func _seconds_at(p: float) -> float:
 	if p >= 1.0:
-		return DURATION - REVEAL_SECONDS * pow(2.0 - p, 1.0 / 3.2)
+		return BURIAL_SECONDS + REVEAL_SECONDS * (p - 1.0)
 	# The mixed power curve only needs inversion on explicit preview seeks.
 	var lo := 0.0
 	var hi := BURIAL_SECONDS
@@ -133,7 +133,7 @@ static func _speed_at(seconds: float) -> float:
 	const PEAK := (0.15 + 0.85 * 2.35) / BURIAL_SECONDS
 	if seconds <= BURIAL_SECONDS:
 		return (0.15 + 0.85 * 2.35 * pow(seconds / BURIAL_SECONDS, 1.35)) / (BURIAL_SECONDS * PEAK)
-	return 3.2 * pow(maxf(0.0, (DURATION - seconds) / REVEAL_SECONDS), 2.2) / (REVEAL_SECONDS * PEAK)
+	return 0.0
 
 func show_title(fade_in := false) -> void:
 	_preview = false
@@ -163,6 +163,22 @@ func blocks_home() -> bool:
 func hub_bgm() -> String:
 	return "title" if blocks_home() and not _entering else "home"
 
+func replay_entrance() -> void:
+	show_title()
+	if visible:
+		_begin()
+
+func _begin() -> void:
+	_returning = false
+	modulate.a = 1.0
+	_entering = true
+	AudioManager.set_bgm("home")
+	if reduced_motion:
+		_elapsed = DURATION
+		_seek(2.0)
+	else:
+		AudioManager.play_snow_transition()
+
 func _input(event: InputEvent) -> void:
 	if not visible or _preview or mouse_filter == MOUSE_FILTER_IGNORE:
 		return
@@ -174,13 +190,8 @@ func _input(event: InputEvent) -> void:
 			or (event is InputEventKey and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER])
 	if confirm and event.is_pressed() and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if not _entering:
-			_returning = false
-			modulate.a = 1.0
-			_entering = true
-			AudioManager.set_bgm("home")
-			if not reduced_motion:
-				AudioManager.play_snow_transition()
-		if reduced_motion or _elapsed > 0.12:
+			_begin()
+		elif _elapsed > 0.12:
 			_elapsed = DURATION
 			_seek(2.0)
 	get_viewport().set_input_as_handled()
@@ -203,13 +214,13 @@ func _seek(value: float) -> void:
 	var locked := blocks_home()
 	_progress = value
 	_velocity = _speed_at(_elapsed) if value > 0.0 and value < 2.0 else 0.0
-	mouse_filter = MOUSE_FILTER_STOP if value < 1.62 else MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_STOP if value < HOME_READY else MOUSE_FILTER_IGNORE
 	visible = value < 2.0
 	set_process(visible and not _preview)
-	_veil.visible = value > 0.0 and value < 1.98
+	_veil.visible = value > 0.0 and value < 1.0
+	_storm.visible = value < 1.0
 	_material.set_shader_parameter(&"progress", value)
-	_film.modulate.a = 1.0 - smoothstep(1.0, 1.65, value)
-	_film.visible = _film.modulate.a > 0.0
+	_film.visible = value < 1.0
 	_update_paper()
 	if not _returning:
 		progress_changed.emit(value, _preview)
@@ -262,11 +273,10 @@ func _drift(i: int, distance: float) -> Vector2:
 	return Vector2(fposmod(uv.x, 1.2) - 0.1, fposmod(uv.y, 1.2) - 0.1) * size
 
 func _draw_storm() -> void:
-	# Lifetime follows seconds so the final second survives the very flat ease-out.
-	var fade := 1.0 - smoothstep(1.47, DURATION, _elapsed)
+	# Clear the remaining ice trails before the blank sheet takes over.
+	var fade := 1.0 - smoothstep(0.68, 1.0, _progress)
 	var gust := smoothstep(0.0, 0.78, _progress)
-	var open := smoothstep(1.0, 1.44, _progress)
-	var tint := BLUE.lerp(Color("bdd8fb"), gust).lerp(Color("6894df"), open)
+	var tint := BLUE.lerp(Color("bdd8fb"), gust)
 	var exposure := (1.0 + 78.0 * _velocity * smoothstep(0.0, 0.58, _progress))
 	for i in DUST:
 		var pos := _drift(i, _progress * 0.22)

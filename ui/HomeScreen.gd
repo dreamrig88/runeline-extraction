@@ -13,6 +13,8 @@ var currency := Label.new()
 var stats := Label.new()
 var mute := Button.new()
 var replay := Button.new()
+var encore := Button.new()
+var reduced_motion := false
 var tutorial := Button.new()
 var manual := Button.new()
 var launch := HomeLandmark.new(1, "INITIATE DIVE", "接入深渊", "开始游戏 · LAUNCH EXPEDITION")
@@ -21,6 +23,9 @@ var archive := HomeLandmark.new(3, "ARCHIVE LOG", "档案", "档案回溯 · 战
 var settings := HomeLandmark.new(4, "SYSTEM CONFIG", "设置", "终端校准 · 音频与显示")
 var leave := HomeLandmark.new(5, "SAVE & EXIT", "保存并返回封面" if OS.has_feature("web") else "保存并退出", "")
 var _air := Control.new()
+var _guide := preload("res://ui/HomeKineticGuide.gd").new()
+var _print := ColorRect.new()
+var _ink := ShaderMaterial.new()
 var _left := PanelContainer.new()
 var _right := PanelContainer.new()
 var _status := Label.new()
@@ -48,6 +53,14 @@ func _ready() -> void:
 	cover.mouse_filter = MOUSE_FILTER_IGNORE
 	cover.hide()
 	add_child(stage)
+	_print.name = "Engraving"
+	_print.mouse_filter = MOUSE_FILTER_IGNORE
+	_ink.shader = preload("res://assets/shaders/home_ink_reveal.gdshader")
+	_ink.set_shader_parameter(&"wash", TitleIntroOverlay.SNOW_DISSOLVE)
+	_print.material = _ink
+	_print.hide()
+	add_child(_print)
+	_print.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_air)
 	_air.name = "HomeAtmosphere"
 	_air.mouse_filter = MOUSE_FILTER_IGNORE
@@ -102,8 +115,11 @@ func _divider(row: HBoxContainer) -> void:
 func _build_strips() -> void:
 	var left := _strip(_left)
 	_utility(left, replay, "‹  封面", 76)
+	_utility(left, encore, "重播", 54)
+	encore.accessibility_description = "重播主页入场"
 	_divider(left)
 	left.add_child(currency)
+	currency.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	currency.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	currency.custom_minimum_size.x = 126
 	currency.add_theme_font_size_override("font_size", 13)
@@ -153,8 +169,9 @@ func _layout() -> void:
 	_portrait = size.y > size.x * 1.05
 
 	if _portrait:
-		replay.custom_minimum_size = Vector2(68, 36)
-		currency.custom_minimum_size.x = 112
+		replay.custom_minimum_size = Vector2(56, 36)
+		encore.custom_minimum_size = Vector2(45, 36)
+		currency.custom_minimum_size.x = clampf(area.x - 346, 80, 106)
 		tutorial.custom_minimum_size = Vector2(72, 36)
 		manual.custom_minimum_size = Vector2(72, 36)
 		mute.custom_minimum_size = Vector2(64, 36)
@@ -177,6 +194,7 @@ func _layout() -> void:
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		replay.custom_minimum_size = Vector2(76, 34)
+		encore.custom_minimum_size = Vector2(54, 34)
 		currency.custom_minimum_size.x = 126
 		tutorial.custom_minimum_size = Vector2(86, 34)
 		manual.custom_minimum_size = Vector2(86, 34)
@@ -186,24 +204,34 @@ func _layout() -> void:
 		launch.origin = _safe_start + Vector2(area.x * 0.5 - 138, area.y - 134)
 		leave.origin = size - _safe_end - Vector2(226, 86)
 		# Match the optical centre of the A03 blue aperture, not the viewport.
-		var spacing := clampf(area.y * 0.145, 90, 126)
+		var spacing := clampf(area.y * 0.145, 99, 126)
 		var width := clampf(size.x * 0.157 - _safe_end.x, 174, 236)
 		for i in 3:
 			var item := _landmarks[i]
 			item.size = Vector2(width, 76)
 			item.origin = Vector2(size.x - _safe_end.x - 27 - width, _safe_start.y + area.y * 0.508 - 38 + (i - 1) * spacing).round()
-		_emblem.size = Vector2(334, 142)
-		stats.position = Vector2(4, 148)
+		# Leave the last sphere clear even when a wide screen crops the paper.
+		var scale_bg := maxf(size.x / 1280.0, size.y / 720.0)
+		var orbit_bottom := HomeParallaxStage.paper_center_y(size, scale_bg) + scale_bg * 172.0
+		var height := clampf(size.y - _safe_end.y - orbit_bottom - 50, 98, 142)
+		_emblem.size = Vector2(roundf(334 * height / 142), height)
+		stats.position = Vector2(4, height + 6)
 		stats.size.x = 348.0
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place_controls()
+	_air.queue_redraw()
 
 func set_reveal(progress: float, preview: bool) -> void:
 	_preview = preview
-	# Skip the second full-screen grain pass while opaque title paper covers Home.
-	_film.visible = progress >= 1.0
-	_air.visible = progress >= 1.0
-	stage.set_reveal(progress, preview)
+	# Never sample the snow or UI when printing the four parallax layers.
+	_print.visible = progress >= 1.0 and progress < _guide.FINISH
+	_air.visible = progress > _guide.START
+	_air.modulate.a = smoothstep(_guide.START, _guide.START + 0.05, progress)
+	_film.visible = progress >= _guide.FINISH
+	var zoom := 2.0 - 0.45 * pow(2.0 - progress, 3.2) if progress >= 1.0 else progress
+	stage.set_reveal(zoom, preview)
+	_guide.layout(stage, workshop, _portrait)
+	_guide.seek(progress, _ink, size.max(Vector2.ONE))
 	_grain.set_shader_parameter(&"preview_frame", 0.0 if preview else -1.0)
 	if preview or progress == 0.0:
 		_time = 0.0
@@ -211,14 +239,13 @@ func set_reveal(progress: float, preview: bool) -> void:
 			mark.set_light(0.0, _time)
 		for strip in _strips:
 			strip.set_shader_parameter("sweep_time", _time)
-	# The reveal clock already eases out. Keep the artwork and optical reticle in phase.
 	cover.scale = Vector2.ONE * stage.get_core_scale()
-	_entrance = clampf((progress - 1.34) / (TitleIntroOverlay.HOME_READY - 1.34), 0.0, 1.0)
+	_entrance = clampf((progress - 1.49) / (TitleIntroOverlay.HOME_READY - 1.49), 0.0, 1.0)
 	_place_controls()
 	_air.queue_redraw()
 
 func _place_controls() -> void:
-	var bars := smoothstep(0.0, 0.57, _entrance)
+	var bars := smoothstep(0.19, 0.66, _entrance)
 	_left.modulate.a = bars
 	_right.modulate.a = bars
 	_status.modulate.a = bars
@@ -238,24 +265,28 @@ func _place_controls() -> void:
 		_emblem.position.x = floorf((size.x - _safe_start.x - _safe_end.x - 24.0 - _emblem.size.x) * 0.5)
 	else:
 		_emblem.position.x = 0.0
-		_signature.position = Vector2(_safe_start.x + 28, size.y - _safe_end.y - 186 + (1.0 - seal) * 14)
+		_signature.position = Vector2(_safe_start.x + 28, size.y - _safe_end.y - _emblem.size.y - 44 + (1.0 - seal) * 14)
 	for i in _landmarks.size():
 		var mark := _landmarks[i]
-		var fade := smoothstep(0.09 + i * 0.09, 0.64 + i * 0.09, _entrance)
+		var fade := smoothstep(0.32 + i * 0.07, 0.72 + i * 0.07, _entrance)
 		mark.modulate.a = fade
 		mark.position = mark.origin + Vector2(0, (1.0 - fade) * 16)
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _preview or _entrance == 0.0:
 		return
-	_time += delta
-	stage.step_motion(delta, _entrance == 1.0 and mouse_behavior_recursive != MOUSE_BEHAVIOR_DISABLED)
+	if not reduced_motion:
+		_time += delta
+		stage.step_motion(delta, _entrance == 1.0 and mouse_behavior_recursive != MOUSE_BEHAVIOR_DISABLED)
 	cover.scale = Vector2.ONE * stage.get_core_scale()
 	for strip in _strips:
 		strip.set_shader_parameter(&"sweep_time", _time)
+	# An unmoved pointer must not light a second route during keyboard navigation.
+	var owner_control := get_viewport().gui_get_focus_owner()
+	var navigating := owner_control is HomeLandmark and owner_control.has_focus(true)
 	for mark in _landmarks:
-		var active := _entrance == 1.0 and (mark.is_hovered() or mark.has_focus(true))
-		var value := move_toward(mark.highlight, 1.0 if active else 0.0, delta * 6.0)
+		var active := _entrance == 1.0 and (mark == owner_control if navigating else mark.is_hovered())
+		var value := move_toward(mark.highlight, 1.0 if active else 0.0, 1.0 if reduced_motion else delta * 6.0)
 		mark.set_light(value, _time)
 	_air.queue_redraw()
 
@@ -287,3 +318,8 @@ func _draw_air() -> void:
 			var pulse := 0.51 + 0.27 * sin(_time * 1.8 - j * 0.42)
 			_air.draw_line(center + axis * (radius + 2), center + axis * (radius + (10 if j == 0 else 5)),
 				Color(BLUE, pulse), 1.0, true)
+	_guide.layout(stage, workshop, _portrait)
+	var seal := _signature.position + _emblem.size * Vector2(1, 0.585)
+	if _portrait:
+		seal = _signature.position + _emblem.position + Vector2(3, 73)
+	_guide.draw(_air, _landmarks, seal, _time)

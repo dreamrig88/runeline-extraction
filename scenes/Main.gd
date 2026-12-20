@@ -320,6 +320,7 @@ func _build_ui_tree() -> void:
 	add_child(_title_intro)
 	_title_intro.progress_changed.connect(play_home_entrance)
 	_title_intro.home_lock_changed.connect(_sync_home_input)
+	_hub_view.encore.pressed.connect(_title_intro.replay_entrance)
 	_layout_refs.merge({"safe_margin": _safe_margin, "hub_view": _hub_view, "title_intro": _title_intro,
 		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay]}, true)
 	_responsive.configure(_layout_refs)
@@ -391,6 +392,8 @@ func _sync_preferences() -> void:
 	_hub.sync_preferences(_mute_btn, _speed_btn, _combat_speed, get_window())
 	_grid_board.reduced_motion = _hub.reduced_motion
 	_title_intro.reduced_motion = _hub.reduced_motion
+	_hub_view.reduced_motion = _hub.reduced_motion
+	_hub_view.encore.visible = not _hub.reduced_motion
 	if _last_snapshot.get("phase") == "COMBAT":
 		_combat_stage.set_presentation(1 if _last_snapshot.extraction_active else _combat_speed, _hub.reduced_motion)
 		_overload.sync(_last_snapshot, _combat_speed)

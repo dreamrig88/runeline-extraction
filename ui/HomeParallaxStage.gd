@@ -79,6 +79,12 @@ func step_motion(delta: float, interactive: bool) -> void:
 	_recompute_core_metrics()
 	queue_redraw()
 
+static func paper_center_y(view: Vector2, scale_bg: float) -> float:
+	var height := DESIGN_SIZE.y * scale_bg
+	var center := view.y * 0.5 + (CORE.y - 0.5) * height
+	# On wide phones favour the lower margin without cropping the first sphere.
+	return center - minf(0.26 * (height - view.y), view.y * 0.05)
+
 func _cover_metrics() -> Dictionary:
 	var bg_scale := maxf(size.x / DESIGN_SIZE.x, size.y / DESIGN_SIZE.y)
 	var cover_size := DESIGN_SIZE * bg_scale
@@ -86,6 +92,8 @@ func _cover_metrics() -> Dictionary:
 	var hero_scale := clampf(size.x / 920.0, 0.42, bg_scale) if portrait else bg_scale
 	var hero_size := DESIGN_SIZE * hero_scale
 	var bg_pivot := size * 0.5 + (CORE - Vector2(0.5, 0.5)) * cover_size
+	if not portrait:
+		bg_pivot.y = paper_center_y(size, bg_scale)
 	var hero_pivot := Vector2(size.x * 0.5, size.y * 0.445) if portrait else bg_pivot
 	return {
 		"base_scale": bg_scale,
@@ -130,7 +138,11 @@ func _draw() -> void:
 	# Layer 1: Mid-ground Klein-blue window & telemetry horizon (keep framed with hero whale in portrait).
 	var portrait := size.y > size.x * 1.05
 	var horizon_off := (-_pointer * 4.8 + Vector2(0.0, sin(_time * 0.72) * 1.0)) * (hero_scale if portrait else base_scale) * w
-	var horizon_scale := (1.0 if portrait else 1.020) + 0.105 * reveal_t
+	var horizon_scale := 1.0 + (0.105 if portrait else 0.018) * reveal_t
+	if not portrait:
+		# Keep the star inset (x=205) to the right of the paper's last orb,
+		# even at the leftmost pointer excursion and during the opening zoom.
+		horizon_off.x += (6.0 + 435.0 * (horizon_scale - 1.0)) * base_scale
 	_draw_layer(LAYER_1_HORIZON, (pivot if portrait else bg_pivot) + horizon_off, 0.0, horizon_scale, hero_rect if portrait else bg_rect)
 
 	# Layer 2: Hero centerpiece Klein-blue window & engraved abyssal whale.

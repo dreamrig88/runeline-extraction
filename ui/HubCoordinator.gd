@@ -207,6 +207,8 @@ func refresh(
 	else:
 		hub_view.launch.heading = "接入深渊"
 		hub_view.launch.caption = "开始游戏 · LAUNCH EXPEDITION"
+	hub_view.launch.accessibility_name = hub_view.launch.heading
+	hub_view.launch.accessibility_description = hub_view.launch.caption
 	hub_view.launch.queue_redraw()
 	_workshop_balance.text = hub_view.currency.text
 	hub_view.workshop.caption = "工坊校准 · 刻蚀Lv.%d / 阵眼%d格" % [dmg_lv, cur_cells]
