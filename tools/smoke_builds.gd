@@ -64,9 +64,11 @@ func exercise(main: Control) -> bool:
 	guide.overlay._next.pressed.emit()
 	if guide.paused or guide._step != 3 or main._sim.phase != "COMBAT":
 		return _fail("first combat must play without pausing")
-	guide.overlay._skip.pressed.emit()
+	if guide.is_visible():
+		return _fail("a running first wave must leave the overload controls exposed")
+	guide.tick_combat(4.01)
 	if guide.is_visible() or guide.pending or not TutorialOverlay.seen():
-		return _fail("skipping must dismiss and persist")
+		return _fail("first wave must retire and persist the guide")
 	guide.replay()
 	for i in 3:
 		guide.overlay._next.pressed.emit()

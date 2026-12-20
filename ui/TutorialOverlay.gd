@@ -24,6 +24,7 @@ var _anchor: Control
 var _board: RuneGridBoard
 var _interactive := false
 var _holes: Array[Rect2] = []
+var _gain := 0
 
 static func _preferences() -> Dictionary:
 	if FileAccess.file_exists(PREFS):
@@ -99,12 +100,21 @@ func present(step: int, targets: Array[Control], anchor: Control, board: RuneGri
 	_anchor = anchor
 	_board = board
 	_interactive = interactive
+	_gain = 0
+	if interactive and step == 3:
+		# The live ribbon teaches overloading. Never put a modal over a running wave.
+		hide()
+		return
+	if interactive and step == 1:
+		ThemeFactory.style_primary_button(_next, ThemeFactory.COL_KLEIN_TINT, BLUE, BLUE)
+	else:
+		ThemeFactory.style_klein_cta(_next)
 	_tag.text = "FIELD GUIDE    /    0%d   OF   03    +    %s" % [step, TAGS[step - 1]]
 	_title.text = TITLES[step - 1]
 	_next.text = action
 	match step:
 		1:
-			_body.text = "点选 D2 的蚀炎阵塔，再点左侧 C2 的聚灵棱镜换位。也可向左拖一格。" if interactive else "点选暂存卡或阵眼组件，再点目标格。也可以拖放，金色框推荐连携位置。"
+			_body.text = "点「1 拿起」的炮台，再点左边「2 换位」的棱镜。也可以向左拖一格。" if interactive else "点选暂存卡或阵眼组件，再点目标格。也可以拖放，金色框推荐连携位置。"
 			if not interactive:
 				_title.text = "点选或拖放组件"
 		2:
@@ -119,6 +129,8 @@ func present(step: int, targets: Array[Control], anchor: Control, board: RuneGri
 
 func show_link_result(count: int, before: int, dps: int) -> void:
 	if count == 2 and before > 0 and dps > before:
+		_gain = roundi(100.0 * (dps - before) / before)
+		queue_redraw()
 		_title.text = "双路连携已激活"
 		_body.text = "全阵 DPS  %.1f → %.1f（+%d%%）\n棱镜增伤，调谐器加速。蚀炎阵塔已通电！" % [
 			before / 1000.0, dps / 1000.0, roundi(100.0 * (dps - before) / before)]
@@ -212,6 +224,27 @@ func _draw() -> void:
 				var x := Vector2(1 - 2 * u, 0) * minf(21, hole.size.x * 0.3)
 				var y := Vector2(0, 1 - 2 * v) * minf(21, hole.size.y * 0.3)
 				draw_polyline(PackedVector2Array([p + x, p, p + y]), BLUE, 4)
+
+	if _interactive and _step == 1 and _holes.size() == 2:
+		var right := _holes[0].get_center().x
+		var left := _holes[1].get_center().x
+		var y := _holes[0].position.y - 14
+		var half := minf(38, (right - left) * 0.39)
+		var end := Vector2(left + half, y)
+		draw_dashed_line(Vector2(right - half, y), end, PAPER, 2, 4)
+		draw_polyline(PackedVector2Array([end + Vector2(6, -5), end, end + Vector2(6, 5)]), PAPER, 2)
+		_badge(Vector2(right, y), half, "1 拿起", BLUE)
+		_badge(Vector2(left, y), half, "2 换位", INK)
+	if _interactive and _step == 2 and _gain > 0:
+		var tile := _board._cell_rect(10)
+		var at := tile.position + _board.global_position - global_position + Vector2(tile.size.x * 0.5, -15)
+		_badge(at, 53, "双路 +%d%%" % _gain, BLUE)
+
+func _badge(center: Vector2, half: float, caption: String, ink: Color) -> void:
+	var box := Rect2((center - Vector2(half, 12)).round(), Vector2(half * 2, 24))
+	draw_rect(box, ink)
+	draw_string(get_theme_default_font(), box.position + Vector2(0, 17), caption, HORIZONTAL_ALIGNMENT_CENTER,
+		int(box.size.x), mini(15, int(half * 0.53)), PAPER)
 
 func _draw_strip() -> void:
 	var font := get_theme_default_font()

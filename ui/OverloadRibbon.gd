@@ -87,7 +87,7 @@ func readout() -> Array:
 		return ["冷却中", "%s后可用" % _seconds(cooldown), GOLD]
 	if _remaining > 0:
 		return [DENIAL[_denial], "请点闪电标记", ALERT]
-	return ["可安全过载", "按住预览 · 松手释放", READY]
+	return ["可安全过载", "按住闪电格 · 松手释放", READY]
 
 
 func _label(caption: String, x: float, base: float, w: float, pixels: int, color: Color) -> void:

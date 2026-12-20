@@ -123,7 +123,7 @@ func show_step(step: int) -> void:
 			targets = [board, _ctx.telemetry_lbl, _ctx.start_btn]
 		else:
 			targets = [stage, _ctx.top_hp_lbl, _ctx.speed_btn]
-	var action := ["一键放置", "开始第一波", "自由交火"][step - 1] as String
+	var action := ["帮我放", "开始第一波", "自由交火"][step - 1] as String
 	if _replay:
 		action = "下一步" if step < 3 else "完成教学"
 	overlay.present(step, targets, anchor, board, _ctx.rules, action, not _replay)
