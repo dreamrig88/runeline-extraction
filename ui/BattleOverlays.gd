@@ -20,7 +20,10 @@ var _summary_panel: PanelContainer
 var _summary_title_lbl: Label
 var _summary_body_lbl: Label
 var _earnings: Label
+const Seal := preload("res://ui/ArrivalSeal.gd")
 var _summary_hash_lbl: Label
+var _details := Button.new()
+var _cargo := HBoxContainer.new()
 var _diagnosis: PanelContainer
 var _help_panel: PanelContainer
 var _help_scroll: ScrollContainer
@@ -131,7 +134,20 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	_diagnosis = Diagnosis.card()
 	vb.add_child(_diagnosis)
 
+	var row := HBoxContainer.new()
+	vb.add_child(row)
+	_cargo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_cargo)
+	_details.text = "战局详情  +"
+	_details.toggle_mode = true
+	_details.custom_minimum_size = Vector2(120, 38)
+	_details.toggled.connect(func(open: bool) -> void:
+		_summary_hash_lbl.visible = open
+		_details.text = "收起详情  −" if open else "战局详情  +"
+	)
+	row.add_child(_details)
 	_summary_hash_lbl = Label.new()
+	_summary_hash_lbl.hide()
 	_summary_hash_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary_hash_lbl.add_theme_font_size_override("font_size", 11)
 	_summary_hash_lbl.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
@@ -139,7 +155,7 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 
 	var ok_btn := Button.new()
 	ok_btn.custom_minimum_size = Vector2(0, 50)
-	ok_btn.text = "CONFIRM  //  收拢灵髓返回档案工坊"
+	ok_btn.text = "收下灵髓，返回主页"
 	ok_btn.add_theme_font_size_override("font_size", 17)
 	ThemeFactory.style_klein_cta(ok_btn)
 	ok_btn.pressed.connect(func() -> void:
@@ -328,20 +344,28 @@ func refresh_reward(
 func _fit_reward() -> void:
 	_reward_scroll.custom_minimum_size.y = minf(_reward_vb.get_combined_minimum_size().y + 4.0, _reward_height_cap)
 
-func flash_arrival() -> void:
-	# Only on the live EVT_RUN_ENDED edge, never when reopening a saved receipt.
-	if DisplayServer.get_name() == "headless":
+func show_arrival(receipt: Dictionary, reduced: bool, icons: Callable) -> void:
+	# A saved receipt never replays the arrival.
+	if reduced or DisplayServer.get_name() == "headless":
 		return
-	var flash := ColorRect.new()
-	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	flash.color = Color("fff6d8", 0.9)
-	summary_overlay.get_parent().add_child(flash)
-	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var tween := flash.create_tween()
-	tween.tween_property(flash, "color:a", 0.0, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(flash.queue_free)
+	var seal := Seal.new()
+	summary_overlay.get_parent().add_child(seal)
+	seal.begin(receipt, icons)
 
-func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary) -> void:
+func _receipt_icons(src: Dictionary, icons: Callable, relics: Dictionary) -> void:
+	for child in _cargo.get_children():
+		_cargo.remove_child(child)
+		child.queue_free()
+	for item in src.get("payouts", []).slice(0, 6):
+		var icon := TextureRect.new()
+		icon.texture = icons.call(int(item.template_id))
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.custom_minimum_size = Vector2(28, 30)
+		icon.tooltip_text = "%s  +%d 灵髓" % [relics[int(item.template_id)].name, item.amount]
+		_cargo.add_child(icon)
+
+func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary, icons: Callable) -> void:
 	var src: Dictionary = summary_event if not summary_event.is_empty() else snapshot.get("summary", {})
 	var out := str(src.get("outcome", "EXTRACTED_EARLY"))
 	var cw := int(src.get("completed_waves", 0))
@@ -352,7 +376,8 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 	var lost: int = (raw_lost as Array).size() if typeof(raw_lost) == TYPE_ARRAY else int(raw_lost)
 	if raw_sec is Array:
 		Guide.record_relics(snapshot, raw_sec)
-	var earn := int(src.get("earned_currency", 0))
+	_details.button_pressed = false
+	_receipt_icons(src, icons, relics)
 	var h := str(src.get("state_hash", ""))
 
 	match out:
@@ -373,8 +398,11 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 		rate = "保险抢救 · 撤离估值六成，基础估值封顶"
 	if src.get("legacy_receipt", false):
 		rate = "旧档结算 ×%.1f" % mult
-	_earnings.text = "灵髓  +%d" % earn
-	_summary_body_lbl.text = "%s %d 波    /    带出 %d 件    /    遗失 %d 件\n%s" % [
-		"无尽已过" if cw > 10 else "已过", cw, sec, lost, rate]
+	_earnings.text = Seal.breakdown(src)
+	_earnings.add_theme_font_size_override("font_size", 18 if _viewport_size.x < 540 else 22)
+	var stock := "带出 %d 件    /    暂存未带出 %d 件" % [sec, lost]
+	if out == "FAILED_VAULT_ONLY":
+		stock = "保险救回 %d 件    /    共损失 %d 件" % [sec, lost]
+	_summary_body_lbl.text = "%s %d 波    /    %s\n%s" % ["无尽已过" if cw > 10 else "已过", cw, stock, rate]
 	Diagnosis.render(_diagnosis, src, snapshot, modules, relics)
-	_summary_hash_lbl.text = "DETERMINISTIC HASH // %s" % h
+	_summary_hash_lbl.text = "战局校验  /  %s" % h

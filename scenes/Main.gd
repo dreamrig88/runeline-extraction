@@ -209,7 +209,7 @@ func _handle_events(events: Array) -> void:
 			"EVT_RUN_ENDED":
 				_last_summary_event = p.duplicate(true)
 				if p.combat.extraction and p.outcome != "FAILED_VAULT_ONLY":
-					_overlays.flash_arrival()
+					_overlays.show_arrival(p, _hub.reduced_motion, _grid_board.get_icon_for_template)
 			"EVT_META_UPGRADED":
 				AudioManager.play_sfx("sfx_upgrade", 1.0, 1.0)
 				need_persist = true
@@ -699,7 +699,7 @@ func _refresh_all_views() -> void:
 				_dispatch_write("CMD_PICK_REWARD", {"offer_index": offer_idx})
 			)
 		elif phase == "RUN_SUMMARY":
-			_overlays.refresh_summary(_last_summary_event, _last_snapshot, _module_map, _relic_map)
+			_overlays.refresh_summary(_last_summary_event, _last_snapshot, _module_map, _relic_map, icon_fn)
 		TransitionDirector.set_modal_open(_reward_overlay, phase == "REWARD_PICK")
 		TransitionDirector.set_modal_open(_summary_overlay, phase == "RUN_SUMMARY")
 		_tutorial_ctrl.check_phase(phase)
