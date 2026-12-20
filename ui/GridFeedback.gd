@@ -180,9 +180,16 @@ func _badge(canvas: Control, cell: int, tid: int, top: String, headline: String,
 	label_w = maxf(label_w, font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x)
 	var width := minf(board.size.x - 10.0, maxf(224, ceilf(label_w) + 95))
 	var x := clampf(roundf(dest.get_center().x - width * 0.5), 5, board.size.x - width - 5)
-	var y := dest.position.y - height - 14
+	# When the vulnerable catalyst is directly above the pressed tile, the
+	# usual tooltip would cover the very component we are warning about.
+	var avoid := dest
+	if _combat and _can_fire and _risky and _routes.has(cell):
+		var fuse := int(_routes[cell].fuse)
+		if fuse >= 0:
+			avoid = avoid.merge(board._cell_rect(fuse))
+	var y := avoid.position.y - height - 14
 	if y + board.get_global_rect().position.y < 4:
-		y = dest.end.y + 14
+		y = avoid.end.y + 14
 	var box := Rect2(x, y, width, height)
 	var text_x := x + 74
 	canvas.draw_rect(Rect2(box.position + Vector2(3,4), box.size), Color(INK, 0.30))
@@ -196,4 +203,3 @@ func _badge(canvas: Control, cell: int, tid: int, top: String, headline: String,
 	canvas.draw_string(font, Vector2(text_x, y+22+row), headline, HORIZONTAL_ALIGNMENT_LEFT, int(width)-80, 18, accent)
 	if not detail.is_empty():
 		canvas.draw_string(font, Vector2(text_x, y+21+row*2), detail, HORIZONTAL_ALIGNMENT_LEFT, int(width)-80, 15, INK)
-

@@ -417,13 +417,15 @@ func _draw_name(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
 		var label_col := ThemeFactory.COL_INK if active else ThemeFactory.COL_MUTED
 		if kind == "RELIC":
 			var rdef: Dictionary = _relic_defs.get(tid, {})
-			var nm := str(rdef.get("name", "奇物")).left(4)
+			var nm := str(rdef.get("name", "奇物"))
 			label_txt = ("%s★%d" % [nm, stacks]) if stacks > 0 else nm
 			label_col = ThemeFactory.COL_CRIMSON if cracked else Color("5c4b14")
 		else:
 			var mdef: Dictionary = _module_defs.get(tid, {})
 			label_txt = str(mdef.get("name", "模块"))
 		var fsz := 13 if cs >= 90.0 else (11 if cs >= 76.0 else 10)
+		if stacks > 0 and font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > cs - 4:
+			label_txt = "%s★%d" % [str(_relic_defs[tid].name).right(2), stacks]
 		draw_string(font, Vector2(rect.position.x + 2, rect.end.y - (9 if _combat else 4)), label_txt, HORIZONTAL_ALIGNMENT_CENTER, int(cs - 4), fsz, label_col)
 	elif font and kind == "RELIC" and stacks > 0:
 		draw_string(font, Vector2(rect.position.x + 5, rect.end.y - (7 if _combat else 3)), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, Color("5c4b14"))
