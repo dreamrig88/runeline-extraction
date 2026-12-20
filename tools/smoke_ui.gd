@@ -100,6 +100,9 @@ func _exercise_ui() -> bool:
 		return false
 
 	# 3. Home modals open/close & back-action dismissal
+	var growth := main._hub._expanded as Array
+	if not _assert_ok(growth.size() == 15 and growth.has(9) and growth.has(29) and main._hub._current.size() == 9, "Workshop upgrade map should mark first expansion cells"):
+		return false
 	main._workshop_overlay.present()
 	await process_frame
 	if not _assert_ok(main._workshop_overlay.visible, "Workshop modal failed to open"):

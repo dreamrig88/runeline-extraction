@@ -176,7 +176,10 @@ func refresh(
 	var max_grd := int(upgrade_grid_def.get("max_level", 3))
 	var g_levels: Array = upgrade_grid_def.get("levels", [])
 	_current = snapshot.get("unlocked_cells", [])
-	_expanded = g_levels[grid_lv].unlocked_cells if grid_lv < max_grd else _current
+	# Raw JSON cell numbers are floats. Array.has requires identical variants.
+	_expanded = []
+	for cell in (g_levels[grid_lv].unlocked_cells if grid_lv < max_grd else _current):
+		_expanded.append(int(cell))
 	_grid_map.queue_redraw()
 	var cur_cells := _current.size()
 	if cur_cells <= 0:
