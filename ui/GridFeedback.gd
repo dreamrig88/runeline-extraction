@@ -62,8 +62,6 @@ func _coord(cell: int) -> String:
 
 func draw_target(rect: Rect2) -> void:
 	# One visual grammar at all scales: open corners, swap arrows, or hatch.
-	if not board._grid_map.has(board._last_hover_cell):
-		return
 	var s := rect.size.x
 	if _blackout():
 		for i in range(1, 13):
@@ -71,6 +69,8 @@ func draw_target(rect: Rect2) -> void:
 			var a := rect.position + Vector2(maxf(0, t - s), minf(t, s))
 			var b := rect.position + Vector2(minf(t, s), maxf(0, t - s))
 			board.draw_line(a, b, Color(RED, 0.29), 2.4, true)
+		return
+	if not board._grid_map.has(board._last_hover_cell):
 		return
 	var c := rect.position + Vector2(s - 11, 11)
 	board.draw_rect(Rect2(c - Vector2(10,9), Vector2(20,18)), GOLD)
@@ -90,7 +90,7 @@ func draw_placement(canvas: Control, tid: int) -> void:
 	var delta := int(placement.delta)
 	var result := "火力不变" if delta == 0 else "DPS  %+.1f" % (delta * 0.001)
 	if _blackout():
-		result = "全阵断电  ·  DPS %.1f → 0" % (-delta * 0.001)
+		result = "炮台停火  ·  DPS %.1f → 0" % (-delta * 0.001)
 	var cargo := ""
 	if placement.count > 0 or _old_count > 0:
 		cargo = "携带 %d 件 · 估值 %d · 下波后 %d" % [placement.count, placement.extract, placement.next]
@@ -103,6 +103,8 @@ func draw_inspection(canvas: Control, cell: int) -> void:
 	var info := "已通电" if item.active else "未通电"
 	if item.kind == "RELIC":
 		info = "已投保" if item.insured else "未投保"
+		if not board._relic_defs.get(item.template_id, {}).get("insurable", true):
+			info = "不可投保"
 	_badge(canvas, cell, item.template_id, _coord(cell) + "   " + info, _name(item.template_id), "", BLUE)
 
 func press(cell: int) -> void:

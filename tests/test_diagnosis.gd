@@ -15,7 +15,7 @@ func test_unpowered_leak_and_uninsured_loss() -> bool:
 	var report := _read()
 	if not report.contains("3 座炮台") or not report.contains("损失 4 件") or not report.contains("破甲"):
 		return false
-	if not report.contains("阵内未保 0 件") or not report.contains("暂存未带出 4 件") or report.contains("先锁"):
+	if not report.contains("阵内未保 0 件") or not report.contains("暂存未带出 4 件") or report.contains("上保险"):
 		return false
 	var combat: Dictionary = world.summary.combat
 	if combat.breach_max_hp != 520 or combat.breach_defense != 55:
@@ -66,3 +66,17 @@ func test_success_uses_real_damage_and_payout_after_dismantling() -> bool:
 	send("REMOVE_ITEM", {"from_cell": 19})
 	fight()
 	return world.summary.combat.damage_by_module.is_empty()
+
+
+func test_only_uninsurable_relic_lost() -> bool:
+	setup()
+	advance()
+	place(11, 26)
+	send("REMOVE_ITEM", {"from_cell": 19})
+	fight()
+	var snapshot := world.get_snapshot()
+	for item in snapshot.grid:
+		if item.kind == "RELIC":
+			item.template_id = 300006
+	var report := "\n".join(Diagnosis.describe(world.summary, snapshot, world._modules, world._relics))
+	return "不可投保" in report and "上保险" not in report and "上保险" in _read()

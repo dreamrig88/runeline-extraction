@@ -47,8 +47,14 @@ static func describe(result: Dictionary, snapshot: Dictionary, modules: Dictiona
 				stored += 1
 		var exposed := lost - stored
 		lines.append("共损失 %d 件 · 阵内未保 %d 件 / 暂存未带出 %d 件" % [lost, exposed, stored])
-		if exposed > 0:
-			lines.append("下次出战前，优先给阵内高价奇物上保险。")
+		var excluded := 0
+		for item in snapshot.grid:
+			if item.kind == "RELIC" and item.instance_id in result.relics_lost and not relics[item.template_id].insurable:
+				excluded += 1
+		if excluded:
+			lines.append("阵内有 %d 件奇物不可投保，带上后优先在信标处归航。" % excluded)
+		if exposed > excluded:
+			lines.append("下次出战前，优先给可投保的高价奇物上保险。")
 		return lines
 
 	var best := {}

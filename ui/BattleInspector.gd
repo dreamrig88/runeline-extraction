@@ -13,7 +13,7 @@ static func render_normal_telemetry(telemetry_lbl: RichTextLabel, snapshot: Dict
 	var ins_cnt: int = (snapshot.get("insured_instance_ids", []) as Array).size()
 	var vault_cap := int(snapshot.get("safe_vault_slots", 2))
 	if snapshot.get("phase") == "COMBAT":
-		telemetry_lbl.text = "[color=#0d0f14]DPS %.1f[/color]　[color=#1430ff]溅射 %.1f[/color]" % [dps, sdps]
+		telemetry_lbl.text = "[color=#0d0f14]基础 DPS %.1f[/color]　[color=#1430ff]溅射 %.1f[/color]" % [dps, sdps]
 		return
 	telemetry_lbl.text = (
 		"[color=#0d0f14]DPS %.1f[/color] [color=#1430ff](溅射 %.1f)[/color]  |  "
