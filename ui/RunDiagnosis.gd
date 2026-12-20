@@ -38,11 +38,17 @@ static func describe(result: Dictionary, snapshot: Dictionary, modules: Dictiona
 		if combat.breach_defense >= 55 or combat.breach_max_hp >= 1500:
 			lines.append("破甲 / 火力缺口 · 漏怪最高防御 %d，最高生命 %d。用破甲蚀刻仪或双催化夹击主炮。" % [
 				combat.breach_defense, combat.breach_max_hp])
-		var lost: int = result.relics_lost.size()
-		if lost >= 2:
-			lines.append("贪婪失衡 · 损失 %d 件未保奇物。先锁高价件，趁城门稳固时归航。" % lost)
 		if lines.is_empty():
 			lines.append("防线告急 · 把群攻炮台接入疾风调谐器，优先清理冲到城门前的敌群。")
+		var lost: int = result.relics_lost.size()
+		var stored := 0
+		for item in snapshot.bench:
+			if item.kind == "RELIC" and item.instance_id in result.relics_lost:
+				stored += 1
+		var exposed := lost - stored
+		lines.append("共损失 %d 件 · 阵内未保 %d 件 / 暂存未带出 %d 件" % [lost, exposed, stored])
+		if exposed > 0:
+			lines.append("下次出战前，优先给阵内高价奇物上保险。")
 		return lines
 
 	var best := {}

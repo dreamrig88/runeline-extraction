@@ -15,6 +15,8 @@ func test_unpowered_leak_and_uninsured_loss() -> bool:
 	var report := _read()
 	if not report.contains("3 座炮台") or not report.contains("损失 4 件") or not report.contains("破甲"):
 		return false
+	if not report.contains("阵内未保 0 件") or not report.contains("暂存未带出 4 件") or report.contains("先锁"):
+		return false
 	var combat: Dictionary = world.summary.combat
 	if combat.breach_max_hp != 520 or combat.breach_defense != 55:
 		return false
@@ -34,6 +36,8 @@ func test_extraction_breach_has_specific_diagnosis() -> bool:
 	if world.summary.outcome != "FAILED_VAULT_ONLY" or not world.summary.combat.extraction:
 		return false
 	var report := _read()
+	if not report.contains("阵内未保 0 件") or not report.contains("暂存未带出 3 件"):
+		return false
 	var saved := world.export_save_v3(8)
 	setup(false)
 	return report.contains("归航失守") and world.import_save_v1(saved).ok and _read() == report
