@@ -14,6 +14,9 @@ var _dmg_btn: Button
 var _grid_title: Label
 var _grid_desc: Label
 var _grid_btn: Button
+var _grid_map := Control.new()
+var _current: Array = []
+var _expanded: Array = []
 var _settings_audio: Button
 var _settings_speed: Button
 var _settings_display: Button
@@ -56,13 +59,35 @@ func _build_workshop(parent: Control, on_buy_upgrade: Callable) -> void:
 	panel.label(grid, "500002   /   GRID EXPANSION", 11, HomePanel.BLUE)
 	_grid_title = panel.label(grid, "", 18, HomePanel.INK)
 	_grid_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_grid_desc = panel.label(grid, "")
+	var expansion := HBoxContainer.new()
+	expansion.add_theme_constant_override("separation", 16)
+	grid.add_child(expansion)
+	_grid_map.custom_minimum_size = Vector2(96, 72)
+	_grid_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_grid_map.draw.connect(_draw_expansion)
+	expansion.add_child(_grid_map)
+	_grid_desc = panel.label(expansion, "", 15, HomePanel.INK)
+	_grid_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid_desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_grid_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_grid_btn = panel.action(grid, "", true)
 	_grid_btn.pressed.connect(func() -> void: on_buy_upgrade.call(500002))
 
+func _draw_expansion() -> void:
+	for cell in 48:
+		var tint := Color("e0e6ef")
+		if cell in _current:
+			tint = HomePanel.INK
+		elif cell in _expanded:
+			tint = HomePanel.BLUE
+		var tile := Rect2((cell % 8) * 12, floorf(cell / 8.0) * 12, 10, 10)
+		_grid_map.draw_rect(tile, tint)
+		if cell in _expanded and cell not in _current:
+			_grid_map.draw_rect(Rect2(tile.position + Vector2(2, 4), Vector2(6, 2)), Color.WHITE)
+			_grid_map.draw_rect(Rect2(tile.position + Vector2(4, 2), Vector2(2, 6)), Color.WHITE)
+
 func _build_settings(parent: Control, cb: Dictionary) -> void:
-	settings_overlay = HomePanel.new("终端校准", "SYSTEM CONFIG", 540)
+	settings_overlay = HomePanel.new("设置", "SYSTEM CONFIG", 540)
 	parent.add_child(settings_overlay)
 	var panel := settings_overlay
 	_settings_audio = panel.option("音效与环境音")
@@ -145,12 +170,15 @@ func refresh(
 		var bmod := int(nxt.get("bonus_starter_module_id", 0))
 		var extra := ("  ·  解锁起手【%s】" % str(module_map[bmod]["name"])) if (bmod > 0 and module_map.has(bmod)) else ""
 		_dmg_desc.text = "下级增益：+%d%% → +%d%%%s" % [cur_bonus, nxt_b, extra]
-		_dmg_btn.text = "消耗 %d 灵髓升级" % cost
+		_dmg_btn.text = "还差 %d 灵髓" % (cost - essence) if essence < cost else "消耗 %d 灵髓升级" % cost
 		_dmg_btn.disabled = (essence < cost)
 
 	var max_grd := int(upgrade_grid_def.get("max_level", 3))
 	var g_levels: Array = upgrade_grid_def.get("levels", [])
-	var cur_cells := (snapshot.get("unlocked_cells", []) as Array).size()
+	_current = snapshot.get("unlocked_cells", [])
+	_expanded = g_levels[grid_lv].unlocked_cells if grid_lv < max_grd else _current
+	_grid_map.queue_redraw()
+	var cur_cells := _current.size()
 	if cur_cells <= 0:
 		cur_cells = 9
 	_grid_title.text = "阵眼解封扩容  Lv.%d / %d（当前 %d 格）" % [grid_lv, max_grd, cur_cells]
@@ -161,8 +189,8 @@ func refresh(
 	else:
 		var gnxt: Dictionary = g_levels[grid_lv]
 		var gcost := int(gnxt.get("cost", 0))
-		_grid_desc.text = "下级解封：%s（扩展城门后方阵眼蓝图空间）" % str(gnxt.get("label", "扩容"))
-		_grid_btn.text = "消耗 %d 灵髓解封" % gcost
+		_grid_desc.text = "%d → %d 格    /    解封需 %d 灵髓\n蓝色加号为新增位置" % [cur_cells, _expanded.size(), gcost]
+		_grid_btn.text = "还差 %d 灵髓" % (gcost - essence) if essence < gcost else "消耗 %d 灵髓解封" % gcost
 		_grid_btn.disabled = (essence < gcost)
 
 	var active_dive := str(snapshot.get("phase", "HUB")) != "HUB"

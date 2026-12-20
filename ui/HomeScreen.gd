@@ -17,9 +17,9 @@ var tutorial := Button.new()
 var manual := Button.new()
 var launch := HomeLandmark.new(1, "INITIATE DIVE", "接入深渊", "开始游戏 · LAUNCH EXPEDITION")
 var workshop := HomeLandmark.new(2, "CORE WORKSHOP", "核心改装", "")
-var archive := HomeLandmark.new(3, "ARCHIVE LOG", "档案回溯", "查看存档 · 战绩与蓝图")
-var settings := HomeLandmark.new(4, "SYSTEM CONFIG", "终端校准", "系统设置 · 音频与显示")
-var leave := HomeLandmark.new(5, "TERMINATE LINK", "断开连接", "退出游戏 · SAVE & EXIT")
+var archive := HomeLandmark.new(3, "ARCHIVE LOG", "档案", "档案回溯 · 战绩与蓝图")
+var settings := HomeLandmark.new(4, "SYSTEM CONFIG", "设置", "终端校准 · 音频与显示")
+var leave := HomeLandmark.new(5, "SAVE & EXIT", "保存并返回封面" if OS.has_feature("web") else "保存并退出", "")
 var _air := Control.new()
 var _left := PanelContainer.new()
 var _right := PanelContainer.new()
@@ -62,7 +62,7 @@ func _ready() -> void:
 	workshop.size = Vector2(224, 78)
 	archive.size = Vector2(218, 74)
 	settings.size = Vector2(218, 74)
-	leave.size = Vector2(218, 72)
+	leave.size = Vector2(192, 48)
 	_film.name = "PaperGrain"
 	_film.mouse_filter = MOUSE_FILTER_IGNORE
 	_grain.shader = GRAIN
@@ -128,6 +128,12 @@ func _build_strips() -> void:
 func _build_signature() -> void:
 	add_child(_signature)
 	_signature.mouse_filter = MOUSE_FILTER_IGNORE
+	_signature.draw.connect(func() -> void:
+		var width := size.x - _safe_start.x - _safe_end.x - 24 if _portrait else 348.0
+		var rect := Rect2(-5, -4, width + 10, 154 if _portrait else 177)
+		_signature.draw_rect(rect, Color("fbfbf6dc"))
+		_signature.draw_line(rect.position, rect.position + Vector2(40, 0), BLUE, 2)
+	)
 	var crop := AtlasTexture.new()
 	crop.atlas = EMBLEM
 	crop.region = Rect2(126, 8, 528, 224)
@@ -152,6 +158,7 @@ func _layout() -> void:
 	cover.pivot_offset = size * CORE
 	var area := Vector2(maxf(300.0, size.x - _safe_start.x - _safe_end.x), maxf(300.0, size.y - _safe_start.y - _safe_end.y))
 	_portrait = size.y > size.x * 1.05
+	_signature.queue_redraw()
 	if _portrait:
 		replay.custom_minimum_size = Vector2(68, 36)
 		currency.custom_minimum_size.x = 112
@@ -191,12 +198,12 @@ func _layout() -> void:
 		workshop.size = Vector2(224, 78)
 		archive.size = Vector2(218, 74)
 		settings.size = Vector2(218, 74)
-		leave.size = Vector2(218, 72)
+		leave.size = Vector2(192, 48)
 		launch.origin = _safe_start + Vector2(area.x * 0.5 - 138, area.y - 134)
 		workshop.origin = _safe_start + Vector2(34, 126)
 		archive.origin = _safe_start + Vector2(area.x - 434, 146)
 		settings.origin = _safe_start + Vector2(area.x - 264, area.y * 0.3722)
-		leave.origin = size - _safe_end - Vector2(356, 174)
+		leave.origin = size - _safe_end - Vector2(226, 86)
 		_emblem.size = Vector2(334, 142)
 		stats.position = Vector2(4, 148)
 		stats.size.x = 0.0

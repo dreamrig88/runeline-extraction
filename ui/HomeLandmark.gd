@@ -75,6 +75,12 @@ func _draw() -> void:
 	if button_pressed:
 		draw_rect(rect, Color(INK, 0.14))
 	draw_rect(rect.grow(0.5), edge, false, 1.0)
+	if index == 5:
+		var ink := Color("394763").lerp(BLUE, highlight)
+		draw_string(ThemeFactory.TYPEFACE, Vector2(16, size.y * 0.5 + 6), heading,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 17, ink)
+		_draw_symbol(Vector2(size.x - 27, size.y * 0.5), ink)
+		return
 	draw_rect(Rect2(0, 0, 5 if hero else 3, size.y), BLUE)
 	var rule := lerpf(0.42 if hero else 0.13, 1.0, smoothstep(0.0, 1.0, highlight))
 	draw_rect(Rect2(0, size.y - 3, roundf(size.x * rule), 3), BLUE)
@@ -88,8 +94,8 @@ func _draw() -> void:
 	for i in 4:
 		draw_rect(Rect2(size.x - 8, size.y - 16 - 4 * i, 6 if i == 0 else 3, 1), accent)
 	draw_string(_tag_font, Vector2(x, 16), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, accent)
-	if not available:
-		var stamp := "47°N·128°E" if hero else "SYNC.OK"
+	if hero:
+		var stamp := "47°N·128°E"
 		draw_string(_tag_font, Vector2(size.x - 82, 16), stamp, HORIZONTAL_ALIGNMENT_RIGHT,
 			66, 9, Color("bfd8ff") if hero else Color("455878"))
 	draw_string(_heading_font, Vector2(x - 1, 48 if hero else 44), heading,

@@ -13,6 +13,7 @@ var _content_margin := MarginContainer.new()
 var _heading_lbl: Label
 var _tag_lbl: Label
 var _design_width := 640
+var _max_body_h := 220.0
 var _close: Button
 var _blur_mat: ShaderMaterial
 
@@ -76,6 +77,7 @@ func _init(title: String, code: String, width: int) -> void:
 	body.size_flags_horizontal = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 15)
 	_scroll.add_child(body)
+	body.minimum_size_changed.connect(_fit_body, CONNECT_DEFERRED)
 
 func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 	var avail_w := maxf(300.0, viewport_size.x - float(insets.get("left", 0)) - float(insets.get("right", 0)) - 20.0)
@@ -88,10 +90,16 @@ func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 	ThemeFactory.heading(_heading_lbl, 20 if narrow else 24, 1 if narrow else 2)
 	_heading_lbl.size_flags_horizontal = SIZE_EXPAND_FILL if narrow else SIZE_SHRINK_BEGIN
 	_tag_lbl.visible = not narrow
-	var max_body_h := maxf(220.0, avail_h - 110.0)
-	var needed_h := body.get_combined_minimum_size().y
-	_scroll.custom_minimum_size.y = minf(needed_h, max_body_h) if needed_h > 0.0 else 0.0
+	_max_body_h = maxf(220.0, avail_h - 110.0)
+	_fit_body()
 	_paper.reset_size()
+
+func _fit_body() -> void:
+	# Wrapped labels only know their real height after the container has a width.
+	var height := minf(body.get_combined_minimum_size().y, _max_body_h)
+	if not is_equal_approx(height, _scroll.custom_minimum_size.y):
+		_scroll.custom_minimum_size.y = height
+		_paper.reset_size()
 
 func present() -> void:
 	set_viewport_metrics(get_viewport_rect().size, PlatformAdapter.get_safe_area_insets())

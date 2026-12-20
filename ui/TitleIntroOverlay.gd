@@ -35,6 +35,7 @@ var _progress := 0.0
 var _elapsed := 0.0
 var _time := 0.0
 var _velocity := 0.0
+var reduced_motion := false
 var _entering := false
 var _preview := false
 var _returning := false
@@ -168,13 +169,20 @@ func _input(event: InputEvent) -> void:
 	# This overlay consumes input before it reaches the autoload.
 	if event.is_pressed():
 		AudioManager.ensure_bgm_playing()
-	if not _entering and event.is_pressed():
-		if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) \
-				or event is InputEventScreenTouch \
-				or (event is InputEventKey and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]):
+	var confirm: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) \
+			or event is InputEventScreenTouch \
+			or (event is InputEventKey and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER])
+	if confirm and event.is_pressed() and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if not _entering:
+			_returning = false
+			modulate.a = 1.0
 			_entering = true
 			AudioManager.set_bgm("home")
-			AudioManager.play_snow_transition()
+			if not reduced_motion:
+				AudioManager.play_snow_transition()
+		if reduced_motion or _elapsed > 0.12:
+			_elapsed = DURATION
+			_seek(2.0)
 	get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:

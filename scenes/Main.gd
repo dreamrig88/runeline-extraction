@@ -390,6 +390,7 @@ func _load_preferences() -> void:
 func _sync_preferences() -> void:
 	_hub.sync_preferences(_mute_btn, _speed_btn, _combat_speed, get_window())
 	_grid_board.reduced_motion = _hub.reduced_motion
+	_title_intro.reduced_motion = _hub.reduced_motion
 	if _last_snapshot.get("phase") == "COMBAT":
 		_combat_stage.set_presentation(1 if _last_snapshot.extraction_active else _combat_speed, _hub.reduced_motion)
 		_overload.sync(_last_snapshot, _combat_speed)
