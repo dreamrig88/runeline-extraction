@@ -44,7 +44,11 @@ func branch(world: RefCounted, cell: int) -> Dictionary:
 					armed = true
 		if armed and cell in path:
 			path.sort()
-			return {"root": root, "cells": path}
+			# Preview and actual burnout must choose the same intermediary.
+			for candidate in path:
+				var component: Dictionary = world.grid[candidate]
+				if component.kind == "MODULE" and world._modules[component.template_id].dag_tier == 1:
+					return {"root": root, "cells": path, "fuse": candidate}
 	return {}
 
 
@@ -64,12 +68,7 @@ func trigger(world: RefCounted, cell: int, events: Array) -> void:
 	cooldown = world._rules.overload_cooldown_ticks
 	heat = mini(GridDag.SCALE, heat + world._rules.overload_heat_gain_milli)
 	if heat == GridDag.SCALE:
-		# A branch with a gun always includes a tier-1 intermediary.
-		for candidate in route.cells:
-			var item: Dictionary = world.grid[candidate]
-			if item.kind == "MODULE" and world._modules[item.template_id].dag_tier == 1:
-				offline = candidate
-				break
+		offline = route.fuse
 		events.append(world._event("EVT_OVERLOAD_BURNOUT", {"source_cell": route.root, "cell": offline}))
 		world._recompute(events)
 		return

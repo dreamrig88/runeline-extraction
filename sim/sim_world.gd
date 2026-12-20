@@ -735,6 +735,37 @@ func build_forecast() -> Dictionary:
 	return query.read(bench, pending_offers, _multiplier(completed_waves), _multiplier(completed_waves + 1))
 
 
+## Compare a hypothetical placement with the existing receipt without touching the
+## journal, bench, or item dictionaries. Reuse the same pairing and escort rules.
+func preview_cargo(instance_id: int, from_cell: int, to_cell: int) -> Dictionary:
+	var args := {"source_kind": "GRID" if from_cell >= 0 else "BENCH",
+		"instance_id": instance_id, "from_cell": from_cell, "to_cell": to_cell}
+	if _validate(PREVIEW, 0, args) != "":
+		return {}
+	var trial := grid.duplicate()
+	if from_cell >= 0:
+		trial[from_cell] = grid[to_cell]
+		trial[to_cell] = grid[from_cell]
+	else:
+		trial[to_cell] = bench[_bench_index(instance_id)]
+	var projected: Dictionary = _dag.evaluate(trial, _meta_bonus(), true).metrics
+	var query := preload("res://sim/build_forecast.gd").new(_dag, trial, projected, unlocked_cells, _meta_bonus())
+	var result := query.read([], [], _multiplier(completed_waves), _multiplier(completed_waves + 1))
+	return {"extract": result.extract, "next": result.next, "count": result.values.size(),
+		"dps": projected.total_dps_milli, "delta": projected.total_dps_milli - metrics.total_dps_milli}
+
+
+## The active graph is fixed during combat except for a possible burnout.
+func preview_branches() -> Dictionary:
+	var routes := {}
+	if phase == "COMBAT":
+		for cell in metrics.active_cells:
+			var route := overload.branch(self, cell)
+			if not route.is_empty():
+				routes[cell] = route
+	return routes
+
+
 func get_snapshot() -> Dictionary:
 	var cells := []
 	for cell in grid.size():

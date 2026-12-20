@@ -122,6 +122,7 @@ func _init_simulation() -> void:
 	if _sim.has_method("init_from_data"):
 		_sim.init_from_data(_data)
 
+	_grid_board.bind_world(_sim)
 	var saved := PlatformAdapter.load_state_dict()
 	if not saved.is_empty() and _sim.has_method("import_save_v1"):
 		var res: Dictionary = _sim.import_save_v1(saved)

@@ -210,7 +210,11 @@ func _tap_overload(main: Control, mobile: bool) -> bool:
 	var target := _cell(11)
 	var before: int = main._sim.last_seq
 	_touch(target, true)
+	if not _board._feedback._highlight.has(19) or _board._feedback._routes[11].fuse != 11:
+		return _fail("Held cell did not highlight the source or identify its fuse")
 	_touch(target, false, 0, true)
+	if not _board._feedback._highlight.is_empty():
+		return _fail("Canceled tap left a branch lit")
 	_touch(target, true)
 	_drag(_cell(19))
 	_touch(_cell(19), false)
@@ -269,6 +273,12 @@ func defend_return(main: Control, mobile: bool) -> bool:
 	var sim: SimWorld = main._sim
 	if not main._extract_btn.disabled or not main._extract_btn.text.contains("过 W2"):
 		return _fail("W1 must advertise the closed W2 beacon")
+	if not mobile:
+		var digest: String = sim.compute_state_hash()
+		var free := sim.preview_cargo(11, -1, 26)
+		var hazard := sim.preview_cargo(11, -1, 19)
+		if free.count != 1 or free.delta != 0 or hazard.dps != 0 or hazard.delta >= 0 or sim.compute_state_hash() != digest:
+			return _fail("Incorrect or mutating placement preview")
 	main._start_wave_btn.pressed.emit()
 	for i in 3:
 		await main.get_tree().process_frame

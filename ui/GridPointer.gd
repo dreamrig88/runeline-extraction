@@ -84,6 +84,7 @@ func route(event: InputEvent, surface: Control, button: Button = null, item := {
 		if not button and _pressed_cell < 0:
 			return
 		_origin = pos
+		_position = pos
 		_pointer = id
 		_card = button
 		_item = item if button else _board._grid_map.get(_pressed_cell, {})
@@ -92,6 +93,7 @@ func route(event: InputEvent, surface: Control, button: Button = null, item := {
 			_scroll_start = _scroll.scroll_horizontal if _scroll else 0
 		else:
 			_hover(pos)
+			queue_redraw()
 	elif _pointer == id:
 		_release(pos)
 
@@ -99,6 +101,7 @@ func _route_overload(event: InputEvent, id: int, pos: Vector2) -> void:
 	if event is InputEventMouseMotion or event is InputEventScreenDrag:
 		if _pointer == id and pos.distance_to(_origin) > DRAG_THRESHOLD:
 			_moved = true
+			_board._feedback.press(-1)
 		return
 	if event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -109,6 +112,7 @@ func _route_overload(event: InputEvent, id: int, pos: Vector2) -> void:
 		_pointer = id
 		_origin = pos
 		_pressed_cell = _board._hit_cell(pos)
+		_board._feedback.press(_pressed_cell)
 	elif not event.is_pressed() and _pointer == id:
 		var hit := _board._hit_cell(pos)
 		var tap := not _moved and hit == _pressed_cell and pos.distance_to(_origin) <= DRAG_THRESHOLD
@@ -158,7 +162,11 @@ func _bench_id() -> int:
 	return int(_item.instance_id) if _board._bench_drag else _board._selected_bench_id
 
 func _hover(pos: Vector2) -> void:
+	_position = pos
 	var cell := _board._hit_cell(pos)
+	if guided and (_source() != 11 or cell != 10):
+		_board._on_mouse_exited()
+		return
 	if cell == _board._last_hover_cell:
 		return
 	var source := _source()
@@ -167,8 +175,10 @@ func _hover(pos: Vector2) -> void:
 		_board._on_mouse_exited()
 		return
 	_board._last_hover_cell = cell
+	_board._feedback.preview(bench, source, cell)
 	_board.preview_requested.emit("BENCH" if bench > 0 else "GRID", bench, source, cell)
 	_board.queue_redraw()
+	queue_redraw()
 
 func _release(pos: Vector2) -> void:
 	var target := _board._hit_cell(pos)
@@ -204,6 +214,7 @@ func _release(pos: Vector2) -> void:
 		_board.queue_redraw()
 
 func cancel() -> void:
+	_board._feedback.press(-1)
 	_pointer = IDLE
 	_card = null
 	_scroll = null
@@ -242,19 +253,24 @@ func _process(_delta: float) -> void:
 	set_process(not _remaining.is_empty())
 
 func draw_targets() -> void:
+	if _board._combat:
+		_board._feedback.draw_branches()
+		return
 	var source := _source()
-	_scan(source)
+	_scan(-1 if guided else source)
 	var bench := _bench_id()
 	if not _board._editable or (source < 0 and bench < 1):
 		return
 	var best := int(_board.build_hints.get(bench, {}).get("cell", -1))
 	for cell in _board._unlocked_cells:
-		if cell == source:
+		if cell == source or (guided and (source != 11 or cell != 10)):
 			continue
 		var rect := _board._cell_rect(cell)
 		var hot := cell == _board._last_hover_cell
 		var recommended := cell == best if bench > 0 else _recommended.has(cell)
 		var ink := GOLD if recommended else ThemeFactory.COL_KLEIN
+		if hot:
+			ink = _board._feedback.ink()
 		_board.draw_rect(rect.grow(-2), Color(ink, 0.95 if hot or recommended else 0.48), false, 2.5 if hot else 1.5)
 		if recommended:
 			var pin := rect.position + Vector2(9, 9)
@@ -262,8 +278,20 @@ func draw_targets() -> void:
 			ThemeFactory.registration(_board, pin, Color.WHITE, 3)
 		if hot:
 			GridJuiceLayer.draw_corner_brackets(_board, rect.grow(2), 11, ink, 3)
+			_board._feedback.draw_target(rect)
 
 func _draw() -> void:
+	if _board._combat:
+		_board._feedback.draw_press(self)
+		return
+	if _board._last_hover_cell >= 0 and not _board._feedback.placement.is_empty():
+		var carried: Dictionary = _item if _board._bench_drag or _board._dragging else _board._grid_map.get(_source(), {})
+		var tid := int(carried.get("template_id", _board._selected_bench_template))
+		_board._feedback.draw_placement(self, tid)
+		return
+	if _pointer != IDLE and not _moved and _card == null and not _item.is_empty() and not guided:
+		_board._feedback.draw_inspection(self, _pressed_cell)
+		return
 	if not (_board._dragging or _board._bench_drag):
 		return
 	var side := clampf(float(_board._board_metrics().cell) * 0.76, 38.0, 68.0)

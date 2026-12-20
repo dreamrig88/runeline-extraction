@@ -11,12 +11,15 @@ signal place_requested(instance_id: int, target_cell: int)
 signal remove_requested(from_cell: int)
 signal cell_selected(cell: int)
 signal overload_requested(cell: int)
+signal branch_preview(cells: Array)
 
 const GridPointer = preload("res://ui/GridPointer.gd")
 
 var preview_query: Callable
 var build_hints := {}
 var _pointer := GridPointer.new()
+var _feedback := preload("res://ui/GridFeedback.gd").new()
+var reduced_motion := false
 
 var _unlocked_cells: Array[int] = [10, 11, 12, 18, 19, 20, 26, 27, 28]
 var _unlocked_set: Dictionary = {}
@@ -49,7 +52,11 @@ var _juice: GridJuiceLayer
 var _geometry := {}
 var _compact := false
 
+func bind_world(world: SimWorld) -> void:
+	_feedback.bind_world(world)
+
 func _ready() -> void:
+	_feedback.board = self
 	resized.connect(func() -> void: _geometry = {})
 	mouse_exited.connect(_on_mouse_exited)
 	_juice = GridJuiceLayer.new()
@@ -62,6 +69,8 @@ func _on_mouse_exited() -> void:
 	if _last_hover_cell >= 0 or not _preview_links.is_empty():
 		_last_hover_cell = -1
 		_preview_links.clear()
+		_feedback.placement.clear()
+		_pointer.queue_redraw()
 		preview_cleared.emit()
 		queue_redraw()
 
@@ -153,6 +162,7 @@ func update_from_snapshot(snapshot: Dictionary, links: Array) -> void:
 	for item in snapshot.get("grid", []):
 		_grid_map[int(item["cell"])] = item
 	_links = links.duplicate(true)
+	_feedback.sync(snapshot)
 	if _selected_cell >= 0 and not _grid_map.has(_selected_cell):
 		_selected_cell = -1
 	if _juice != null:
@@ -303,8 +313,8 @@ func _draw() -> void:
 				bg = Color("e3e2dc")
 				bd = Color("868a94")
 		if is_hover:
-			bg = ThemeFactory.COL_KLEIN_TINT
-			bd = ThemeFactory.COL_KLEIN
+			bd = _feedback.ink()
+			bg = Color.WHITE.lerp(bd, 0.12)
 			bw = 2.0
 		if is_sel:
 			bd = ThemeFactory.COL_KLEIN
@@ -340,7 +350,7 @@ func _draw() -> void:
 
 		if is_sel or is_hover:
 			var pulse_grow := 1.0 + (1.4 * sin(_link_time * 7.5) if is_hover else 0.0)
-			GridJuiceLayer.draw_corner_brackets(self, rect.grow(pulse_grow), 8.5, ThemeFactory.COL_KLEIN, 2.0)
+			GridJuiceLayer.draw_corner_brackets(self, rect.grow(pulse_grow), 8.5, bd, 2.0)
 
 	# 4. Crisp Klein-Blue & Archival Ink Circuit Links
 	_juice.draw_conduits(_links, _preview_links, _link_time)
