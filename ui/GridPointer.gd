@@ -247,7 +247,9 @@ func _process(_delta: float) -> void:
 		if cell == _scan_cell:
 			continue
 		var p: Dictionary = _board.preview_query.call("GRID", -1, _scan_cell, cell)
-		if p.get("valid", false) and (p.delta_dps_milli > 0 or p.delta_splash_dps_milli > 0 or p.delta_refine_gain > 0):
+		if not p.get("valid", false) or (p.current_dps_milli > 0 and p.preview_dps_milli == 0):
+			continue
+		if p.delta_dps_milli > 0 or p.delta_splash_dps_milli > 0 or p.delta_refine_gain > 0:
 			_recommended[cell] = true
 			_board.queue_redraw()
 	set_process(not _remaining.is_empty())

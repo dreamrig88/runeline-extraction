@@ -51,6 +51,7 @@ func tick_combat(delta: float) -> void:
 			finish()
 
 func replay() -> void:
+	_ctx.grid_board._pointer.cancel()
 	var settings_overlay := _ctx.get("settings_overlay") as Control
 	if settings_overlay != null:
 		settings_overlay.hide()

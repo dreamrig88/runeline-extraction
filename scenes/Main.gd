@@ -146,12 +146,12 @@ func _next_seq() -> int:
 	_seq += 1
 	return _seq
 
-func _dispatch_write(cmd_type: String, payload: Dictionary = {}) -> Array:
+func _dispatch_write(cmd_type: String, payload: Dictionary = {}, remember_placement := true) -> Array:
 	if _sim == null:
 		return []
 	var cmd := {"type": cmd_type, "seq": _next_seq(), "payload": payload}
 	var events: Array = _sim.dispatch(cmd)
-	if _last_snapshot.get("phase") == "PREP" and not _tutorial_ctrl.pending:
+	if remember_placement and _last_snapshot.get("phase") == "PREP" and not _tutorial_ctrl.pending:
 		_dock.remember(cmd_type, payload, _last_snapshot.grid, events)
 	_handle_events(events)
 	_last_snapshot = _sim.get_snapshot()
@@ -310,7 +310,7 @@ func _build_ui_tree() -> void:
 	_tutorial_ctrl.configure({
 		"previous_hash": func() -> String: return _sim.compute_state_hash(false, true),
 		"start_btn": _start_wave_btn, "deploy": func() -> void: _start_wave_btn.pressed.emit(),
-		"move": func(a: int, b: int) -> void: _dispatch_write("CMD_MOVE_ITEM", {"from_cell": a, "to_cell": b}),
+		"move": func(a: int, b: int) -> void: _dispatch_write("CMD_MOVE_ITEM", {"from_cell": a, "to_cell": b}, false),
 		"battle_view": _battle_view, "combat_stage": _combat_stage, "grid_board": _grid_board,
 		"bench_scroll": _bench_scroll, "telemetry_lbl": _telemetry_lbl, "top_hp_lbl": _top_hp_lbl,
 		"speed_btn": _speed_btn, "extract_btn": _extract_btn, "help_overlay": _help_overlay,

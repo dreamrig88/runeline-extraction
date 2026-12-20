@@ -22,6 +22,8 @@ func exercise(main: Control) -> bool:
 	guide.overlay._skip.pressed.emit()
 	if main._sim.grid[10].template_id != 200202 or main._sim.grid[11].template_id != 200101:
 		return _fail("skipping the staged swap must restore the starter")
+	if main._dock.undo.visible or not main._dock._inverse.is_empty():
+		return _fail("skipping a tutorial must not offer to undo the automatic restore")
 	seq = main._sim.last_seq
 	guide.pending = true
 	guide.reset_run()
@@ -69,7 +71,14 @@ func exercise(main: Control) -> bool:
 	guide.tick_combat(4.01)
 	if guide.is_visible() or guide.pending or not TutorialOverlay.seen():
 		return _fail("first wave must retire and persist the guide")
+	touch.position = board.get_global_transform_with_canvas() * board._cell_rect(19).get_center()
+	touch.pressed = true
+	view.push_input(touch, true)
 	guide.replay()
+	touch.pressed = false
+	view.push_input(touch, true)
+	if not guide.paused or main._sim.last_seq != seq + 2:
+		return _fail("opening replay must cancel a held overload")
 	for i in 3:
 		guide.overlay._next.pressed.emit()
 	if guide.is_visible() or guide.paused or main._sim.last_seq != seq + 2:
