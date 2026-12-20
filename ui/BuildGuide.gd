@@ -29,7 +29,7 @@ static func active(snapshot: Dictionary) -> PackedStringArray:
 static func preview(hint: Dictionary) -> String:
 	var c := int(hint.get("cell", -1))
 	if c < 0:
-		return "调整阵型后再接入"
+		return "暂无增益落点，可先暂存"
 	var gain := PackedStringArray()
 	if hint.gain > 0:
 		gain.append("精炼 +%d" % hint.gain)
@@ -44,7 +44,7 @@ static func preview(hint: Dictionary) -> String:
 	return "%s %s%d   %s" % ["换入" if hint.replace else "放入", char(65 + c % 8), c / 8 + 1, "  ".join(gain)]
 
 
-static func decorate(button: Button, hint: Dictionary, reward: bool) -> void:
+static func decorate(button: Button, hint: Dictionary, reward: bool, snapshot := {}, modules := {}) -> void:
 	if hint.is_empty():
 		return
 	var column := button.get_meta(&"labels", null) as VBoxContainer
@@ -54,12 +54,28 @@ static func decorate(button: Button, hint: Dictionary, reward: bool) -> void:
 	var linked := int(hint.cell) >= 0
 	var title := path(hint.template_id)
 	var note := preview(hint)
+	if reward and snapshot.has("unlocked_cells"):
+		var row := column.get_parent() as HBoxContainer
+		row.add_theme_constant_override("separation", 8)
+		var description := column.get_child(-1) as Label
+		if description:
+			description.add_theme_font_size_override("font_size", 15)
+		# Replace the trailing offer number with the actual current layout.
+		var arrow := row.get_child(-1) as Label
+		if arrow:
+			arrow.hide()
+		row.add_child(preload("res://ui/RewardDiagram.gd").new(snapshot, hint.cell))
+		if linked and hint.replace:
+			for item in snapshot.grid:
+				if item.cell == hint.cell:
+					note = note.replace("换入", "换下%s ·" % modules[item.template_id].name)
+					break
 	button.tooltip_text += "\n%s  /  %s" % [title, note]
 	var badge := Label.new()
 	badge.text = ("协同 · " if linked else "") + title
 	if reward:
-		badge.text += "     /     " + note
-	badge.add_theme_font_size_override("font_size", 13 if reward else 11)
+		badge.text = note if linked else (title + "   /   " + note)
+	badge.add_theme_font_size_override("font_size", 15 if reward else 11)
 	badge.add_theme_color_override("font_color", ThemeFactory.COL_KLEIN if linked else ThemeFactory.COL_MUTED)
 	if linked:
 		badge.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, 0, 0, 1))
