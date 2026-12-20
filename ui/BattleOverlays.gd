@@ -344,7 +344,7 @@ func refresh_reward(
 func _fit_reward() -> void:
 	_reward_scroll.custom_minimum_size.y = minf(_reward_vb.get_combined_minimum_size().y + 4.0, _reward_height_cap)
 
-func show_arrival(receipt: Dictionary, reduced: bool, icons: Callable) -> void:
+func show_receipt(receipt: Dictionary, reduced: bool, icons: Callable) -> void:
 	# A saved receipt never replays the arrival.
 	if reduced or DisplayServer.get_name() == "headless":
 		return
@@ -356,7 +356,8 @@ func _receipt_icons(src: Dictionary, icons: Callable, relics: Dictionary) -> voi
 	for child in _cargo.get_children():
 		_cargo.remove_child(child)
 		child.queue_free()
-	for item in src.get("payouts", []).slice(0, 6):
+	var entries: Array = src.get("payouts", [])
+	for item in entries.slice(0, 6):
 		var icon := TextureRect.new()
 		icon.texture = icons.call(int(item.template_id))
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -364,6 +365,10 @@ func _receipt_icons(src: Dictionary, icons: Callable, relics: Dictionary) -> voi
 		icon.custom_minimum_size = Vector2(28, 30)
 		icon.tooltip_text = "%s  +%d 灵髓" % [relics[int(item.template_id)].name, item.amount]
 		_cargo.add_child(icon)
+	if entries.size() > 6:
+		var more := Label.new()
+		more.text = "+%d" % (entries.size() - 6)
+		_cargo.add_child(more)
 
 func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary, icons: Callable) -> void:
 	var src: Dictionary = summary_event if not summary_event.is_empty() else snapshot.get("summary", {})

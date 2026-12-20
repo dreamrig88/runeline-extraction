@@ -208,8 +208,8 @@ func _handle_events(events: Array) -> void:
 				_last_reward_event = p.duplicate(true)
 			"EVT_RUN_ENDED":
 				_last_summary_event = p.duplicate(true)
-				if p.combat.extraction and p.outcome != "FAILED_VAULT_ONLY":
-					_overlays.show_arrival(p, _hub.reduced_motion, _grid_board.get_icon_for_template)
+				if p.combat.extraction or p.outcome == "FAILED_VAULT_ONLY":
+					_overlays.show_receipt(p, _hub.reduced_motion, _grid_board.get_icon_for_template)
 			"EVT_META_UPGRADED":
 				AudioManager.play_sfx("sfx_upgrade", 1.0, 1.0)
 				need_persist = true
