@@ -72,12 +72,21 @@
       }
       try {
         onProgress(0, expected);
-        const engine = new Engine(GODOT_CONFIG);
+        const exe = GODOT_CONFIG.executable;
+        const pckName = exe + '.pck';
+        const pckSize = (GODOT_CONFIG.fileSizes && GODOT_CONFIG.fileSizes[pckName]) || 0;
+        const packUrl = pckSize ? (pckName + '?v=' + pckSize) : pckName;
+        if (pckSize) GODOT_CONFIG.fileSizes[packUrl] = pckSize;
+        const engine = new Engine(Object.assign({}, GODOT_CONFIG, { onProgress }));
         const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
         if (missing.length) {
           throw new Error('请使用支持 WebGL 2 的浏览器并开启硬件加速。\n' + missing.join('\n'));
         }
-        await engine.startGame({ onProgress });
+        await Promise.all([
+          engine.init(exe),
+          engine.preloadFile(packUrl, pckName),
+        ]);
+        await engine.start({ args: ['--main-pack', pckName].concat(GODOT_CONFIG.args || []) });
         // Keep the opaque plate through the first rendering frame.
         requestAnimationFrame(() => requestAnimationFrame(() => {
           byId('status').remove();

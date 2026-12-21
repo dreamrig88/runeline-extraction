@@ -245,7 +245,7 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0 and _toast_lbl:
 			_toast_lbl.visible = false
 
-	if _sim == null or _tutorial_ctrl.paused or _home_portal or _help_overlay.visible:
+	if _sim == null or _tutorial_ctrl.paused or _home_portal or _help_overlay.visible or _transition.is_busy():
 		return
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
 		_tutorial_ctrl.tick_combat(delta)
@@ -759,8 +759,8 @@ func _refresh_bench_tray(is_prep: bool) -> void:
 func _on_start_run_pressed() -> void:
 	if _transition.is_busy():
 		return
-	var fresh := str(_last_snapshot.get("phase", "HUB")) == "HUB"
-	if fresh and not _hub.reduced_motion and _transition.try_dive(_enter_run, [_layout_refs.combat_frame, _layout_refs.grid_panel, _dock]):
+	var can_dive := str(_last_snapshot.get("phase", "HUB")) in ["HUB", "PREP", "COMBAT", "REWARD_PICK"]
+	if can_dive and not _hub.reduced_motion and _transition.try_dive(_enter_run, [_layout_refs.combat_frame, _layout_refs.grid_panel, _dock]):
 		_hub_view.retract_controls()
 		return
 	AudioManager.play_ui_launch()
