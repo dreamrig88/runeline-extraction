@@ -21,9 +21,17 @@ var staging := false
 var _released := false
 var _waiting: Array[Control] = []
 
+static func _aspect_ok(view: Vector2) -> bool:
+	if view.y <= 0.0:
+		return false
+	if OS.get_name() == "Web":
+		var r := view.aspect()
+		return r >= 1.33 and r <= 2.35
+	return absf(view.aspect() - 16.0 / 9.0) < 0.035
+
 static func supported(view: Vector2) -> bool:
-	return OS.get_name() == "Windows" and DisplayServer.get_name() != "headless" \
-		and view.y > 0.0 and absf(view.aspect() - 16.0 / 9.0) < 0.035 \
+	return OS.get_name() in ["Windows", "Web"] and DisplayServer.get_name() != "headless" \
+		and _aspect_ok(view) \
 		and ResourceLoader.exists(FILM) and ResourceLoader.exists(FOLEY)
 
 func prepare() -> bool:
@@ -78,7 +86,8 @@ func _process(delta: float) -> void:
 		staging = true
 		stage_guide.emit()
 	# Bound input lock even if the decoder stalls or the window changes aspect.
-	if t >= CLEAR_AT or _elapsed > 3.0 or not is_playing() or size.y < 1.0 or absf(size.aspect() - 16.0 / 9.0) >= 0.035:
+	var max_wait := 4.5 if OS.get_name() == "Web" else 3.0
+	if t >= CLEAR_AT or _elapsed > max_wait or not is_playing() or not _aspect_ok(size):
 		_release()
 
 func skip(event: InputEvent) -> void:
