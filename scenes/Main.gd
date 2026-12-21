@@ -760,7 +760,7 @@ func _on_start_run_pressed() -> void:
 	if _transition.is_busy():
 		return
 	var fresh := str(_last_snapshot.get("phase", "HUB")) == "HUB"
-	if fresh and not _hub.reduced_motion and _transition.try_dive(_enter_run):
+	if fresh and not _hub.reduced_motion and _transition.try_dive(_enter_run, [_layout_refs.combat_frame, _layout_refs.grid_panel, _dock]):
 		_hub_view.retract_controls()
 		return
 	AudioManager.play_ui_launch()

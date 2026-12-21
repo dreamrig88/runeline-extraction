@@ -174,7 +174,7 @@ func blocks_tutorial() -> bool:
 	# Prepare the tutorial's initial tower swap while the printed plate is still opaque.
 	return _busy and not (_dive != null and _dive.staging)
 
-func try_dive(on_midpoint: Callable) -> bool:
+func try_dive(on_midpoint: Callable, panels: Array[Control]) -> bool:
 	if _busy or not is_inside_tree() or not DIVE_SHOT.supported(size):
 		return false
 	var shot := DIVE_SHOT.new()
@@ -188,6 +188,7 @@ func try_dive(on_midpoint: Callable) -> bool:
 	_rect.hide()
 	_bbc.hide()
 	_dive = shot
+	shot.defer_panels(panels)
 	mouse_filter = MOUSE_FILTER_STOP
 	show()
 	shot.cross_gate.connect(_fire_midpoint, CONNECT_ONE_SHOT)
