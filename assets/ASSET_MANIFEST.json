@@ -122,6 +122,10 @@
     }
   ],
   "active_assets": {
+    "windows_dive": [
+      "assets/dive/descent.ogv",
+      "assets/dive/dive.wav"
+    ],
     "calligraphy": [
       "assets/art/title_runeline_italic.png",
       "assets/art/home_title_emblem.png"
