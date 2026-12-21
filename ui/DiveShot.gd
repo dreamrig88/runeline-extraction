@@ -71,13 +71,14 @@ func skip(event: InputEvent) -> void:
 	if (event is InputEventKey and event.keycode in [KEY_ESCAPE, KEY_SPACE, KEY_ENTER]) \
 			or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) \
 			or event is InputEventScreenTouch or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A):
-		_sound.stop()
 		_release()
 
 func _release() -> void:
 	if _released:
 		return
 	_released = true
+	if stream_position < CLEAR_AT:
+		_sound.stop()
 	hide()
 	stop()
 	released.emit()

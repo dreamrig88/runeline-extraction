@@ -154,7 +154,9 @@ func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.is_pressed():
 		return
 	if event.is_action("ui_cancel"):
-		skip.emit()
+		# A held Escape may already have dismissed the dive in the previous frame.
+		if not event.is_echo():
+			skip.emit()
 	elif event.is_action("ui_focus_next") or event.is_action("ui_focus_prev") or event.is_action("ui_up") or event.is_action("ui_down"):
 		if _next.has_focus():
 			_skip.grab_focus()
