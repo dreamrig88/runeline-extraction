@@ -306,7 +306,9 @@ func _build_ui_tree() -> void:
 	add_child(_tutorial_ctrl.overlay)
 	_transition = TransitionDirector.new()
 	add_child(_transition)
-	_transition.transition_finished.connect(func() -> void: _tutorial_ctrl.check_phase(str(_last_snapshot.get("phase", ""))))
+	var check_guide := func() -> void: _tutorial_ctrl.check_phase(str(_last_snapshot.get("phase", "")))
+	_transition.stage_guide.connect(check_guide)
+	_transition.transition_finished.connect(check_guide)
 	_tutorial_ctrl.configure({
 		"previous_hash": func() -> String: return _sim.compute_state_hash(false, true),
 		"start_btn": _start_wave_btn, "deploy": func() -> void: _start_wave_btn.pressed.emit(),
@@ -757,25 +759,30 @@ func _refresh_bench_tray(is_prep: bool) -> void:
 func _on_start_run_pressed() -> void:
 	if _transition.is_busy():
 		return
+	var fresh := str(_last_snapshot.get("phase", "HUB")) == "HUB"
+	if fresh and not _hub.reduced_motion and _transition.try_dive(_enter_run):
+		_hub_view.retract_controls()
+		return
 	AudioManager.play_ui_launch()
 	var core_uv := _hub_view.stage.get_core_center() / _hub_view.size if _hub_view.size.x > 1.0 and _hub_view.size.y > 1.0 else HomeParallaxStage.CORE
-	_transition.play_enter_abyss(func() -> void:
-		_home_portal = false
-		if str(_last_snapshot.get("phase", "HUB")) != "HUB":
-			_refresh_all_views()
-			return
-		var seed_val := int(Time.get_ticks_usec()) ^ int(Time.get_unix_time_from_system())
-		if seed_val <= 0:
-			seed_val = 2026121301
-		_combat_stage.reset_stage()
-		_grid_board._juice.reset()
-		_tutorial_ctrl.reset_run()
-		_selected_bench_id = -1
-		_selected_grid_cell = -1
-		_bench_tray.invalidate()
-		_grid_board.clear_selection()
-		_dispatch_write("CMD_START_RUN", {"run_seed": seed_val})
-	, core_uv)
+	_transition.play_enter_abyss(_enter_run, core_uv)
+
+func _enter_run() -> void:
+	_home_portal = false
+	if str(_last_snapshot.get("phase", "HUB")) != "HUB":
+		_refresh_all_views()
+		return
+	var seed_val := int(Time.get_ticks_usec()) ^ int(Time.get_unix_time_from_system())
+	if seed_val <= 0:
+		seed_val = 2026121301
+	_combat_stage.reset_stage()
+	_grid_board._juice.reset()
+	_tutorial_ctrl.reset_run()
+	_selected_bench_id = -1
+	_selected_grid_cell = -1
+	_bench_tray.invalidate()
+	_grid_board.clear_selection()
+	_dispatch_write("CMD_START_RUN", {"run_seed": seed_val})
 
 func _on_toggle_mute() -> void:
 	AudioManager.set_muted(not AudioManager.muted)

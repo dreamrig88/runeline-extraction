@@ -76,7 +76,7 @@ func _starter(snap: Dictionary, staged := false) -> bool:
 	return layout.get(10) == 200202 and not layout.has(26)
 
 func check_phase(phase: String) -> void:
-	if not pending or _replay or _ctx.help_overlay.visible or _ctx.transition.is_busy():
+	if not pending or _replay or _ctx.help_overlay.visible or _ctx.transition.blocks_tutorial():
 		return
 	var snap: Dictionary = _snapshot_getter.call()
 	if int(snap.wave) != 1 or phase not in ["PREP", "COMBAT"]:

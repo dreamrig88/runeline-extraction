@@ -4,7 +4,9 @@ extends Control
 ## Beat-synced to sfx_ui_launch.wav for Enter Abyss polygon Match-Cut and fast Return Home defocus.
 
 signal transition_finished
+signal stage_guide
 
+const DIVE_SHOT := preload("res://ui/DiveShot.gd")
 const PORTAL_SHADER := preload("res://assets/shaders/portal_match_cut.gdshader")
 const BLUR_SHADER := preload("res://assets/shaders/ui_blur_backdrop.gdshader")
 const DISSOLVE_TEX := preload("res://assets/textures/snow_dissolve_mask.png")
@@ -14,6 +16,7 @@ const RETURN_DURATION := 0.36
 const MODAL_OPEN_SECONDS := 0.22
 const MODAL_CLOSE_SECONDS := 0.15
 
+var _dive: DIVE_SHOT
 var _mat := ShaderMaterial.new()
 var _bbc := BackBufferCopy.new()
 var _rect := ColorRect.new()
@@ -86,6 +89,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey or event is InputEventMouseButton \
 			or event is InputEventScreenTouch or event is InputEventJoypadButton:
 		get_viewport().set_input_as_handled()
+		if _dive != null:
+			_dive.skip(event)
 
 func _build_animations() -> void:
 	var lib := AnimationLibrary.new()
@@ -164,6 +169,38 @@ func _add_prop_track(a: Animation, path: String, keys: Array) -> void:
 
 func is_busy() -> bool:
 	return _busy
+
+func blocks_tutorial() -> bool:
+	# Prepare the tutorial's initial tower swap while the printed plate is still opaque.
+	return _busy and not (_dive != null and _dive.staging)
+
+func try_dive(on_midpoint: Callable) -> bool:
+	if _busy or not is_inside_tree() or not DIVE_SHOT.supported(size):
+		return false
+	var shot := DIVE_SHOT.new()
+	if not shot.prepare():
+		shot.free()
+		return false
+	_busy = true
+	_preview_mode = false
+	_midpoint_called = false
+	_midpoint = on_midpoint
+	_rect.hide()
+	_bbc.hide()
+	_dive = shot
+	mouse_filter = MOUSE_FILTER_STOP
+	show()
+	shot.cross_gate.connect(_fire_midpoint, CONNECT_ONE_SHOT)
+	shot.stage_guide.connect(stage_guide.emit, CONNECT_ONE_SHOT)
+	shot.released.connect(_end_dive, CONNECT_ONE_SHOT)
+	add_child(shot)
+	return true
+
+func _end_dive() -> void:
+	_dive = null
+	_rect.show()
+	_bbc.show()
+	_on_animation_finished(&"dive")
 
 func play_enter_abyss(on_midpoint: Callable, center_uv := HomeParallaxStage.CORE) -> void:
 	_mat.set_shader_parameter(&"center", center_uv)

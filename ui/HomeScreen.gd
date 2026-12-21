@@ -272,6 +272,21 @@ func _place_controls() -> void:
 		mark.modulate.a = fade
 		mark.position = mark.origin + Vector2(0, (1.0 - fade) * 16)
 
+func retract_controls() -> void:
+	var departure := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	for element: Control in [_left, _right, _status, _signature, workshop, archive, settings, launch, leave]:
+		var slide := Vector2(42, 0)
+		if element in [_left, _right, _status]:
+			slide = Vector2(0, -21)
+		elif element == _signature:
+			slide = Vector2(-28, 0)
+		elif element == launch:
+			slide = Vector2(0, -23)
+		departure.tween_property(element, "position", element.position + slide, 0.16)
+		departure.tween_property(element, "modulate:a", 0.0, 0.14)
+	departure.chain().tween_interval(0.12)
+	departure.chain().tween_callback(_place_controls)
+
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _preview or _entrance == 0.0:
 		return
