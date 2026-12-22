@@ -190,6 +190,8 @@ func sync_enemies_from_snapshot(snap_enemies: Array) -> void:
 	queue_redraw()
 
 func _turret_pivot(slot: int) -> Vector2:
+	if _visual_assets.has_fortress("fortress_whalebone_v1"):
+		return Vector2(222.0 * (size.y / 1024.0), size.y * MUZZLE_Y_RATIOS[slot])
 	return Vector2(ceilf(size.x * GATE_FACE_RATIO) + 8.0 * CombatStageRenderer.stage_scale(size), size.y * MUZZLE_Y_RATIOS[slot])
 
 func _turret_tip(slot: int) -> Vector2:
@@ -197,7 +199,8 @@ func _turret_tip(slot: int) -> Vector2:
 	var piv := _turret_pivot(slot)
 	var ang: float = _muzzle_angle[slot]
 	var recoil: float = _muzzle_recoil[slot] * (16.0 if slot == 1 else 10.0) * sc
-	var length: float = TURRET_LENGTHS[slot] * sc - recoil
+	var base_len := (100.0 if slot == 1 else 82.0) if _visual_assets.has_fortress("fortress_whalebone_v1") else TURRET_LENGTHS[slot]
+	var length: float = base_len * sc - recoil
 	return piv + Vector2.from_angle(ang) * length
 
 func _trigger_hitstop(dur: float, min_cd: float) -> void:
@@ -307,7 +310,8 @@ func _handle_turret_fired(p: Dictionary) -> void:
 	var boosted := int(_boosts.get(cell, 0))
 	width += minf(boosted * 1.25, 3.5)
 	var aim_dir := Vector2.from_angle(_muzzle_angle[slot])
-	_vfx.spawn_aperture_rings(src, aim_dir, bcol, slot)
+	if mid != 200201:
+		_vfx.spawn_aperture_rings(src, aim_dir, bcol, slot)
 	_vfx.spawn_flare(src, bcol, 32.0 if slot == 1 else 22.0, 22.0, 0.20)
 	_vfx.spawn_burst_dissipation(src - aim_dir * 26.0, bcol, 5, 65.0, "square")
 

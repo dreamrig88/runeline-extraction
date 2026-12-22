@@ -114,12 +114,23 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 		var wall_rec := assets.get_fortress("fortress_whalebone_v1")
 		var wall_tex: Texture2D = wall_rec.get("albedo", null)
 		if wall_tex != null:
+			var wall_sc := sz.y / maxf(1.0, float(wall_tex.get_height()))
+			var wall_w := float(wall_tex.get_width()) * wall_sc
 			canvas.draw_set_transform(shake, 0, Vector2.ONE)
-			var wall_w := maxf(sz.x - floorf(sz.x * gate_face_ratio) + 36.0, sz.y * (float(wall_tex.get_width()) / maxf(1.0, float(wall_tex.get_height()))))
 			var wall_shadow: Texture2D = wall_rec.get("shadow", null)
 			if wall_shadow != null:
-				canvas.draw_texture_rect(wall_shadow, Rect2(0.0, 0.0, wall_w, sz.y), false, Color(1, 1, 1, 0.72))
+				canvas.draw_texture_rect(wall_shadow, Rect2(0.0, 0.0, wall_w, sz.y), false, Color(1, 1, 1, 0.80))
 			canvas.draw_texture_rect(wall_tex, Rect2(0.0, 0.0, wall_w, sz.y), false)
+			var exhaust: Vector2 = wall_rec.get("sockets", {}).get("exhaust_valve", Vector2(103.0, 21.0)) * wall_sc
+			var epulse := 0.85 if s.reduced_motion else (0.65 + 0.35 * sin(anim_time * 4.5))
+			var ecol := CombatVfxSystem.THREAT if (float(wall_hp) / float(maxi(1, wall_max_hp)) < 0.35) else CombatVfxSystem.ALLY
+			canvas.draw_circle(exhaust, 6.0 * epulse, Color(ecol, 0.35))
+			canvas.draw_circle(exhaust, 2.5, Color.WHITE)
+			if wall_flash > 0.0 and not s.reduced_motion:
+				canvas.draw_rect(Rect2(0.0, 0.0, wall_w * 0.42, sz.y), CombatVfxSystem.THREAT * Color(1, 1, 1, wall_flash * 0.48), true)
+			if wall_heal_flash > 0.0 and not s.reduced_motion:
+				var sweep_y := lerpf(sz.y, 0.0, 1.0 - wall_heal_flash / 0.55)
+				canvas.draw_rect(Rect2(0.0, sweep_y - 24.0, wall_w * 0.42, 48.0), CombatVfxSystem.FROST * Color(1, 1, 1, wall_heal_flash * 0.52), true)
 			for slot in [0, 2, 1]:
 				draw_scifi_laser_turret(canvas, slot, slot == 1, s)
 			return
@@ -220,11 +231,14 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	var anim_time: float = float(s["anim_time"])
 
 	# The engraved plate has a diagonal bore. Centre the breech on the swivel.
+	var assets: VisualAssetRegistry = s.get("visual_assets", null)
+	var use_whale_wall := assets != null and assets.has_fortress("fortress_whalebone_v1")
 	var sc := stage_scale(sz)
-	var piv := Vector2(sz.x - floorf(sz.x * gate_face_ratio) + 8.0 * sc, sz.y * muzzle_y_ratios[slot])
+	var piv := Vector2(222.0 * (sz.y / 1024.0), sz.y * muzzle_y_ratios[slot]) if use_whale_wall \
+		else Vector2(sz.x - floorf(sz.x * gate_face_ratio) + 8.0 * sc, sz.y * muzzle_y_ratios[slot])
 	var angle := muzzle_angle[slot]
 	var recoil := muzzle_recoil[slot] * (16.0 if is_heavy else 10.0) * sc
-	var length := turret_lengths[slot] * sc
+	var length := ((100.0 if is_heavy else 82.0) if use_whale_wall else turret_lengths[slot]) * sc
 	var charge := muzzle_charge[slot]
 	var powered: bool = s.charged_slots.has(slot)
 	var blue := CombatVfxSystem.EMBER if powered else CombatVfxSystem.ALLY
@@ -243,36 +257,62 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 		for segment in 4:
 			var rad := (0.0 if s.reduced_motion else anim_time * 5) + segment * PI * 0.5
 			canvas.draw_arc(piv, ring + 5, rad, rad + 0.65, 14, CombatVfxSystem.RELIC, 2, true)
-	canvas.draw_circle(piv, r + 4, ThemeFactory.COL_INK)
-	canvas.draw_circle(piv, r + 2, ThemeFactory.COL_PAPER)
-	canvas.draw_circle(piv, r, Color("172138"))
-	canvas.draw_arc(piv, r - 3, anim_time, anim_time + TAU * charge, 48, blue, 3, true)
-	for i in 20:
-		var bearing := Vector2.from_angle(i * PI / 10)
-		canvas.draw_line(piv + bearing * r, piv + bearing * (r - 5), Color.WHITE)
+	if not use_whale_wall:
+		canvas.draw_circle(piv, r + 4, ThemeFactory.COL_INK)
+		canvas.draw_circle(piv, r + 2, ThemeFactory.COL_PAPER)
+		canvas.draw_circle(piv, r, Color("172138"))
+		canvas.draw_arc(piv, r - 3, anim_time, anim_time + TAU * charge, 48, blue, 3, true)
+		for i in 20:
+			var bearing := Vector2.from_angle(i * PI / 10)
+			canvas.draw_line(piv + bearing * r, piv + bearing * (r - 5), Color.WHITE)
 	var direction := Vector2.from_angle(angle)
 	var base := current_shake + piv - direction * recoil
 	var drew_custom := false
-	var assets: VisualAssetRegistry = s.get("visual_assets", null)
+	var is_ballista := false
 	var slot_weapons: Array = s.get("slot_weapons", [])
-	if assets != null and slot < slot_weapons.size():
-		var winfo: Dictionary = slot_weapons[slot]
-		var mid := int(winfo.get("module_id", 0))
-		var rec: Dictionary = assets.get_module(mid, "turret") if mid > 0 else {}
+	if assets != null:
+		var mid := 200201
+		if slot < slot_weapons.size():
+			var mapped := int(slot_weapons[slot].get("module_id", 0))
+			if mapped > 0 and assets.has_module(mapped, "turret"):
+				mid = mapped
+		var rec: Dictionary = assets.get_module(mid, "turret") if (mid > 0 and assets.has_module(mid, "turret")) else {}
 		if not rec.is_empty():
-			var tex: Texture2D = rec.get("albedo", null)
+			is_ballista = (mid == 200201)
 			var csz: Vector2 = rec.get("canvas_size", Vector2(512, 512))
 			var tpiv: Vector2 = rec.get("pivot", csz * 0.5)
 			var sockets: Dictionary = rec.get("sockets", {})
 			var muz: Vector2 = sockets.get("muzzle", Vector2(csz.x * 0.88, tpiv.y))
 			var barrel_px := maxf(48.0, muz.distance_to(tpiv))
 			var scale_f := length / barrel_px
-			canvas.draw_set_transform(base, angle, Vector2.ONE * scale_f)
-			canvas.draw_texture_rect(tex, Rect2(-tpiv, csz), false)
+			var parts: Array = rec.get("parts", [])
+			if parts.is_empty():
+				var tex: Texture2D = rec.get("albedo", null)
+				canvas.draw_set_transform(base, angle, Vector2.ONE * scale_f)
+				canvas.draw_texture_rect(tex, Rect2(-tpiv, csz), false)
+			else:
+				for p in parts:
+					var pt: Dictionary = p
+					var ptex: Texture2D = pt.get("albedo", null)
+					if ptex == null:
+						continue
+					var ppiv: Vector2 = pt.get("pivot", tpiv)
+					if str(pt.get("motion", "static")) == "static":
+						canvas.draw_set_transform(current_shake + piv, 0.0, Vector2.ONE * scale_f)
+						canvas.draw_texture_rect(ptex, Rect2(-tpiv, csz), false)
+					else:
+						canvas.draw_set_transform(base, angle, Vector2.ONE * scale_f)
+						canvas.draw_texture_rect(ptex, Rect2(-ppiv, csz), false)
 			drew_custom = true
 	if not drew_custom:
 		canvas.draw_set_transform(base, angle + 0.91, Vector2.ONE * length / 295.0)
 		canvas.draw_texture_rect(RAILGUN, Rect2(-141, -269, 384, 384), false)
+	if is_ballista:
+		canvas.draw_set_transform(base + direction * length, angle, Vector2.ONE)
+		canvas.draw_circle(Vector2.ZERO, (2.2 + 2.8 * (1.0 - charge)) * sc, Color(blue, 0.78))
+		canvas.draw_circle(Vector2.ZERO, 2.0 * sc, Color.WHITE)
+		canvas.draw_set_transform(current_shake, 0, Vector2.ONE)
+		return
 	canvas.draw_set_transform(base, angle, Vector2.ONE)
 	canvas.draw_line(Vector2(13, 0), Vector2(length, 0), Color(blue, 0.42 + 0.4 * charge), 4.5, true)
 	canvas.draw_line(Vector2(17, 0), Vector2(length, 0), Color.WHITE, 1.6, true)
@@ -285,3 +325,12 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 	canvas.draw_circle(Vector2.ZERO, aperture * charge * 0.72, Color(blue, 0.55))
 	canvas.draw_circle(Vector2.ZERO, 3.5 * sc, Color.WHITE)
 	canvas.draw_set_transform(current_shake, 0, Vector2.ONE)
+
+static func draw_ballista_bolt(canvas: Control, start: Vector2, end: Vector2, dir: Vector2, col: Color, w: float, a: float) -> void:
+	var head := start.lerp(end, clampf(1.0 - a * 0.85, 0.0, 1.0))
+	var tail := head - dir * minf(head.distance_to(start), 76.0)
+	var perp := Vector2(-dir.y, dir.x)
+	canvas.draw_line(tail, head, Color(col, a * 0.65), maxf(2.0, w * 0.9), true)
+	canvas.draw_line(tail.lerp(head, 0.35), head, Color(Color.WHITE, a), 1.6, true)
+	canvas.draw_colored_polygon(PackedVector2Array([head + dir * 10.0, head - dir * 6.0 + perp * 4.5, head - dir * 3.0, head - dir * 6.0 - perp * 4.5]), Color(ThemeFactory.COL_INK, a))
+	canvas.draw_colored_polygon(PackedVector2Array([head + dir * 9.0, head - dir * 5.0 + perp * 3.2, head - dir * 5.0 - perp * 3.2]), Color(col.lerp(Color.WHITE, 0.35), a))

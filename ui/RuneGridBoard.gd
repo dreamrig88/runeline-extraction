@@ -35,6 +35,7 @@ var _module_defs: Dictionary = {}
 var _relic_defs: Dictionary = {}
 var _icons: Dictionary = {}
 var _vault_lock_tex: Texture2D
+var _visual_assets := VisualAssetRegistry.new()
 
 var _editable: bool = true
 var _combat := false
@@ -56,6 +57,7 @@ func bind_world(world: SimWorld) -> void:
 	_feedback.bind_world(world)
 
 func _ready() -> void:
+	_visual_assets.ensure_loaded()
 	_feedback.board = self
 	resized.connect(func() -> void: _geometry = {})
 	mouse_exited.connect(_on_mouse_exited)
@@ -378,16 +380,21 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 	elif kind == "RELIC":
 		draw_rect(Rect2(rect.position.x + 1.5, rect.position.y + 1.5, 3.5, cs - 3.0), ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_OCHRE, true)
 
-	var tex: Texture2D = _icons.get(tid, null)
-	if tex != null:
-		var pad := maxf(4.0, cs * 0.09)
-		var bottom_reserve := (21.0 if _combat else 15.0) if cs >= 58.0 else 4.0
-		var icon_sz := minf(cs - pad * 2.0, cs - pad - bottom_reserve)
-		var icon_pos := Vector2(rect.position.x + (cs - icon_sz) * 0.5, rect.position.y + maxf(2.0, (cs - bottom_reserve - icon_sz) * 0.5))
-		var tint := Color.WHITE if (active or kind == "RELIC") else Color(0.75, 0.75, 0.78, 0.62)
-		if cracked:
-			tint = Color(1.0, 0.72, 0.74, 0.92)
-		draw_texture_rect(tex, Rect2(icon_pos, Vector2(icon_sz, icon_sz)), false, tint)
+	var miniature := _visual_assets.get_module(tid, "default") if kind == "MODULE" else {}
+	if not miniature.is_empty():
+		var b_res := (21.0 if _combat else 15.0) if cs >= 58.0 else 4.0
+		ModuleMiniatureDrawer.draw_module(self, miniature, rect, cs, b_res, active, _link_time, reduced_motion)
+	else:
+		var tex: Texture2D = _icons.get(tid, null)
+		if tex != null:
+			var pad := maxf(4.0, cs * 0.09)
+			var bottom_reserve := (21.0 if _combat else 15.0) if cs >= 58.0 else 4.0
+			var icon_sz := minf(cs - pad * 2.0, cs - pad - bottom_reserve)
+			var icon_pos := Vector2(rect.position.x + (cs - icon_sz) * 0.5, rect.position.y + maxf(2.0, (cs - bottom_reserve - icon_sz) * 0.5))
+			var tint := Color.WHITE if (active or kind == "RELIC") else Color(0.75, 0.75, 0.78, 0.62)
+			if cracked:
+				tint = Color(1.0, 0.72, 0.74, 0.92)
+			draw_texture_rect(tex, Rect2(icon_pos, Vector2(icon_sz, icon_sz)), false, tint)
 
 	if not _combat:
 		_draw_name(rect, item, cs, font)

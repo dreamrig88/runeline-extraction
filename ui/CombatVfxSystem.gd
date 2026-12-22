@@ -351,6 +351,7 @@ func draw_fx(canvas: Control) -> void:
 		var start: Vector2 = b.from_pos
 		var end: Vector2 = b.to_pos
 		var dir := start.direction_to(end)
+		if b.mid == 200201: CombatStageRenderer.draw_ballista_bolt(canvas, start, end, dir, col, w, a); continue
 		if b.mid in [200202, 200204, 200206]:
 			# Fan out from the same muzzle, then leave short tapering streaks.
 			end = start.lerp(end, minf(1, (1 - a) * 2.25))

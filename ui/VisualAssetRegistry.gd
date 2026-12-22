@@ -70,15 +70,18 @@ func _load_contract(path: String, is_fortress: bool) -> void:
 	var albedo_path := str(tex_cfg.get("albedo", ""))
 	if albedo_path.is_empty() or not ResourceLoader.exists(albedo_path):
 		return
+	var csz := _vec2(doc.get("canvas_size", [512, 512]), Vector2(512, 512))
+	var dpiv := _vec2(doc.get("pivot", [csz.x * 0.5, csz.y * 0.5]), csz * 0.5)
 	var rec := {
 		"asset_id": asset_id,
 		"module_id": int(doc.get("module_id", 0)),
 		"variant": str(doc.get("variant", "default")),
-		"canvas_size": _vec2(doc.get("canvas_size", [512, 512]), Vector2(512, 512)),
-		"pivot": _vec2(doc.get("pivot", [256, 256]), Vector2(256, 256)),
+		"canvas_size": csz,
+		"pivot": dpiv,
 		"facing": _vec2(doc.get("facing", [1.0, 0.0]), Vector2.RIGHT),
 		"recoil_axis": _vec2(doc.get("recoil_axis", [-1.0, 0.0]), Vector2.LEFT),
 		"sockets": _parse_sockets(doc.get("sockets", {})),
+		"parts": _parse_parts(doc.get("parts", []), dpiv),
 		"states": doc.get("states", []),
 		"albedo": load(albedo_path) as Texture2D,
 		"mask": _load_optional_tex(str(tex_cfg.get("mask", ""))),
@@ -92,6 +95,30 @@ func _load_contract(path: String, is_fortress: bool) -> void:
 	else:
 		var key := "%d:%s" % [int(rec["module_id"]), str(rec["variant"])]
 		_modules[key] = rec
+
+func _parse_parts(raw_parts: Variant, default_pivot: Vector2) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (raw_parts is Array):
+		return out
+	for p in raw_parts:
+		if not (p is Dictionary):
+			continue
+		var pd: Dictionary = p
+		var pt: Dictionary = pd.get("textures", {})
+		var p_albedo := _load_optional_tex(str(pt.get("albedo", "")))
+		if p_albedo == null:
+			continue
+		out.append({
+			"id": str(pd.get("id", "")),
+			"motion": str(pd.get("motion", "static")),
+			"pivot": _vec2(pd.get("pivot", [default_pivot.x, default_pivot.y]), default_pivot),
+			"parent": str(pd.get("parent", "")),
+			"z_index": int(pd.get("z_index", 0)),
+			"albedo": p_albedo,
+			"mask": _load_optional_tex(str(pt.get("mask", ""))),
+		})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["z_index"]) < int(b["z_index"]))
+	return out
 
 func _load_optional_tex(res_path: String) -> Texture2D:
 	if res_path.is_empty() or not ResourceLoader.exists(res_path):
