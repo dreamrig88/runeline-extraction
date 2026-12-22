@@ -2,7 +2,7 @@
 import hashlib, json, sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageFilter, ImageChops
+from PIL import Image, ImageFilter
 from psd_tools import PSDImage
 from psd_tools.api.layers import PixelLayer
 
@@ -45,7 +45,12 @@ def plate(out,asset):
     ao=raw('ao').getchannel('R')
     assert ao.getextrema()[1]>36
     shadow=Image.new('RGBA',size,(7,11,26,0))
-    shadow.putalpha(ao.filter(ImageFilter.GaussianBlur(2.3)).point(lambda v:min(206,round(v*1.15))))
+    occlusion=np.asarray(ao.filter(ImageFilter.GaussianBlur(2.5)),float)/255.
+    # Feather the clipped limits of the backing plane, not the model's straight alpha.
+    edge=np.minimum(np.arange(size[0]),np.arange(size[0])[::-1])
+    fade=np.minimum(1,np.minimum(edge[:,None],edge[None,:])/(22 if wall else 18))
+    opacity=184*occlusion**(1.47 if turret or wall else 1.22)
+    shadow.putalpha(Image.fromarray(np.rint(opacity*fade).astype('uint8')))
     psd=PSDImage.new('RGBA',size,color=(0,0,0,0))
     PixelLayer.frompil(shadow,psd,name='Contact AO')
     parts=data['parts']
@@ -93,4 +98,3 @@ if __name__=='__main__':
     out=Path(sys.argv[1]).resolve()
     for asset in sys.argv[2:] or IDS:
         plate(out,asset)
-

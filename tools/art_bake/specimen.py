@@ -711,7 +711,7 @@ def pass_png(label,samples,raw=False,denoise=False):
     bpy.ops.render.render(write_still=True)
 
 def bake():
-    mats={o:o.data.materials[0] for o in objects}
+    mats={o:tuple(o.data.materials) for o in objects}
     colors=dict(R=(1,0,0),G=(0,1,0),B=(0,0,1))
     colors['']=(0,0,0)
     ids={k:emit('Linear ID '+k,c)[0] for k,c in colors.items()}
@@ -721,10 +721,12 @@ def bake():
             o.visible_camera=o in active
         pass_png(layer['id'],32 if size==512 else 40,denoise=True)
         for o in objects:
-            o.data.materials[0]=ids[mats[o]['channel']]
+            for i,m in enumerate(mats[o]):
+                o.data.materials[i]=ids[m['channel']]
         pass_png(layer['id']+'_rgb',12,True)
         for o in objects:
-            o.data.materials[0]=mats[o]
+            for i,m in enumerate(mats[o]):
+                o.data.materials[i]=m
     if reuse_ao:
         assert (out/'bakes'/(asset+'_ao.png')).is_file()
         return

@@ -1,0 +1,115 @@
+{
+  "schema_version": "visual_asset_v1",
+  "asset_id": "mod_200101_prism",
+  "module_id": 200101,
+  "variant": "default",
+  "asset_version": "1.0.0",
+  "canvas_size": [
+    512,
+    512
+  ],
+  "reference_size": [
+    512,
+    512
+  ],
+  "trim_rect": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "atlas_rect": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "pivot": [
+    256.0,
+    189.181
+  ],
+  "facing": [
+    1.0,
+    0.0
+  ],
+  "rotation_limit": [
+    -0.32,
+    0.32
+  ],
+  "recoil_axis": [
+    -1.0,
+    -0.0
+  ],
+  "sockets": {
+    "pivot": [
+      256.0,
+      189.181
+    ],
+    "mount": [
+      256.0,
+      370.581
+    ],
+    "focus": [
+      256.0,
+      65.679
+    ],
+    "output": [
+      335.514,
+      190.682
+    ]
+  },
+  "parts": [
+    {
+      "id": "base",
+      "motion": "static",
+      "pivot": [
+        256.0,
+        373.524
+      ],
+      "parent": "",
+      "z_index": 0,
+      "textures": {
+        "albedo": "res://assets/modules/mod_200101_prism__base.png",
+        "mask": "res://assets/modules/mod_200101_prism__base_mask.png"
+      }
+    },
+    {
+      "id": "crystal",
+      "motion": "deflect",
+      "pivot": [
+        256.0,
+        189.181
+      ],
+      "parent": "base",
+      "z_index": 1,
+      "textures": {
+        "albedo": "res://assets/modules/mod_200101_prism__crystal.png",
+        "mask": "res://assets/modules/mod_200101_prism__crystal_mask.png"
+      }
+    }
+  ],
+  "textures": {
+    "albedo": "res://assets/modules/mod_200101_prism.png",
+    "mask": "res://assets/modules/mod_200101_prism_mask.png",
+    "shadow": "res://assets/modules/mod_200101_prism_shadow.png"
+  },
+  "mask_channels": {
+    "r": "klein_energy",
+    "g": "metal_heat",
+    "b": "gilded_refine"
+  },
+  "alpha_mode": "straight",
+  "color_space": "srgb",
+  "states": [
+    "dormant",
+    "powered",
+    "active",
+    "recover"
+  ],
+  "fps": 30,
+  "frame_count": 1,
+  "loop": true,
+  "event_frames": {},
+  "path": "assets/modules/mod_200101_prism.png",
+  "sha256": "fb7e2bb209dd70fffff1677bbbca0382627b9f7c423bc25c738342cbb46fb57c"
+}

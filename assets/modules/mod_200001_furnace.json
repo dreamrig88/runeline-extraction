@@ -1,0 +1,157 @@
+{
+  "schema_version": "visual_asset_v1",
+  "asset_id": "mod_200001_furnace",
+  "module_id": 200001,
+  "variant": "default",
+  "asset_version": "1.0.0",
+  "canvas_size": [
+    512,
+    512
+  ],
+  "reference_size": [
+    512,
+    512
+  ],
+  "trim_rect": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "atlas_rect": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "pivot": [
+    256.0,
+    199.93
+  ],
+  "facing": [
+    1.0,
+    0.0
+  ],
+  "rotation_limit": [
+    0,
+    0
+  ],
+  "recoil_axis": [
+    -1.0,
+    -0.0
+  ],
+  "sockets": {
+    "pivot": [
+      256.0,
+      199.93
+    ],
+    "core": [
+      256.0,
+      199.93
+    ],
+    "mount": [
+      256.0,
+      368.422
+    ],
+    "feed": [
+      256.0,
+      301.187
+    ]
+  },
+  "parts": [
+    {
+      "id": "base",
+      "motion": "static",
+      "pivot": [
+        256.0,
+        373.345
+      ],
+      "parent": "",
+      "z_index": 0,
+      "textures": {
+        "albedo": "res://assets/modules/mod_200001_furnace__base.png",
+        "mask": "res://assets/modules/mod_200001_furnace__base_mask.png"
+      }
+    },
+    {
+      "id": "ring_1",
+      "motion": "rotate_cw",
+      "pivot": [
+        256.0,
+        199.93
+      ],
+      "parent": "base",
+      "z_index": 1,
+      "textures": {
+        "albedo": "res://assets/modules/mod_200001_furnace__ring_1.png",
+        "mask": "res://assets/modules/mod_200001_furnace__ring_1_mask.png"
+      }
+    },
+    {
+      "id": "ring_2",
+      "motion": "rotate_ccw",
+      "pivot": [
+        256.0,
+        199.93
+      ],
+      "parent": "base",
+      "z_index": 2,
+      "textures": {
+        "albedo": "res://assets/modules/mod_200001_furnace__ring_2.png",
+        "mask": "res://assets/modules/mod_200001_furnace__ring_2_mask.png"
+      }
+    },
+    {
+      "id": "core",
+      "motion": "breathe",
+      "pivot": [
+        256.0,
+        199.93
+      ],
+      "parent": "base",
+      "z_index": 3,
+      "textures": {
+        "albedo": "res://assets/modules/mod_200001_furnace__core.png",
+        "mask": "res://assets/modules/mod_200001_furnace__core_mask.png"
+      }
+    },
+    {
+      "id": "ring_3",
+      "motion": "rotate_cw",
+      "pivot": [
+        256.0,
+        199.93
+      ],
+      "parent": "base",
+      "z_index": 4,
+      "textures": {
+        "albedo": "res://assets/modules/mod_200001_furnace__ring_3.png",
+        "mask": "res://assets/modules/mod_200001_furnace__ring_3_mask.png"
+      }
+    }
+  ],
+  "textures": {
+    "albedo": "res://assets/modules/mod_200001_furnace.png",
+    "mask": "res://assets/modules/mod_200001_furnace_mask.png",
+    "shadow": "res://assets/modules/mod_200001_furnace_shadow.png"
+  },
+  "mask_channels": {
+    "r": "klein_energy",
+    "g": "metal_heat",
+    "b": "gilded_refine"
+  },
+  "alpha_mode": "straight",
+  "color_space": "srgb",
+  "states": [
+    "dormant",
+    "powered",
+    "active",
+    "recover"
+  ],
+  "fps": 30,
+  "frame_count": 1,
+  "loop": true,
+  "event_frames": {},
+  "path": "assets/modules/mod_200001_furnace.png",
+  "sha256": "89d7f9032fe7f2d5d9ad60b8a29303b62d1f847981e9f87c273e940800d105ed"
+}

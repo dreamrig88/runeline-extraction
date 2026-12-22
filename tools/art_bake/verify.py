@@ -1,5 +1,5 @@
 """Offline, no Godot import and no manifest writes. Check the pack against the frozen example."""
-import re, json, sys
+import json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -67,6 +67,7 @@ def validate(out,asset):
     shade=np.asarray(load(doc['textures'],'shadow'))[:,:,3]
     assert ((alpha<80)&(shade>8)).sum()>75
     assert shade.max()>48 and shade.min()==0
+    assert not (shade[[0,-1],:].any() or shade[:,[0,-1]].any())
     stack=Image.new('RGBA',beauty.size)
     channels=np.zeros(mask.shape,dtype=float)
     seen=set()
@@ -78,8 +79,15 @@ def validate(out,asset):
         a=np.asarray(piece)[:,:,3]
         assert (a>127).sum()>140 and (mat>128).any()
         assert not mat[a==0].any()
+        assert mat.sum(axis=2).max()<=256
+        if part['id'] in ('core','crystal'):
+            # More than 90% of cut surfaces should be energy, never a captured beauty pixel.
+            assert (mat[:,:,0][a>244]>224).mean()>.90
+            assert not mat[:,:,1].any()
         stack.alpha_composite(piece)
         channels=channels*(1.-a[...,None]/255.)+mat
+        layer_img=psd[i+1].topil().convert('RGBA')
+        assert np.array_equal(np.array(layer_img),np.array(piece)),part['id']
     assert np.array_equal(np.asarray(beauty),np.asarray(stack))
     assert np.abs(mask-channels).max()<=len(seen)+1
     if asset.endswith('furnace'):
@@ -97,4 +105,3 @@ if __name__=='__main__':
         assert sha(ROOT/entry['path'])==entry['sha256']
     report={a:validate(out,a) for a in sys.argv[2:] or IDS}
     write_json(out/'audit'/'checked.json',report)
-
