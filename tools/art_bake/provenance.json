@@ -1,0 +1,836 @@
+{
+  "task": 3,
+  "base": "8f1a750c45bed75c5154fbee42a52db1ddfd5a12",
+  "branch": "feat/m5-fortress-pilot",
+  "local_output": "E:/AntigravityDownloads/Runeline_FortressPilot",
+  "worktree": "E:/AntigravityDownloads/Runeline_FortressPilot/worktree",
+  "schema": "visual_asset_v1",
+  "tools": {
+    "blender": "5.3.0",
+    "build": "02f0899d78e3",
+    "device": [
+      "NVIDIA GeForce RTX 5060 Laptop GPU",
+      "OPTIX"
+    ],
+    "driver": "621.47",
+    "python": "3.11.18",
+    "psd_tools": "1.28.0",
+    "Pillow": "13.0.0",
+    "numpy": "2.4.6",
+    "after_effects": {
+      "status": "File version inspection only. No non-rigid transient requested for these plates.",
+      "AfterFX.exe": "24.2.1",
+      "aerender.exe": "24.2.1.2"
+    },
+    "comfyui": {
+      "status": "main.py present. netstat -ano found no listener on :8188. Not started. AnimeSharp not used."
+    }
+  },
+  "inputs": [
+    {
+      "path": "vfx_textures/overlays/Texturelabs/Texturelabs_Paper_131L.jpg",
+      "bytes": 1998760,
+      "sha256": "c983a9df7c47701244778fc8ead91d25de7a10f92d024c22f5b69e496df514e5",
+      "source": "Brady Erickson / Texturelabs",
+      "use": "P0 / cold press / concrete patina and bone end grain",
+      "root": "E:/AntigravityDownloads/StudioKit"
+    },
+    {
+      "path": "vfx_textures/overlays/Texturelabs/Texturelabs_Paper_123L.jpg",
+      "bytes": 2039876,
+      "sha256": "533150ea6e20aa799113caa4b4bc3d376a51036a579c626a58000e7981370654",
+      "source": "Brady Erickson / Texturelabs",
+      "use": "P0 / fibres / ivory surface",
+      "root": "E:/AntigravityDownloads/StudioKit"
+    },
+    {
+      "path": "vfx_textures/particles/GoldSand/textures/Texturelabs_Metal_247L.jpg",
+      "bytes": 5056300,
+      "sha256": "4931bf8557ebd6f5671b01dbf403b2ba3a415a9475c39d1d1a9ea0c86e30b2c8",
+      "source": "Brady Erickson / Texturelabs",
+      "use": "GoldSand / brass and metal relief",
+      "root": "E:/AntigravityDownloads/StudioKit"
+    }
+  ],
+  "preview_inputs": [
+    {
+      "path": "Runeline_DeepDive/frames/Live_FirstWave.png",
+      "bytes": 823183,
+      "sha256": "903e9506ba8b75a8dbde7f48872fef5711ba023d9cc6c0e74cbf60d4f07a50f6"
+    },
+    {
+      "path": "assets/art/bg_corridor.png",
+      "bytes": 1536773,
+      "sha256": "b8507401719bfb4e7f89944bf53f24e238e70bb1b87c874b2b14b7d8a8ae625d"
+    }
+  ],
+  "production": "Original bevelled 3D solids, lofted bone and cut stones. StudioKit images externally linked, not packed or distributed. Key from upper left, weak cyan fill from lower right and narrow edge light.",
+  "bake": "Cycles GPU. 32 samples per 512 part or 40 at 1024. Standard sRGB beauty with OIDN. Raw 12-sample R/G/B per material slot, coverage weighted, lossless RGB PNG, sample as data. AO plane 8 x 12 samples, distance 0.84 board or 1.45 side. Full canvas straight RGBA, untrimmed.",
+  "history": "First finish attempt stopped on tuple/JSON comparison prior to render (audit/ballista_finish.log). Corrected and rerun. finish and crystal_ids supersede beauty and mask passes, retaining AO on unchanged geometry/cameras. crystal_ids corrects all crystal material slots.",
+  "coordinate_system": "Untrimmed pixels from top left. X right, Y down. Keep static base fixed, rotate bow at pivot, rotate the local recoil vector and muzzle with bow. Turret on wall uses pivot as bearing centre, mount as lower attachment. Never draw flattened master over parts.",
+  "preview": "Offline PSD / FirstWave.png. Restore old gate area with mirrored bg_corridor and recover cell paper from Live_FirstWave. All 3 stations show pilot guns. Pivot to muzzle 82 / 100 / 82 px, base static, yaw aimed at sample enemy. Board canvas 132 px. No Godot capture or effects baked.",
+  "commands": [
+    "E:/blender/blender.exe -b --factory-startup --debug-cycles --python-exit-code 1 -P tools/art_bake/specimen.py -- \"E:/AntigravityDownloads/Runeline_FortressPilot\" \"E:/AntigravityDownloads/StudioKit\" mod_200201_ballista turret_200201_ballista",
+    "E:/blender/blender.exe -b --factory-startup --debug-cycles --python-exit-code 1 -P tools/art_bake/specimen.py -- \"E:/AntigravityDownloads/Runeline_FortressPilot\" \"E:/AntigravityDownloads/StudioKit\" fortress_whalebone_v1",
+    "E:/blender/blender.exe -b --factory-startup --debug-cycles --python-exit-code 1 -P tools/art_bake/specimen.py -- \"E:/AntigravityDownloads/Runeline_FortressPilot\" \"E:/AntigravityDownloads/StudioKit\" mod_200201_ballista turret_200201_ballista fortress_whalebone_v1 --retain-ao",
+    "E:/blender/blender.exe -b --factory-startup --debug-cycles --python-exit-code 1 -P tools/art_bake/specimen.py -- \"E:/AntigravityDownloads/Runeline_FortressPilot\" \"E:/AntigravityDownloads/StudioKit\" mod_200001_furnace",
+    "E:/blender/blender.exe -b --factory-startup --debug-cycles --python-exit-code 1 -P tools/art_bake/specimen.py -- \"E:/AntigravityDownloads/Runeline_FortressPilot\" \"E:/AntigravityDownloads/StudioKit\" mod_200101_prism",
+    "E:/blender/blender.exe -b --factory-startup --debug-cycles --python-exit-code 1 -P tools/art_bake/specimen.py -- \"E:/AntigravityDownloads/Runeline_FortressPilot\" \"E:/AntigravityDownloads/StudioKit\" mod_200001_furnace mod_200101_prism --retain-ao",
+    "E:/AntigravityDownloads/StudioKit/py311/python.exe -B -X utf8 tools/art_bake/plates.py ..",
+    "E:/AntigravityDownloads/StudioKit/py311/python.exe -B -X utf8 tools/art_bake/verify.py ..",
+    "E:/AntigravityDownloads/StudioKit/py311/python.exe -B -X utf8 tools/art_bake/proof.py .. E:/AntigravityDownloads/Runeline_DeepDive/frames/Live_FirstWave.png"
+  ],
+  "logs": [
+    {
+      "path": "audit/ballista.log",
+      "bytes": 391012,
+      "sha256": "93ef338f38e926474cf9b96ba04c8cbc373d47638b7809cbd585aaea78b41af4",
+      "optix_passes": 10
+    },
+    {
+      "path": "audit/bastion.log",
+      "bytes": 172576,
+      "sha256": "0ffcb2568b8488f6a9d7d8dd44e18f7004dc1e31166cd492bd9c97527db29d20",
+      "optix_passes": 3
+    },
+    {
+      "path": "audit/finish.log",
+      "bytes": 427972,
+      "sha256": "0da4ecc0a29a786a1cb94c3818b9e9ed34d442f7a6736069b4f4b646f762aca6",
+      "optix_passes": 10
+    },
+    {
+      "path": "audit/furnace.log",
+      "bytes": 424312,
+      "sha256": "c1d069e9295119fc821347f0b1d165e3ff9e9ddf16c0e642b2b8f6699f89cd60",
+      "optix_passes": 11
+    },
+    {
+      "path": "audit/prism.log",
+      "bytes": 181642,
+      "sha256": "a961a22e6ec8cee2857ee307593c2063776ec4580b998d20936c496390ce9661",
+      "optix_passes": 5
+    },
+    {
+      "path": "audit/crystal_ids.log",
+      "bytes": 529600,
+      "sha256": "d3294d780246ffed5e193faf2f27434da14556341396928be4a4c8b911154677",
+      "optix_passes": 14
+    }
+  ],
+  "scenes": [
+    {
+      "asset_id": "mod_200201_ballista",
+      "canvas_size": [
+        512,
+        512
+      ],
+      "camera": {
+        "pitch": 35,
+        "yaw": 18,
+        "projection": "ORTHO",
+        "ortho_scale": 5.856274604797363,
+        "lens_mm": 232.69961547851562,
+        "shift": [
+          0.07909560948610306,
+          -0.01956283114850521
+        ]
+      },
+      "sockets": {
+        "pivot": [
+          182.243,
+          252.183
+        ],
+        "muzzle": [
+          447.487,
+          202.75
+        ],
+        "mount": [
+          215.503,
+          356.99
+        ]
+      },
+      "parts": [
+        {
+          "id": "base",
+          "motion": "static",
+          "pivot": [
+            215.503,
+            356.99
+          ],
+          "parent": "",
+          "z_index": 0
+        },
+        {
+          "id": "bow",
+          "motion": "aim_recoil",
+          "pivot": [
+            182.243,
+            252.183
+          ],
+          "parent": "base",
+          "z_index": 1
+        }
+      ],
+      "blender": "5.3.0",
+      "build": "02f0899d78e3",
+      "cycles": [
+        [
+          "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "OPTIX"
+        ]
+      ],
+      "objects": 240,
+      "samples": 32
+    },
+    {
+      "asset_id": "turret_200201_ballista",
+      "canvas_size": [
+        512,
+        512
+      ],
+      "camera": {
+        "pitch": 4,
+        "yaw": 0,
+        "projection": "PERSP",
+        "ortho_scale": 5.0,
+        "lens_mm": 242.81063842773438,
+        "shift": [
+          0.10346542298793793,
+          -0.014966646209359169
+        ]
+      },
+      "sockets": {
+        "pivot": [
+          162.399,
+          248.337
+        ],
+        "muzzle": [
+          486.4,
+          248.337
+        ],
+        "mount": [
+          162.429,
+          284.786
+        ]
+      },
+      "parts": [
+        {
+          "id": "base",
+          "motion": "static",
+          "pivot": [
+            162.429,
+            284.786
+          ],
+          "parent": "",
+          "z_index": 0
+        },
+        {
+          "id": "bow",
+          "motion": "aim_recoil",
+          "pivot": [
+            162.399,
+            248.337
+          ],
+          "parent": "base",
+          "z_index": 1
+        }
+      ],
+      "blender": "5.3.0",
+      "build": "02f0899d78e3",
+      "cycles": [
+        [
+          "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "OPTIX"
+        ]
+      ],
+      "objects": 201,
+      "samples": 32
+    },
+    {
+      "asset_id": "fortress_whalebone_v1",
+      "canvas_size": [
+        1024,
+        1024
+      ],
+      "camera": {
+        "pitch": 4,
+        "yaw": 4,
+        "projection": "PERSP",
+        "ortho_scale": 5.0,
+        "lens_mm": 168.75,
+        "shift": [
+          0.0,
+          0.0
+        ]
+      },
+      "sockets": {
+        "mount_0": [
+          222.0,
+          337.92
+        ],
+        "mount_1": [
+          222.0,
+          573.44
+        ],
+        "mount_2": [
+          222.0,
+          808.96
+        ],
+        "pivot": [
+          222.0,
+          573.44
+        ],
+        "exhaust_valve": [
+          103.083,
+          20.802
+        ]
+      },
+      "parts": [
+        {
+          "id": "bastion",
+          "motion": "static",
+          "pivot": [
+            222.0,
+            573.44
+          ],
+          "parent": "",
+          "z_index": 0
+        }
+      ],
+      "blender": "5.3.0",
+      "build": "02f0899d78e3",
+      "cycles": [
+        [
+          "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "OPTIX"
+        ]
+      ],
+      "objects": 364,
+      "samples": 40
+    },
+    {
+      "asset_id": "mod_200001_furnace",
+      "canvas_size": [
+        512,
+        512
+      ],
+      "camera": {
+        "pitch": 35,
+        "yaw": 18,
+        "projection": "ORTHO",
+        "ortho_scale": 5.707662582397461,
+        "lens_mm": 232.69961547851562,
+        "shift": [
+          -2.5063002340175444e-07,
+          0.0024314452894032
+        ]
+      },
+      "sockets": {
+        "pivot": [
+          256.0,
+          199.93
+        ],
+        "core": [
+          256.0,
+          199.93
+        ],
+        "mount": [
+          256.0,
+          368.422
+        ],
+        "feed": [
+          256.0,
+          301.187
+        ]
+      },
+      "parts": [
+        {
+          "id": "base",
+          "motion": "static",
+          "pivot": [
+            256.0,
+            373.345
+          ],
+          "parent": "",
+          "z_index": 0
+        },
+        {
+          "id": "ring_1",
+          "motion": "rotate_cw",
+          "pivot": [
+            256.0,
+            199.93
+          ],
+          "parent": "base",
+          "z_index": 1
+        },
+        {
+          "id": "ring_2",
+          "motion": "rotate_ccw",
+          "pivot": [
+            256.0,
+            199.93
+          ],
+          "parent": "base",
+          "z_index": 2
+        },
+        {
+          "id": "core",
+          "motion": "breathe",
+          "pivot": [
+            256.0,
+            199.93
+          ],
+          "parent": "base",
+          "z_index": 3
+        },
+        {
+          "id": "ring_3",
+          "motion": "rotate_cw",
+          "pivot": [
+            256.0,
+            199.93
+          ],
+          "parent": "base",
+          "z_index": 4
+        }
+      ],
+      "blender": "5.3.0",
+      "build": "02f0899d78e3",
+      "cycles": [
+        [
+          "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "OPTIX"
+        ]
+      ],
+      "objects": 217,
+      "samples": 32
+    },
+    {
+      "asset_id": "mod_200101_prism",
+      "canvas_size": [
+        512,
+        512
+      ],
+      "camera": {
+        "pitch": 35,
+        "yaw": 18,
+        "projection": "ORTHO",
+        "ortho_scale": 4.846041202545166,
+        "lens_mm": 232.69961547851562,
+        "shift": [
+          -3.074914332046319e-07,
+          -0.03753779083490372
+        ]
+      },
+      "sockets": {
+        "pivot": [
+          256.0,
+          189.181
+        ],
+        "mount": [
+          256.0,
+          370.581
+        ],
+        "focus": [
+          256.0,
+          65.679
+        ],
+        "output": [
+          335.514,
+          190.682
+        ]
+      },
+      "parts": [
+        {
+          "id": "base",
+          "motion": "static",
+          "pivot": [
+            256.0,
+            373.524
+          ],
+          "parent": "",
+          "z_index": 0
+        },
+        {
+          "id": "crystal",
+          "motion": "deflect",
+          "pivot": [
+            256.0,
+            189.181
+          ],
+          "parent": "base",
+          "z_index": 1
+        }
+      ],
+      "blender": "5.3.0",
+      "build": "02f0899d78e3",
+      "cycles": [
+        [
+          "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "OPTIX"
+        ]
+      ],
+      "objects": 195,
+      "samples": 32
+    }
+  ],
+  "local_sources": [
+    {
+      "path": "source/FirstWave.psd",
+      "bytes": 6462082,
+      "sha256": "6a92c0d3f25d7fd0b3df499dc87485a01284f4a557e871c3898cbbc6c0c4b8c3"
+    },
+    {
+      "path": "source/fortress_whalebone_v1.blend",
+      "bytes": 277813,
+      "sha256": "50f36329c084e76d80fb9762d2729c4a71a3d0dab45e0b5ac6ed9042fde2cb10"
+    },
+    {
+      "path": "source/fortress_whalebone_v1.psd",
+      "bytes": 5332646,
+      "sha256": "ed9b93658084e9814b6b5026d08eacf7f1faeffd7988ea1495469a59aec9b3cb"
+    },
+    {
+      "path": "source/mod_200001_furnace.blend",
+      "bytes": 259239,
+      "sha256": "c78b06445407109220f019997eacf773be5a292f2aa8f8bf2b514b0b1909d2e5"
+    },
+    {
+      "path": "source/mod_200001_furnace.psd",
+      "bytes": 1459746,
+      "sha256": "b4cf675a94bf4d7ef792ae8a457148c516d42ef5f59168e7d63f325aaf85d228"
+    },
+    {
+      "path": "source/mod_200101_prism.blend",
+      "bytes": 242501,
+      "sha256": "507a69023b7cb274e516841bb8d8bc9968492656ef7e9c23a48d3ba49b708231"
+    },
+    {
+      "path": "source/mod_200101_prism.psd",
+      "bytes": 1384366,
+      "sha256": "d721ed6a5dbb62314a6c42a579315950f6f75b8a46702b244bace8923634790f"
+    },
+    {
+      "path": "source/mod_200201_ballista.blend",
+      "bytes": 254198,
+      "sha256": "1b0d3394311afdfd32acfcefda0991c0535729acef4f0bc3a5568a0b0ad0ad4c"
+    },
+    {
+      "path": "source/mod_200201_ballista.psd",
+      "bytes": 1343870,
+      "sha256": "d3f000eda06b040ff73836f307463bcd2c3678ce795a8b4b3611f2ef7921a4c2"
+    },
+    {
+      "path": "source/turret_200201_ballista.blend",
+      "bytes": 224833,
+      "sha256": "17018dd2e577e67c984f330ed61d37b5163bcb6264ff1fce5298f6606d624743"
+    },
+    {
+      "path": "source/turret_200201_ballista.psd",
+      "bytes": 1400710,
+      "sha256": "86c524dc0e1c0b37aa6fb61e75c3bc536b07cee5aa223c87fbb45421cd315d5c"
+    }
+  ],
+  "verification": {
+    "mod_200201_ballista": {
+      "bbox": [
+        64,
+        92,
+        448,
+        421
+      ],
+      "occupancy": 0.75,
+      "RGB_pixels": [
+        6881,
+        17517,
+        3046
+      ],
+      "part_count": 2,
+      "exposed_shadow_px": 11922,
+      "sha256": "3fe833a50e860d50aa5542bdcce14e089bc573622f9c17b14f49e2a969c4655c"
+    },
+    "turret_200201_ballista": {
+      "bbox": [
+        25,
+        32,
+        487,
+        480
+      ],
+      "occupancy": 0.90234375,
+      "RGB_pixels": [
+        6155,
+        14503,
+        2882
+      ],
+      "part_count": 2,
+      "exposed_shadow_px": 56684,
+      "sha256": "e584f709a57f72ce4272ea1cf98d473244157875b2b9d0be5beef9f48cecd9f0"
+    },
+    "fortress_whalebone_v1": {
+      "bbox": [
+        3,
+        19,
+        380,
+        1010
+      ],
+      "occupancy": 0.9677734375,
+      "RGB_pixels": [
+        22461,
+        40161,
+        3733
+      ],
+      "part_count": 1,
+      "exposed_shadow_px": 97753,
+      "sha256": "a19df06ef636eed6e796d94be9dd5548d28ed0b7f441738cdf283292a3c8b2d3"
+    },
+    "mod_200001_furnace": {
+      "bbox": [
+        120,
+        64,
+        392,
+        449
+      ],
+      "occupancy": 0.751953125,
+      "RGB_pixels": [
+        13389,
+        21774,
+        4336
+      ],
+      "part_count": 5,
+      "exposed_shadow_px": 16233,
+      "sha256": "89d7f9032fe7f2d5d9ad60b8a29303b62d1f847981e9f87c273e940800d105ed"
+    },
+    "mod_200101_prism": {
+      "bbox": [
+        105,
+        64,
+        407,
+        449
+      ],
+      "occupancy": 0.751953125,
+      "RGB_pixels": [
+        22843,
+        25108,
+        6192
+      ],
+      "part_count": 2,
+      "exposed_shadow_px": 19789,
+      "sha256": "fb7e2bb209dd70fffff1677bbbca0382627b9f7c423bc25c738342cbb46fb57c"
+    }
+  },
+  "files": [
+    {
+      "path": "assets/fortress/fortress_whalebone_v1.json",
+      "bytes": 1788,
+      "sha256": "0af673b19963eb55e204ae0aa0d11bb678c81abeb48a6c8d81dc413c48cee89b"
+    },
+    {
+      "path": "assets/fortress/fortress_whalebone_v1.png",
+      "bytes": 496242,
+      "sha256": "a19df06ef636eed6e796d94be9dd5548d28ed0b7f441738cdf283292a3c8b2d3"
+    },
+    {
+      "path": "assets/fortress/fortress_whalebone_v1_mask.png",
+      "bytes": 50930,
+      "sha256": "3cef020e10393e33450091164e98009135dea51085f2b812aa9e2b6079bc7435"
+    },
+    {
+      "path": "assets/fortress/fortress_whalebone_v1_shadow.png",
+      "bytes": 94245,
+      "sha256": "c795daacb9fa300d121fc677cbd0932198f25a5092492d21456d9bf1124d25ae"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace.json",
+      "bytes": 3057,
+      "sha256": "4cb920c90daf471074f58f205c2e3757d794d2a16ea57d93c58137bc66900a99"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace.png",
+      "bytes": 177488,
+      "sha256": "89d7f9032fe7f2d5d9ad60b8a29303b62d1f847981e9f87c273e940800d105ed"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__base.png",
+      "bytes": 102752,
+      "sha256": "b13044ce8d4fceaee48bdaea621be51075f023b55d25327a71b4c6ecb221ef30"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__base_mask.png",
+      "bytes": 13580,
+      "sha256": "4b42139d9f54ad71e6540b0f553ddee312f108d89e520d35853d29dc52987aca"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__core.png",
+      "bytes": 17609,
+      "sha256": "67d83df649f597a4db73109b63eaa555b5ff5828963306ac18db75ef1d95f7f3"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__core_mask.png",
+      "bytes": 2926,
+      "sha256": "351422b20de538142fc53c1386df60c5fd1f356716ca17edc2c7d1baa2277f5f"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__ring_1.png",
+      "bytes": 50757,
+      "sha256": "4b5ed406161ad81a79917a91c0fefd9c026bae68aea5b0c33a1549c6d2b4f686"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__ring_1_mask.png",
+      "bytes": 12740,
+      "sha256": "733277813a88f2bec4b2370735e2aae8a35ef46c3776ca28f8f6c2e3cfb6d2b4"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__ring_2.png",
+      "bytes": 29307,
+      "sha256": "47801ebf3b2348f7c355b73a667ec1d103d8f7ab3a549c31bcce319f02d74a7e"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__ring_2_mask.png",
+      "bytes": 5928,
+      "sha256": "1fe0d3ca524d1b5227f66e94ce43e3e57755636fd6119dccdf6a7c62f77d734c"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__ring_3.png",
+      "bytes": 16468,
+      "sha256": "dcd56a2fe99033cb485f3f92c72d6232faf2bf58f9df953dffde67d1ab89e6b5"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace__ring_3_mask.png",
+      "bytes": 3645,
+      "sha256": "c3bf8fed16bf0d4d47777575498877dbfdfecf7df15792419444622ea46348cd"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace_mask.png",
+      "bytes": 30949,
+      "sha256": "bca8cb73e7533486a98fd736d342544804194fe4b4b1a58f4e9919fa1f59c436"
+    },
+    {
+      "path": "assets/modules/mod_200001_furnace_shadow.png",
+      "bytes": 16971,
+      "sha256": "b1cab343e74461eabaa7d746ddd6e46df4c813bdee00e5915dc1893e5c6ce67a"
+    },
+    {
+      "path": "assets/modules/mod_200101_prism.json",
+      "bytes": 2042,
+      "sha256": "2cb1b5118cbebca69c1fc11f55b3552f2b1833af53f034dc0c255cd322a080ef"
+    },
+    {
+      "path": "assets/modules/mod_200101_prism.png",
+      "bytes": 183130,
+      "sha256": "fb7e2bb209dd70fffff1677bbbca0382627b9f7c423bc25c738342cbb46fb57c"
+    },
+    {
+      "path": "assets/modules/mod_200101_prism__base.png",
+      "bytes": 156845,
+      "sha256": "3fd3ca7da69f92a78e1afc3e191a26951a214db9197a3f3e4e92dbd881db0fc0"
+    },
+    {
+      "path": "assets/modules/mod_200101_prism__base_mask.png",
+      "bytes": 22714,
+      "sha256": "2075091d7cf9ed97f9591d70ac825d6b8ce5001a4934fcd9c6a31d7faa2cf3da"
+    },
+    {
+      "path": "assets/modules/mod_200101_prism__crystal.png",
+      "bytes": 33940,
+      "sha256": "ba9b7b74d33449188a33475ff9ca0e1e2aace35efb7ccc7e4aae9081e4ca18b6"
+    },
+    {
+      "path": "assets/modules/mod_200101_prism__crystal_mask.png",
+      "bytes": 4659,
+      "sha256": "ee16d4103c1419d289e831d594a240cb821fa87abf6dcf27d7bbac03453a8e20"
+    },
+    {
+      "path": "assets/modules/mod_200101_prism_mask.png",
+      "bytes": 24769,
+      "sha256": "683b4947957e9849c8b24e44c8f8d7abca92f3af7fe23731202a237f85f8b1d6"
+    },
+    {
+      "path": "assets/modules/mod_200101_prism_shadow.png",
+      "bytes": 19039,
+      "sha256": "afd0b59c559f7b1a604c7fdb053ee0bc96526b40952ee7bccfe7ba99386c3d7b"
+    },
+    {
+      "path": "assets/modules/mod_200201_ballista.json",
+      "bytes": 2055,
+      "sha256": "4e6fc03f28d90cc52e046c8311da4eaa8ab18a11eae2718db9897b382eb4bec1"
+    },
+    {
+      "path": "assets/modules/mod_200201_ballista.png",
+      "bytes": 152111,
+      "sha256": "3fe833a50e860d50aa5542bdcce14e089bc573622f9c17b14f49e2a969c4655c"
+    },
+    {
+      "path": "assets/modules/mod_200201_ballista__base.png",
+      "bytes": 61669,
+      "sha256": "5eee8e77d1ec5be20b13a680518f24b36b306b9bdd86a1c38cc52f727e1986ea"
+    },
+    {
+      "path": "assets/modules/mod_200201_ballista__base_mask.png",
+      "bytes": 9527,
+      "sha256": "6546e615894e20b7c74dce2bbfe9beda9b8298820e12c2566d5b546d46e62bf8"
+    },
+    {
+      "path": "assets/modules/mod_200201_ballista__bow.png",
+      "bytes": 110970,
+      "sha256": "b153b2d33d0aca05a40a37261c2cf0cdb327906a7a1b1316cf8ea0e245f27b2a"
+    },
+    {
+      "path": "assets/modules/mod_200201_ballista__bow_mask.png",
+      "bytes": 18533,
+      "sha256": "74287dfcd326bc28fdfc71fc8a129d43a018f555634a631d9ad7999e1918db10"
+    },
+    {
+      "path": "assets/modules/mod_200201_ballista_mask.png",
+      "bytes": 24869,
+      "sha256": "ddc07d9761175ef6f0ee62dccd036bd7040abeab4fa6194d8538a5368cecc41c"
+    },
+    {
+      "path": "assets/modules/mod_200201_ballista_shadow.png",
+      "bytes": 14708,
+      "sha256": "ef7fd4ad29446521fb673c5382c8c97ee1d4c3627f8b660f4ef3a9926a0e8fea"
+    },
+    {
+      "path": "assets/modules/turret_200201_ballista.json",
+      "bytes": 2058,
+      "sha256": "cbd6085c0478eff36a51754a9a2f24c3749da36e9d797a10736f0af453cb6589"
+    },
+    {
+      "path": "assets/modules/turret_200201_ballista.png",
+      "bytes": 150600,
+      "sha256": "e584f709a57f72ce4272ea1cf98d473244157875b2b9d0be5beef9f48cecd9f0"
+    },
+    {
+      "path": "assets/modules/turret_200201_ballista__base.png",
+      "bytes": 27987,
+      "sha256": "4fe1b88e8a69610c168f58ed4bc2e3bea0eeb0e51998501ba173d93a4dec2d6d"
+    },
+    {
+      "path": "assets/modules/turret_200201_ballista__base_mask.png",
+      "bytes": 3724,
+      "sha256": "95ae9a081fbf55dcb65cb9aa5cffb782d53bde43a5fcb6be7a11a3acae2a969d"
+    },
+    {
+      "path": "assets/modules/turret_200201_ballista__bow.png",
+      "bytes": 137609,
+      "sha256": "d51f52d99bdf880ac66d96a99be480b5b34c944b8ccdf9d00fec3e97508272cd"
+    },
+    {
+      "path": "assets/modules/turret_200201_ballista__bow_mask.png",
+      "bytes": 19878,
+      "sha256": "1cd421c299695ef84d75faaef36d4665ba88e3db5bfa6a277d71a20c134b617f"
+    },
+    {
+      "path": "assets/modules/turret_200201_ballista_mask.png",
+      "bytes": 20949,
+      "sha256": "c623a127bcea7ac7c667d51236136e5ae7cea80a07532ff1017f0a73afe6a80a"
+    },
+    {
+      "path": "assets/modules/turret_200201_ballista_shadow.png",
+      "bytes": 39556,
+      "sha256": "52a33a99e3651e240391a2affc27f063ace74114268bd5d38deedd3de77dab31"
+    }
+  ],
+  "runtime_bytes": 2371323
+}
