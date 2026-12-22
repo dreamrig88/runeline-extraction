@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M5; last_updated=2026-12-21 -->
+<!-- state-meta: current_milestone=M5; last_updated=2026-12-23 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -12,7 +12,8 @@
 
 ## 2. 最近已完成事项
 
-- **2026-12-21（M5 进入深渊演出 · 本地待制作人终验）**　AI Studio #2 由 Antigravity 交付构图、金砂和交接意见，Codex 完成 Windows 16∶9 新开局的版画鲸近景、金砂开阵与实机接入。2.8 秒声画，约第 43 帧进入准备，第 75 帧前撤去遮罩并交还操作。支持跳过，继续存档、减弱动效、资源缺失及其他平台保留旧入口。四幅锁定图、玩法、数值、契约和存档版本未改。通过 20 项 Python 测试、89 项 Godot 单测及 9 道门禁。独立分支 `feat/m5-deep-dive-shot`，交付目录 `Runeline_DeepDive`。下一步由制作人用 `Windows/Play_Fresh.cmd` 检查转场时长、金砂份量及首次布阵导向，尚未合并或发布。
+- **2026-12-23（局内美术重构立项 & 新版分工生效）**　制作人拍板聚焦 PC 端，认可新版分工（Codex 独占 `assets/fortress/`、`assets/modules/`、`tools/art_bake/` 及 `sim/`/`tests/`/`tools/balance/`；Antigravity 独占 `ui/`/`scenes/`/实时 Shader/加载器/台账与发布），锁定 **A（古典精密机械）+ B（深渊鲸骨/星盘/晶石/铭文）融合 + C 城防骨架**、「具有真实光影的精致微缩模型」与「巨鲸遗骸移动要塞城墙」，并要求充分运用本机军火库（Blender 5.3 / AE 24.2.1 / ComfyUI / `psd-tools` / StudioKit），禁用纯代码占位充当最终美术。已冻结 `docs/contracts/visual_asset_v1.md`，正在派单首批试点（城墙一段 + 裂空弩炮样件 + 灵石炉 + 聚灵棱镜）并搭建 Godot 实时读取与三炮位联动代码。
+- **2026-12-21（桌面 Web 完整版上线 `73ad361` / `gh-pages` `13fa37f`）**　已放开桌面 Web 端 2.80s 鲸下潜演出（含 `继续深渊` 恢复战局）并给 `index.pck` 增加按字节大小的 `?v=` 防缓存参数。9/9 门禁与 1280×720 浏览器 WebGL2 实测通过。
 
 - **2026-12-20（M5 体验打磨 · 本地分支）**　制作人授权 Codex 本轮负责表现层。落格前可见火力与带出代价，备战可撤销最近一步。深潜写清账面估值和下个信标。战时帮助暂停，过载可按住预览、滑开取消。首局、奖励、扩阵、战斗布局及归航与失守复盘已联调。新增减弱震动与闪光选项。未更改数值表、契约、存档版本或锁定原画。
 - **验证**　20 项 Python 测试、Godot 4.7.2 九道检查通过，含 89 项单测。使用隔离存档在 1280×720、390×844、844×390 桌面窗口检查界面。固定 W2 三倍速样本中消散粒子峰值 380 → 137，末帧城门均为 76。尚未做手机真机或 WebGL 2 复测。未推送或发布。
@@ -54,5 +55,5 @@
 ## 4. 长期有效关键决议
 
 - **先测后拆、水位线只减不增**：`Main.gd ≤ 850`、`CombatStage.gd ≤ 520`、`RuneGridBoard.gd ≤ 450`，所有新建 `.gd ≤ 450`。
-- **严守目录独占区**：`sim/`、`tests/`、`tools/balance/` 归 Codex；表现层/配表/资产/工具归 Antigravity；`contracts/` 双 AI 共审。
+- **严守目录独占区**：Codex 独占 `sim/`、`tests/`、`tools/balance/` 与离线美术区 `assets/fortress/`、`assets/modules/`、`tools/art_bake/`；Antigravity 独占 `ui/`、`scenes/`、Godot 实时 Shader、`assets/ASSET_MANIFEST.json`、`platform/`、`export_presets.cfg` 与集成发布；`contracts/`、`data/` 默认冻结双审。
 - **严禁混用旧美术**：所有视觉改动只准延续 `klein-editorial-snow-v3`，严禁触碰 `tools/_legacy_archive/` 内的淘汰脚本。

@@ -23,16 +23,17 @@
 ## 3. 协作角色与目录物理独占边界（铁律）
 
 - **制作人（人类）**：立项方向、任务卡/方案拍板与版本实机终审验收。
-- **Antigravity**：总控架构、里程碑账本、策划文档、表现层 UI/视觉/音频、资产台账、工具链与发布。
-- **Codex**：纯确定性仿真内核、单测、回放校验与蒙特卡洛数值压测。
+- **Antigravity**：总控统筹、里程碑账本、全部 Godot 实时表现/集成代码（`ui/`/`scenes/`/Shader/加载器/联动/状态机）、全局资产台账 `assets/ASSET_MANIFEST.json`、导出发布与自动化验收。
+- **Codex**：离线重美术资产生产（Blender 5.3 / AE 24.2.1 / ComfyUI / `psd-tools` / StudioKit 溯源）、单件 `visual_asset_v1` 契约 JSON，以及 `sim/`、`tests/`、`tools/balance/` 确定性内核维护。
 
 | 目录 / 文件 | 独占写入方 | 硬约束摘要 |
 | :--- | :--- | :--- |
 | `sim/` | **Codex 独占** | 纯 `RefCounted` 确定性内核，严禁 `Node`/`SceneTree`/浮点业务计算 |
 | `tests/`、`tools/balance/` | **Codex 独占** | 确定性单测、回放哈希与蒙特卡洛数值压测 |
-| `scenes/`、`ui/` | **Antigravity 独占** | 表现层无玩法规则状态；`.tscn` 单写；`.uid` 成对提交 |
-| `assets/`、`data/`、`platform/`、`docs/`、`.agents/` | **Antigravity 独占** | 资产须登记 `assets/ASSET_MANIFEST.json`；里程碑维护于 `ROADMAP.md`/`STATE.md` |
-| `tools/`（不含 `tools/balance/`） | **Antigravity 独占** | 现行仅允许 6 个已登记生成器与校验/发布工具；`_legacy_archive/` 严禁运行 |
+| `assets/fortress/`、`assets/modules/`、`tools/art_bake/` | **Codex 独占** | 离线 3D/AE 烘焙成品、贴图、图集、单件 `visual_asset_v1` JSON 与溯源清单 |
+| `scenes/`、`ui/` | **Antigravity 独占** | 表现层无玩法规则状态；实时 Shader/加载器/联动/状态机；`.tscn` 单写；`.uid` 成对提交 |
+| `assets/`（除 `fortress/`、`modules/`）、`data/`、`platform/`、`docs/`、`.agents/` | **Antigravity 独占** | 统一维护 `assets/ASSET_MANIFEST.json` 与 `.import`；里程碑维护于 `ROADMAP.md`/`STATE.md` |
+| `tools/`（不含 `tools/balance/`、`tools/art_bake/`） | **Antigravity 独占** | 现行仅允许已登记生成器与校验/发布工具；`_legacy_archive/` 严禁运行 |
 | `AGENTS.md`、`CLAUDE.md` | **Antigravity 维护** | 变更版本或里程碑时同步更新，受 `check_project.py` 防漂移强检 |
 | `contracts/` | **双 AI 共同审阅** | 冻结 Command/Event/Save 契约；变更须生产方、消费方、样例、单测同步 |
 

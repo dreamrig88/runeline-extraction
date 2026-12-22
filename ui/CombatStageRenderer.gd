@@ -109,6 +109,20 @@ static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	var anim_time: float = float(s["anim_time"])
 
 	var shake: Vector2 = s.current_shake
+	var assets: VisualAssetRegistry = s.get("visual_assets", null)
+	if assets != null and assets.has_fortress("fortress_whalebone_v1"):
+		var wall_rec := assets.get_fortress("fortress_whalebone_v1")
+		var wall_tex: Texture2D = wall_rec.get("albedo", null)
+		if wall_tex != null:
+			canvas.draw_set_transform(shake, 0, Vector2.ONE)
+			var wall_w := maxf(sz.x - floorf(sz.x * gate_face_ratio) + 36.0, sz.y * (float(wall_tex.get_width()) / maxf(1.0, float(wall_tex.get_height()))))
+			var wall_shadow: Texture2D = wall_rec.get("shadow", null)
+			if wall_shadow != null:
+				canvas.draw_texture_rect(wall_shadow, Rect2(0.0, 0.0, wall_w, sz.y), false, Color(1, 1, 1, 0.72))
+			canvas.draw_texture_rect(wall_tex, Rect2(0.0, 0.0, wall_w, sz.y), false)
+			for slot in [0, 2, 1]:
+				draw_scifi_laser_turret(canvas, slot, slot == 1, s)
+			return
 	canvas.draw_set_transform(shake + Vector2(sz.x, 0), 0, Vector2(-1, 1))
 	var gx := floorf(sz.x * gate_face_ratio)
 	var gw := sz.x - gx
@@ -238,8 +252,27 @@ static func draw_scifi_laser_turret(canvas: Control, slot: int, is_heavy: bool, 
 		canvas.draw_line(piv + bearing * r, piv + bearing * (r - 5), Color.WHITE)
 	var direction := Vector2.from_angle(angle)
 	var base := current_shake + piv - direction * recoil
-	canvas.draw_set_transform(base, angle + 0.91, Vector2.ONE * length / 295.0)
-	canvas.draw_texture_rect(RAILGUN, Rect2(-141, -269, 384, 384), false)
+	var drew_custom := false
+	var assets: VisualAssetRegistry = s.get("visual_assets", null)
+	var slot_weapons: Array = s.get("slot_weapons", [])
+	if assets != null and slot < slot_weapons.size():
+		var winfo: Dictionary = slot_weapons[slot]
+		var mid := int(winfo.get("module_id", 0))
+		var rec: Dictionary = assets.get_module(mid, "turret") if mid > 0 else {}
+		if not rec.is_empty():
+			var tex: Texture2D = rec.get("albedo", null)
+			var csz: Vector2 = rec.get("canvas_size", Vector2(512, 512))
+			var tpiv: Vector2 = rec.get("pivot", csz * 0.5)
+			var sockets: Dictionary = rec.get("sockets", {})
+			var muz: Vector2 = sockets.get("muzzle", Vector2(csz.x * 0.88, tpiv.y))
+			var barrel_px := maxf(48.0, muz.distance_to(tpiv))
+			var scale_f := length / barrel_px
+			canvas.draw_set_transform(base, angle, Vector2.ONE * scale_f)
+			canvas.draw_texture_rect(tex, Rect2(-tpiv, csz), false)
+			drew_custom = true
+	if not drew_custom:
+		canvas.draw_set_transform(base, angle + 0.91, Vector2.ONE * length / 295.0)
+		canvas.draw_texture_rect(RAILGUN, Rect2(-141, -269, 384, 384), false)
 	canvas.draw_set_transform(base, angle, Vector2.ONE)
 	canvas.draw_line(Vector2(13, 0), Vector2(length, 0), Color(blue, 0.42 + 0.4 * charge), 4.5, true)
 	canvas.draw_line(Vector2(17, 0), Vector2(length, 0), Color.WHITE, 1.6, true)

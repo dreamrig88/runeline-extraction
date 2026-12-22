@@ -16,6 +16,9 @@ var _boosts := {}
 var _boss_id := 400010
 var _signal := 0.0
 var _vfx := CombatVfxSystem.new()
+var _visual_assets := VisualAssetRegistry.new()
+var _slot_weapons: Array[Dictionary] = []
+var _turret_states: Array[ModuleVisualState] = [ModuleVisualState.new(), ModuleVisualState.new(), ModuleVisualState.new()]
 
 var _muzzle_recoil: PackedFloat32Array = [0.0, 0.0, 0.0]
 var _muzzle_angle: PackedFloat32Array = [0.0, 0.0, 0.0]
@@ -104,6 +107,8 @@ func reset_stage() -> void:
 	_hitstop_cooldown = 0.0
 	_hitstop_peak = 0.0
 	_current_shake = Vector2.ZERO
+	for ts in _turret_states:
+		ts.reset()
 	queue_redraw()
 
 func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
@@ -123,6 +128,9 @@ func sync_links(links: Array, snapshot: Dictionary) -> void:
 	for link in links:
 		if link.kind == "BUFF_TURRET":
 			_boosts[link.to_cell] = _boosts.get(link.to_cell, 0) + 1
+	_slot_weapons = FortressTurretMapper.derive_slots(snapshot, links)
+	for slot in range(mini(3, _slot_weapons.size())):
+		_turret_states[slot].set_active(bool(_slot_weapons[slot].get("active", false)), _vfx.reduced_motion)
 
 func preview_branch(cells: Array) -> void:
 	ascent.preview_branch(cells)
@@ -209,6 +217,8 @@ func apply_events(events: Array) -> void:
 			"EVT_OVERLOAD_TRIGGERED":
 				_trigger_hitstop(0.054, 0.14)
 				_vfx.add_kick(Vector2(-47, -8), 3.4, 0.18)
+				for ts in _turret_states:
+					ts.trigger_gold(1.0, _vfx.reduced_motion)
 			"EVT_ENEMY_SPAWNED":
 				_track_enemy(p)
 			"EVT_TURRET_FIRED":
@@ -276,6 +286,7 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		_muzzle_angle[slot] = clampf(atan2(dvec.y, dvec.x), -0.46, 0.46)
 
 	_muzzle_recoil[slot] = 0.32 if _vfx.reduced_motion else 1.0
+	_turret_states[slot].trigger_fire(_vfx.reduced_motion)
 	var src := _turret_tip(slot)
 	_muzzle_charge[slot] = 0.15
 	var chain_pts: Array[Vector2] = [src]
@@ -356,6 +367,7 @@ func _process(delta: float) -> void:
 		if _muzzle_recoil[s] > 0.0:
 			_muzzle_recoil[s] = maxf(0.0, _muzzle_recoil[s] - eff_delta * 4.8)
 		_muzzle_charge[s] = minf(1.0, _muzzle_charge[s] + eff_delta * 1.45)
+		_turret_states[s].step(eff_delta, _vfx.reduced_motion)
 
 	if _wall_flash > 0.0: _wall_flash = maxf(0.0, _wall_flash - delta)
 	if _wall_heal_flash > 0.0: _wall_heal_flash = maxf(0.0, _wall_heal_flash - eff_delta)
@@ -432,6 +444,7 @@ func _draw() -> void:
 		"wall_flash": _wall_flash, "wall_heal_flash": _wall_heal_flash, "gate_color": _gate_color(),
 		"current_shake": _current_shake, "anim_time": _anim_time, "charged_slots": ascent.charged_slots,
 		"preview_slots": ascent.preview_slots, "preview_risky": ascent.preview_risky,
+		"slot_weapons": _slot_weapons, "visual_assets": _visual_assets, "turret_states": _turret_states,
 	})
 	var ordered := _enemies.values()
 	ordered.sort_custom(func(a, b): return a.y_lane < b.y_lane)

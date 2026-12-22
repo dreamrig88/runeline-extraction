@@ -162,6 +162,7 @@
       "assets/shaders/home_ink_reveal.gdshader",
       "assets/shaders/home_signature.gdshader",
       "assets/shaders/metallic_plaque.gdshader",
+      "assets/shaders/miniature_module.gdshader",
       "assets/shaders/portal_match_cut.gdshader",
       "assets/shaders/snow_submersion.gdshader",
       "assets/shaders/ui_blur_backdrop.gdshader",
