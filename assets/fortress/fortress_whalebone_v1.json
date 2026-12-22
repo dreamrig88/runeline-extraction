@@ -1,0 +1,105 @@
+{
+  "schema_version": "visual_asset_v1",
+  "asset_id": "fortress_whalebone_v1",
+  "module_id": 0,
+  "variant": "default",
+  "asset_version": "1.0.0",
+  "canvas_size": [
+    1024,
+    1024
+  ],
+  "reference_size": [
+    1024,
+    1024
+  ],
+  "trim_rect": [
+    0,
+    0,
+    1024,
+    1024
+  ],
+  "atlas_rect": [
+    0,
+    0,
+    1024,
+    1024
+  ],
+  "pivot": [
+    222.0,
+    573.44
+  ],
+  "facing": [
+    1.0,
+    0.0
+  ],
+  "rotation_limit": [
+    0,
+    0
+  ],
+  "recoil_axis": [
+    -1.0,
+    -0.0
+  ],
+  "sockets": {
+    "mount_0": [
+      222.0,
+      337.92
+    ],
+    "mount_1": [
+      222.0,
+      573.44
+    ],
+    "mount_2": [
+      222.0,
+      808.96
+    ],
+    "pivot": [
+      222.0,
+      573.44
+    ],
+    "exhaust_valve": [
+      103.083,
+      20.802
+    ]
+  },
+  "parts": [
+    {
+      "id": "bastion",
+      "motion": "static",
+      "pivot": [
+        222.0,
+        573.44
+      ],
+      "parent": "",
+      "z_index": 0,
+      "textures": {
+        "albedo": "res://assets/fortress/fortress_whalebone_v1.png",
+        "mask": "res://assets/fortress/fortress_whalebone_v1_mask.png"
+      }
+    }
+  ],
+  "textures": {
+    "albedo": "res://assets/fortress/fortress_whalebone_v1.png",
+    "mask": "res://assets/fortress/fortress_whalebone_v1_mask.png",
+    "shadow": "res://assets/fortress/fortress_whalebone_v1_shadow.png"
+  },
+  "mask_channels": {
+    "r": "klein_energy",
+    "g": "metal_heat",
+    "b": "gilded_refine"
+  },
+  "alpha_mode": "straight",
+  "color_space": "srgb",
+  "states": [
+    "dormant",
+    "powered",
+    "active",
+    "recover"
+  ],
+  "fps": 30,
+  "frame_count": 1,
+  "loop": true,
+  "event_frames": {},
+  "path": "assets/fortress/fortress_whalebone_v1.png",
+  "sha256": "a19df06ef636eed6e796d94be9dd5548d28ed0b7f441738cdf283292a3c8b2d3"
+}

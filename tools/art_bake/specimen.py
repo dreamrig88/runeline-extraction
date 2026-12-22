@@ -6,6 +6,9 @@ from mathutils import Vector as V, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 
 out, kit, *ids = sys.argv[sys.argv.index("--")+1:]
+reuse_ao='--retain-ao' in ids
+if reuse_ao:
+    ids.remove('--retain-ao')
 out, kit = Path(out).resolve(), Path(kit).resolve()
 for sub in ('bakes','source','audit'):
     (out / sub).mkdir(exist_ok=True)
@@ -49,7 +52,7 @@ def finish(name, color, metallic, roughness, channel='', texture=None, power=0, 
         coord=node('TexCoord',-1280)
         coord.object=origin
         mapping=node('Mapping',-1070)
-        mapping.inputs['Scale'].default_value=(scale*.52,scale*.79,scale*.79)
+        mapping.inputs['Scale'].default_value=(scale*.045,scale*.067,scale*.067)
         tex=node('TexImage',-840)
         tex.image=bpy.data.images.load(str(kit/texture),check_existing=True)
         tex.projection='BOX'
@@ -58,13 +61,13 @@ def finish(name, color, metallic, roughness, channel='', texture=None, power=0, 
         link(mapping.outputs[0],tex.inputs[0])
         relief=node('Bump',-400,-340)
         relief.inputs['Strength'].default_value=.38
-        relief.inputs['Distance'].default_value=.025 if texture==GRAIN else .045
+        relief.inputs['Distance'].default_value=.016 if texture==GRAIN else .027
         link(tex.outputs[0],relief.inputs['Height'])
         link(relief.outputs[0],bs.inputs['Normal'])
         patina=node('ValToRGB',-450,120)
         ramp=patina.color_ramp
-        lo,hi=(.06,.58) if texture==GRAIN else (.46,.95)
-        for e,k,pos in zip(ramp.elements,(.41,1.16),(lo,hi)):
+        lo,hi={GRAIN:(.055,.65),PAPER:(.405,.718),FIBRE:(.174,.448)}[texture]
+        for e,k,pos in zip(ramp.elements,(.39,1.1),(lo,hi)):
             e.position=pos
             e.color=tuple(min(1,v*k) for v in c[:3])+(1,)
         link(tex.outputs[0],patina.inputs[0])
@@ -73,7 +76,7 @@ def finish(name, color, metallic, roughness, channel='', texture=None, power=0, 
 
 def palette():
     global bone,old,slate,ink,steel,brass,gold,blue,light,lapis,facet,ice,quartz
-    bone=finish('01 | Cetacean ivory','f1eee2',.06,.49,'',FIBRE,scale=.54)
+    bone=finish('01 | Cetacean ivory','e4e2d5',.025,.64,'',FIBRE,scale=.54)
     old=finish('02 | Fossil end grain','afa999',.14,.58,'',PAPER)
     slate=finish('03 | Cast graphite concrete','535868',.19,.72,'',PAPER,scale=.62)
     ink=finish('04 | Black enamel','15192a',.38,.35)
@@ -347,6 +350,290 @@ def ballista(turret):
         rod((2.01,s*.246,z),(2.25,0,z),.049,brass)
     return dict(pivot=pivot,muzzle=muzzle,mount=mount)
 
+def citadel():
+    # Back-project stage registration marks onto the actual mounting face of the revetment.
+    a=radians(4)
+    sight=V((sin(a)*cos(a),cos(a)*cos(a),-sin(a)))
+    right=V((cos(a),-sin(a),0))
+    up=right.cross(sight)
+    eye=-48*sight
+    def seat(y):
+        ray=48*sight-2.90*right+(5.12-y*10.24)*up
+        return eye+ray*((-.74-eye.y)/ray.y)
+    points={f'mount_{i}':seat(r) for i,r in enumerate((.33,.56,.79))}
+    points['pivot']=points['mount_1']
+    part('bastion','static',points['pivot'])
+    # Deep core / concrete foundation. A cutaway silhouette below the cranium.
+    plate([(-4.93,-4.81),(-4.93,3.51),(-4.6,4.12),(-3.68,3.87),(-3.35,3.29),
+           (-3.31,-3.6),(-2.45,-4.32),(-2.33,-4.87)],.12,.68,ink,.07)
+    plate([(-4.84,-4.83),(-4.87,-3.8),(-3.49,-3.53),(-2.38,-4.21),(-2.14,-4.84)],
+          -.32,.64,slate,.07)
+    for z in (-4.76,-4.46,-4.17):
+        box((-3.61,-.678,z),(2.21 if z<-4.2 else 1.94,.17,.15),steel,.025)
+    for i in range(4):
+        x=-4.67+i*.42
+        box((x,-.83,-4.45),(.29,.23,.63),ink,.04,(0,-.29,0))
+        box((x,-.97,-4.44),(.09,.05,.29),blue,.01,(0,-.29,0))
+    # Vertebral column. Fluted edges, transverse processes, threaded conduit.
+    for i in range(10):
+        z=-3.99+i*.807
+        plate([(-4.88,z-.16),(-4.83,z+.31),(-4.57,z+.4),(-4.30,z+.21),
+               (-4.34,z-.21),(-4.63,z-.34)],-.30,.44,old,.072)
+        fossil([((-4.4,-.36,z-.02),.19,.14),((-4.84,-.6,z+.09),.23,.16),
+                ((-4.90,-.67,z+.34),.104,.13),((-4.82,-.7,z+.6),.012,.02)],-Y)
+        box((-4.62,-.563,z),(.22,.096,.271),slate,.026)
+        drum((-4.62,-.62,z),.077,.055,brass,Y,n=6)
+    tube([(-4.24,-.63,-4.12),(-4.38,-.68,-3.56),(-4.36,-.68,2.80),(-4.15,-.61,3.65)],.123,ink)
+    tube([(-4.24,-.745,-4.12),(-4.38,-.795,-3.56),(-4.36,-.795,2.80),(-4.15,-.725,3.65)],.068,blue)
+    # Three cantilevered casemates and the curved rib cages bracing each deck.
+    for j in range(3):
+        mx,_,z=points[f'mount_{j}']
+        for x,r,mat in [(-4.07,.118,steel),(-3.83,.086,brass),(-3.54,.066,blue)]:
+            drum((x,-.31,z),r,2.43,mat)
+            for dz in (-.9,-.25,.4,.91):
+                drum((x,-.31,z+dz),r+.034,.093,ink)
+        def shield(coords,y,t,m,b=.03):
+            plate([(mx+u,z+v) for u,v in coords],y,t,m,b)
+        shield([(-1.31,.88),(-.8,1.04),(-.02,.93),(.43,.49),(.45,-.48),
+                (-.1,-.72),(-.9,-.68),(-1.18,-.46)],-.041,.76,slate,.055)
+        shield([(-1.08,.79),(-.6,.95),(-.05,.83),(.37,.44),(-.16,.23),(-.84,.26)],-.45,.21,ink)
+        shield([(-.78,.82),(-.22,.77),(.02,.56),(-.79,.55)],-.577,.079,steel,.018)
+        for n in range(6):
+            box((mx-.72+.092*n,-.642,z+.658),(.047,.06,.145),ink,.006,(0,.28,0))
+        # Recessed magazine and stepped deck.
+        for u,w,dz,m in [(-.42,1.67,-.61,steel),(-.33,1.73,-.731,ink),(-.34,1.63,-.829,brass)]:
+            box((mx+u,-.213,z+dz),(w,.89,.124),m,.026)
+        shield([(-1.31,-.75),(.34,-.75),(-.17,-1.03),(-1.02,-1.06)],-.215,.51,slate)
+        box((mx-.49,-.69,z-.743),(1.012,.042,.056),blue,.01)
+        # Brass lined wheel, blue insulator and hex key at the exact anchor.
+        c=V((mx,-.53,z))
+        for r,h,y,m,n in [(.645,.26,.084,ink,12),(.56,.15,-.045,steel,16),
+                          (.48,.092,-.116,ink,48),(.267,.078,-.163,brass,8),(.148,.021,-.199,ink,6)]:
+            drum(c+Y*y,r,h,m,-Y,.018,n)
+        ring=c-Y*.171
+        band(ring,.42,.055,.052,blue,-Y)
+        band(ring,.321,.028,.046,gold,-Y)
+        bolts(c-Y*.139,.511,12,.036,-Y,brass)
+        for i in range(6):
+            ang=i*pi/3
+            band(c-Y*.148,.579,.078,.121,brass if i%3==1 else slate,-Y,ang+.18,ang+.68)
+        # Whale rib blades form an arch from the spine to the underside of the gun deck.
+        for k in (0,1):
+            t=z-.21*k
+            seq=[(-4.58,.962,.134),(-4.39,.67,.257),(-4.31,.292,.209),(-4.14,-.19,.176),
+                 (-3.89,-.542,.151),(-3.47,-.853,.128),(-2.91,-.988,.087),(-2.51,-.863,.021)]
+            rib=[((x+.28*k,-.82+.234*k,t+dz+.62*k),w*(1 if not k else .66),w*.89) for x,dz,w in seq]
+            fossil(rib,-Y,bone if not k else old)
+        line=[(-4.41,-1.00,z+.64),(-4.32,-1.009,z+.27),(-4.14,-.982,z-.179),
+              (-3.89,-.972,z-.517),(-3.485,-.942,z-.804),(-2.97,-.904,z-.965)]
+        tube(line,.061,ink,True)
+        tube([V(v)-Y*.036 for v in line],.042,blue,True)
+        tube([V(v)-Y*.076+X*.012 for v in line],.009,ice,True)
+        for x,dz,r,d in [(-4.32,.31,.213,.23),(-3.96,-.438,.162,.77),(-3.34,-.877,.132,1.29)]:
+            axis=V((sin(d),0,-cos(d)))
+            drum((x,-.825,z+dz),r,.121,brass,axis)
+            drum((x,-.825,z+dz),r+.013,.04,gold,axis)
+        # Local service cap.
+        dial((-4.397,-1.018,z+.673),.222,-Y)
+        for i in range(3-j):
+            box((-3.99+.065*i,-.67,z+.85),(.038,.05,.17),gold,.006,(0,.23,0))
+    # Cetacean cranium, orbit, long rostrum and articulated jaw, baleen suspended in the gap.
+    skull=[((-4.87,-.21,3.18),.29,.25),((-4.60,-.29,3.43),.688,.52),
+           ((-4.11,-.296,3.78),.76,.542),((-3.55,-.31,3.785),.694,.56),
+           ((-3.11,-.30,3.667),.483,.434),((-2.75,-.28,3.604),.301,.36),
+           ((-2.37,-.27,3.438),.232,.279),((-1.79,-.22,3.13),.176,.205),
+           ((-1.30,-.166,2.764),.035,.083)]
+    fossil(skull,-Y)
+    plate([(-4.19,3.19),(-3.69,3.74),(-2.33,3.21),(-1.51,2.68),(-2.91,2.571),
+           (-3.65,2.73)],-.241,.295,ink)
+    fossil([((-4.33,-.51,3.39),.21,.17),((-3.94,-.45,2.92),.25,.23),
+            ((-3.59,-.425,2.61),.239,.214),((-2.93,-.452,2.55),.145,.175),
+            ((-2.04,-.41,2.57),.086,.109),((-1.378,-.228,2.751),.018,.028)],-Y)
+    for i in range(16):
+        t=i/15
+        x=-3.09+1.543*t
+        z=3.47-.45*t-.275*t*t
+        rod((x,-.479+.108*t,z),(x+.075,-.47+.112*t,2.665+.068*t),.039+.011*(1-t),
+            old if i%4 else brass,8,.005,.018)
+    fossil([((-4.62,-.658,3.91),.133,.105),((-4.04,-.795,4.19),.214,.16),
+            ((-3.58,-.812,4.094),.194,.153),((-2.81,-.663,3.608),.054,.076),
+            ((-2.22,-.571,3.273),.015,.035)],-Y)
+    for i in range(4):
+        x=-4.7+.189*i
+        plate([(x,3.58+i*.091),(x+.06,3.327+.099*i),(x+.16,3.697+.11*i)],
+              -.819,.085,slate,.011)
+    eye=V((-3.526,-.949,3.58))
+    drum(eye,.488,.134,old,-Y,n=12)
+    drum(eye-Y*.087,.431,.13,ink,-Y)
+    cog(eye-Y*.168,.373,.094,brass,-Y,28)
+    drum(eye-Y*.222,.262,.051,ink,-Y)
+    band(eye-Y*.252,.194,.047,.051,blue,-Y)
+    drum(eye-Y*.27,.117,.049,blue,-Y,n=8)
+    drum(eye-Y*.31,.057,.02,light,-Y,n=6)
+    tube([(-3.14,-.814,3.62),(-2.92,-.725,3.606),(-2.21,-.546,3.307),(-1.47,-.34,2.846)],.047,ink,True)
+    tube([(-3.14,-.852,3.62),(-2.92,-.763,3.606),(-2.21,-.584,3.307),(-1.47,-.378,2.846)],.028,blue,True)
+    # Exhaust stack with an independent top lip origin.
+    for i,(x,h) in enumerate([(-4.531,4.74),(-4.047,4.84),(-3.674,4.597)]):
+        r=.181 if i==1 else .109
+        drum((x,.065,h-.53),r,1.06,slate)
+        for dz,m in [(-.356,steel),(-.178,blue),(-.055,brass)]:
+            drum((x,.065,h+dz),r+.042,.081,m)
+        band((x,.065,h),r,.048,.082,ink)
+        if i==1: points['exhaust_valve']=V((x,.065,h+.042))
+    return points
+
+def jewel(center,steps,n,phase,colors,name='Cut crystal'):
+    # Star-cut positive and negative facets. All panes have a material ID for live refraction.
+    verts=[]
+    for z,r,turn in steps:
+        for i in range(n):
+            a=i*tau/n+phase+turn
+            verts.append((cos(a)*r,sin(a)*r,z))
+    fs=[]
+    for j in range(len(steps)-1):
+        for i in range(n):
+            a=n*j+i
+            b=n*j+(i+1)%n
+            fs.extend([(a,b,b+n),(a,b+n,a+n)] if j%2 else [(a,b,a+n),(b,b+n,a+n)])
+    fs.extend([tuple(range(n)),tuple(range(len(verts)-n,len(verts)))])
+    o=mesh(name,verts,fs,lapis,.005,center)
+    for mat in (blue,facet,ice,quartz,light):
+        o.data.materials.append(mat)
+    for i,p in enumerate(o.data.polygons):
+        p.material_index=colors[i%len(colors)]
+        p.use_smooth=False
+    return o
+
+def furnace():
+    # Escapement cradle. Gimbal axes are distinct in space but share the same image-space centre.
+    center=Z*2.36
+    part('base')
+    deck(1.52)
+    drum((0,0,.548),1.008,.146,ink)
+    cog((0,0,.61),1.021,.079,brass,n=32)
+    drum((0,0,.698),.885,.167,slate,n=16,r2=.724)
+    for i in range(16):
+        a=tau*i/16
+        box(polar(a,.79)+Z*.734,(.223,.143,.226),steel,.021,a)
+    drum((0,0,.815),.69,.18,ink)
+    band((0,0,.87),.654,.104,.134,brass)
+    band((0,0,.939),.519,.157,.06,blue)
+    band((0,0,.988),.363,.053,.06,light)
+    # Slender carved teeth between cast-iron supports.
+    for i in range(6):
+        a=i*pi/3+.22
+        x,y=polar(a,1),polar(a+pi/2,1)
+        drum(1.098*x+Z*.554,.184,.184,ink,n=8)
+        drum(1.098*x+Z*.645,.186,.064,brass,n=8)
+        p=[(1.11,.61,.146),(1.24,.86,.189),(1.35,1.16,.127),(1.288,1.43,.084),(1.136,1.61,.009)]
+        fossil([(r*x+Z*z,v,.96*v) for r,z,v in p],y)
+        drum(1.283*x+Z*.993,.158,.106,brass,Z+.34*x)
+        tube([1.41*x+Z*.942,1.463*x+Z*1.16,1.352*x+Z*1.39],.028,blue,True)
+    dial((-.25,-1.264,.482),.26,-Y)
+    # Suspended fuel behind a three-axis escapement.
+    a=radians(18)
+    across=V((cos(a),-sin(a),0))
+    forward=V((-sin(a),-cos(a),0))
+    normal=forward*cos(radians(35))+Z*sin(radians(35))
+    up=normal.cross(across)
+    part('ring_1','rotate_cw',center,'base')
+    for i in range(4):
+        ang=pi*i/2+.16
+        band(center,1.385,.129,.147,brass,normal,ang,ang+1.49,.018)
+        band(center+normal*.074,1.41,.044,.031,gold,normal,ang+.067,ang+1.28)
+        band(center,1.289,.053,.078,ink,normal,ang-.18,ang+1.27)
+        band(center+normal*.051,1.293,.035,.046,blue,normal,ang-.167,ang+.84)
+        p=center+polar(ang-.038,1.369,normal)
+        drum(p,.153,.18,ink,normal,n=8)
+        drum(p+normal*.087,.104,.063,bone,normal,n=8)
+        drum(p+normal*.137,.066,.051,blue,normal,n=6)
+    for i in range(48):
+        t=i*tau/48+.03
+        if i%12 in (0,1): continue
+        rod(center+polar(t,1.368,normal)+normal*.082,
+            center+polar(t,1.483 if i%3==0 else 1.42,normal)+normal*.082,.014,ink,8)
+    axis=(normal+.43*across-.38*up).normalized()
+    part('ring_2','rotate_ccw',center,'base')
+    band(center,1.049,.089,.117,steel,axis)
+    band(center+axis*.069,1.061,.037,.027,blue,axis)
+    for i in range(3):
+        t=i*tau/3+.483
+        band(center,1.049,.153,.181,bone,axis,t,t+1.17,.019)
+        for d in (.03,.118,1.135):
+            band(center,1.049,.18,.197,brass,axis,t+d,t+d+.036,.005)
+        rod(center+polar(t-.27,1.055,axis),center+polar(t-.27,.906,axis),.045,gold)
+    part('core','breathe',center,'base')
+    jewel(center,[(-.835,.01,0),(-.093,.657,.21),(.236,.619,0),(.865,.01,.31)],8,.04,
+          [0,2,1,3,0,1,2,1,1,0,3,1,2,0,1,2,1,3,1,2,0,1,3,1,4,2,3,2,3,1,2,5])
+    for i in range(4):
+        p=center+polar(i*pi/2+.321,.76,normal)
+        jewel(p,[(-.105,.006,0),(0,.058,0),(.122,.006,0)],5,.17,[4,3,5,1])
+    part('ring_3','rotate_cw',center,'base')
+    axis=(.323*normal-.419*across+up).normalized()
+    band(center+normal*.03,.947,.10,.067,gold,axis)
+    for i in (0,pi):
+        band(center+normal*.036,.954,.145,.104,ink,axis,i,i+1.24)
+        band(center+normal*.055,.959,.145,.073,blue,axis,i+.167,i+1.16)
+        p=center+polar(i+.22,.96,axis)
+        drum(p,.106,.133,brass,normal,n=6)
+        drum(p+normal*.088,.066,.063,light,normal,n=6)
+    return dict(pivot=center,core=center,mount=Z*.067,feed=Z*.982)
+
+def prism():
+    center=Z*2.13
+    part('base')
+    deck(1.29)
+    drum((0,0,.558),.709,.136,brass)
+    drum((0,0,.66),.57,.141,ink)
+    band((0,0,.708),.519,.078,.06,blue)
+    drum((0,0,.765),.37,.143,steel,n=8,r2=.272)
+    drum((0,0,.86),.258,.118,gold,n=8,r2=.312)
+    # Yoke, rack, radial scale and sliding collimation lens.
+    axis=V((-.34,-.94,.06)).normalized()
+    x=axes(axis)[0]
+    band(center,1.169,.159,.187,brass,axis,-.27,pi+.27,.02)
+    band(center,1.29,.057,.098,steel,axis,.1,pi-.10)
+    band(center+axis*.103,1.174,.035,.044,gold,axis,.49,pi-.49)
+    for i in range(29):
+        ang=(i+1)*pi/30
+        p=center+polar(ang,1.134,axis)+axis*.107
+        rod(p,p+polar(ang,.156 if i%5==4 else .072,axis),.018,ink)
+    for s in (-1,1):
+        # Hinged ivory cheeks, slender paired calibrated rods, travelling brass spindle.
+        c=center+x*s*1.094
+        a=x*s*.693+Z*.51
+        r=x*s*1.087+Z*1.49
+        rod(a,r,.157,ink)
+        rod(a+axis*.106,r+axis*.116,.083,brass)
+        rod(r,c,.132,steel)
+        for d in (-1,1):
+            rod(a+axis*d*.213,c+axis*d*.213,.045,brass)
+        drum(a,.195,.157,brass,Z,n=8)
+        fossil([(x*s*u+Z*z+axis*.067,w,w*.9) for u,z,w in [
+              (.84,.64,.116),(1.16,1.043,.147),(1.28,1.49,.109),(1.187,1.811,.016)]],axis)
+        drum(c,.213,.63,ink,x,n=12)
+        drum(c,.241,.258,brass,x,n=12)
+        drum(c-x*s*.29,.127,.182,steel,x)
+        drum(c-x*s*.383,.119,.066,blue,x)
+        dial(c+axis*.23,.312,axis)
+    dial((-.31,-1.115,.478),.227,-Y)
+    part('crystal','deflect',center,'base')
+    jewel(center,[(-1.116,.016,.02),(-.42,.571,.06),(-.214,.741,.2),(.629,.529,.244),
+                 (1.43,.013,.21)],6,.117,[0,2,1,3,2,1,4,1,1,0,2,3,
+                 2,1,3,1,1,0,1,2,3,1,3,2,0,2,3,5,1,0,4,1,0,1,1,2,3,1,4,2,5,3,3,4,1,3,2,1])
+    # Pick out the six knife edges using polished quartz. An open meridian ring marks the waist.
+    for i in range(6):
+        t=i*tau/6+.117
+        tip=center+Z*1.426
+        waist=center+polar(t+.2,.74)-Z*.214
+        shoulder=center+polar(t+.244,.529)+Z*.629
+        rod(waist,shoulder,.014,quartz)
+        rod(shoulder,tip,.014,ice)
+        rod(waist,center+polar(t+.06,.572)-Z*.42,.013,light)
+        rod(center+polar(t+.06,.572)-Z*.42,center-Z*1.116,.012,facet)
+        band(center-Z*.215,.727,.046,.057,gold,Z,t+.2,t+1.036)
+    return dict(pivot=center,mount=Z*.034,focus=center+Z*1.427,output=center+x*.753)
+
 def camera(wall,side,size):
     global cam
     cam=obj('Plate camera',bpy.data.cameras.new('Specimen lens'),(0,0,0))
@@ -438,6 +725,9 @@ def bake():
         pass_png(layer['id']+'_rgb',12,True)
         for o in objects:
             o.data.materials[0]=mats[o]
+    if reuse_ao:
+        assert (out/'bakes'/(asset+'_ao.png')).is_file()
+        return
     for o in objects:
         o.visible_camera=False
     # Ambient occlusion evaluated at a real backing surface. No beauty silhouette offset.
@@ -476,7 +766,7 @@ for asset in ids:
     scene.cycles.use_adaptive_sampling=False
     scene.cycles.seed=200201
     scene.cycles.denoiser='OPENIMAGEDENOISE'
-    scene.cycles.samples=32
+    scene.cycles.samples=40 if asset.startswith('fortress') else 32
     scene.cycles.max_bounces=4
     scene.view_settings.view_transform='Standard'
     wall=asset.startswith('fortress')
@@ -509,6 +799,8 @@ for asset in ids:
                 blender=bpy.app.version_string,build=bpy.app.build_hash.decode(),cycles=gpu,
                 objects=len(objects),samples=32 if size==512 else 40)
     print('PILOT',json.dumps(report),flush=True)
-    (out/'audit'/(asset+'.json')).write_text(json.dumps(report,indent=2),encoding='utf8')
+    record=out/'audit'/(asset+'.json')
+    if reuse_ao:
+        assert json.loads(record.read_text())==json.loads(json.dumps(report)), 'Rebake AO after lens or mesh changes'
+    record.write_text(json.dumps(report,indent=2),encoding='utf8')
     bake()
-
