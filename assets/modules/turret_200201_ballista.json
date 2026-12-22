@@ -1,0 +1,112 @@
+{
+  "schema_version": "visual_asset_v1",
+  "asset_id": "turret_200201_ballista",
+  "module_id": 200201,
+  "variant": "turret",
+  "asset_version": "1.0.0",
+  "canvas_size": [
+    512,
+    512
+  ],
+  "reference_size": [
+    512,
+    512
+  ],
+  "trim_rect": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "atlas_rect": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "pivot": [
+    162.399,
+    248.337
+  ],
+  "facing": [
+    1.0,
+    0.0
+  ],
+  "rotation_limit": [
+    -0.46,
+    0.46
+  ],
+  "recoil_axis": [
+    -1.0,
+    -0.0
+  ],
+  "sockets": {
+    "pivot": [
+      162.399,
+      248.337
+    ],
+    "muzzle": [
+      486.4,
+      248.337
+    ],
+    "mount": [
+      162.429,
+      284.786
+    ]
+  },
+  "parts": [
+    {
+      "id": "base",
+      "motion": "static",
+      "pivot": [
+        162.429,
+        284.786
+      ],
+      "parent": "",
+      "z_index": 0,
+      "textures": {
+        "albedo": "res://assets/modules/turret_200201_ballista__base.png",
+        "mask": "res://assets/modules/turret_200201_ballista__base_mask.png"
+      }
+    },
+    {
+      "id": "bow",
+      "motion": "aim_recoil",
+      "pivot": [
+        162.399,
+        248.337
+      ],
+      "parent": "base",
+      "z_index": 1,
+      "textures": {
+        "albedo": "res://assets/modules/turret_200201_ballista__bow.png",
+        "mask": "res://assets/modules/turret_200201_ballista__bow_mask.png"
+      }
+    }
+  ],
+  "textures": {
+    "albedo": "res://assets/modules/turret_200201_ballista.png",
+    "mask": "res://assets/modules/turret_200201_ballista_mask.png",
+    "shadow": "res://assets/modules/turret_200201_ballista_shadow.png"
+  },
+  "mask_channels": {
+    "r": "klein_energy",
+    "g": "metal_heat",
+    "b": "gilded_refine"
+  },
+  "alpha_mode": "straight",
+  "color_space": "srgb",
+  "states": [
+    "dormant",
+    "powered",
+    "active",
+    "fire",
+    "recover"
+  ],
+  "fps": 30,
+  "frame_count": 1,
+  "loop": true,
+  "event_frames": {},
+  "path": "assets/modules/turret_200201_ballista.png",
+  "sha256": "d5ed86d54a90cff791d4c181af2d72c5719595c0b11d8a39e092d0f8b2ea46f2"
+}
