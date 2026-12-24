@@ -298,7 +298,7 @@ func _handle_turret_fired(p: Dictionary) -> void:
 	var aim_dir := Vector2.from_angle(_muzzle_angle[slot])
 	_vfx.spawn_aperture_rings(src, aim_dir, bcol, slot)
 	_vfx.spawn_flare(src, bcol, 32.0 if slot == 1 else 22.0, 22.0, 0.20)
-	_vfx.spawn_burst_dissipation(src - aim_dir * 26.0, bcol, 5, 65.0, "square")
+	_vfx.spawn_burst_dissipation(src - aim_dir * 26.0, bcol, 6, 72.0, "tech_ion")
 
 	for i in range(targets.size()):
 		var tuid: int = int(targets[i])
@@ -319,11 +319,9 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		if is_crit or mid in [200202, 200204, 200205, 200206]:
 			_vfx.add_ring(tpos, bcol, 58.0 if is_crit else 48.0, 0.30, 2.5 if is_crit else 2.0, is_crit)
 		_vfx.spawn_burst_dissipation(tpos, bcol, 11 if is_crit else 6, 125.0 if is_crit else 80.0, shape)
-		var side := Plates.extent(e) * CombatStageRenderer.stage_scale(size)
-		var stamp_pos := tpos + Vector2(-44, -side * 0.54 - 14)
-		if e.boss and stamp_pos.y < 105:
-			stamp_pos.x = maxf(18, tpos.x - side * 0.5 - 78)
-		_vfx.add_damage(tuid, stamp_pos, dmg, is_crit)
+		var is_heavy: bool = bool(is_crit) or str(shape) in ["obelisk", "laser", "shard"]
+		_vfx.spawn_ae_hit(tpos, Color("d84a2a") if is_crit else Color("59dcff"), 68.0 if is_heavy else 46.0)
+		_vfx.sparks_burst(tpos, Color("49d6ff") if not is_crit else Color("ffd26a"), 7 if is_heavy else 4, 95.0)
 	if mid == 200203 and chain_pts.size() >= 2:
 		_vfx.add_chain(chain_pts, bcol, 0.20)
 

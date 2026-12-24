@@ -18,6 +18,8 @@ var aperture_rings: Array[Dictionary] = []
 var dissipate_particles: Array[Dictionary] = []
 var popups: Array[Dictionary] = []
 var ambient_motes: Array[Dictionary] = []
+var ae_bursts: Array[Dictionary] = []
+var _anim_time := 0.0
 var speed := 1
 var reduced_motion := false
 var _density_divisor := 1
@@ -95,6 +97,7 @@ func clear() -> void:
 	aperture_rings.clear()
 	dissipate_particles.clear()
 	popups.clear()
+	ae_bursts.clear()
 	reset_shake()
 
 func _push_particle(p: Dictionary) -> void:
@@ -102,29 +105,23 @@ func _push_particle(p: Dictionary) -> void:
 		dissipate_particles.pop_front()
 	dissipate_particles.append(p)
 
+func spawn_ae_hit(origin: Vector2, col: Color, size_px: float = 64.0) -> void:
+	if reduced_motion:
+		return
+	CombatTechVfx.spawn_ae_impact(ae_bursts, origin, col, size_px, randf_range(-0.35, 0.35), 1.0 + 0.2 * (speed - 1))
+
+func sparks_burst(origin: Vector2, col: Color, count: int, speed_max: float = 110.0) -> void:
+	spawn_burst_dissipation(origin, col, count, speed_max, "tech_ion")
+
 func spawn_line_dissipation(p0: Vector2, p1: Vector2, col: Color, count: int, shape: String = "square") -> void:
-	count = ceili(float(count) / _density_divisor)
-	var seg_dir := (p1 - p0).normalized()
-	var perp := Vector2(-seg_dir.y, seg_dir.x)
-	for i in range(count):
-		var frac := (float(i) + randf_range(0.0, 0.9)) / float(maxi(1, count))
-		var base_pos := p0.lerp(p1, frac) + perp * randf_range(-7.0, 7.0)
-		var drift := Vector2(randf_range(-24.0, 20.0), randf_range(-44.0, -8.0)) + perp * randf_range(-24.0, 24.0)
-		var life := randf_range(0.27, 0.39)
-		var pcol := col if randf() < 0.65 else (ThemeFactory.COL_INK if randf() < 0.55 else Color.WHITE)
-		_push_particle({
-			"pos": base_pos, "vel": drift, "drag": randf_range(1.6, 2.7),
-			"color": pcol, "size": randf_range(2.2, 4.6), "shape": shape,
-			"rot": randf_range(0.0, TAU), "vrot": randf_range(-5.0, 5.0),
-			"ttl": life, "max_ttl": life,
-		})
+	CombatTechVfx.spawn_beam_dissipation(dissipate_particles, ae_bursts, p0, p1, col, ceili(float(count) / _density_divisor), shape, MAX_PARTICLES)
 
 func spawn_burst_dissipation(origin: Vector2, col: Color, count: int, speed_max: float = 145.0, shape: String = "shard") -> void:
 	for _i in ceili(float(count) / _density_divisor):
 		var ang := randf_range(0.0, TAU)
 		var spd := randf_range(24.0, speed_max)
 		var life := randf_range(0.48, 1.02)
-		var pcol := col if randf() < 0.68 else ThemeFactory.COL_INK
+		var pcol := col if randf() < 0.72 else CombatTechVfx.CYAN_CORE
 		_push_particle({
 			"pos": origin + Vector2(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0)),
 			"vel": Vector2(cos(ang), sin(ang)) * spd + Vector2(-18.0, -24.0),
@@ -194,6 +191,8 @@ func add_popup(pos: Vector2, text: String, col: Color, ttl: float = 0.62, scale_
 
 func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: float, hp_ratio: float) -> void:
 	# Motion and numbers stay on the player's clock. Shorten only the tails.
+	_anim_time = anim_time
+	CombatTechVfx.update_ae_bursts(ae_bursts, delta * (1.0 + 0.35 * (speed - 1)))
 	var fade := delta * (1.0 + 0.43 * (speed - 1))
 	for m in ambient_motes:
 		m["u"] = fposmod(float(m["u"]) + float(m["vx"]) * delta, 1.0)
@@ -288,36 +287,10 @@ func draw_fx(canvas: Control) -> void:
 		var side := float(echo.size) * (1.23 - a * 0.23)
 		var corner: Vector2 = echo.pos - Vector2.ONE * side * 0.5
 		canvas.draw_texture_rect(echo.tex, Rect2(corner, Vector2.ONE * side), false, Color(THREAT, a * 0.60))
+	CombatTechVfx.draw_ae_bursts(canvas, ae_bursts)
 	for pt in dissipate_particles:
 		var a := clampf(float(pt["ttl"]) / float(pt["max_ttl"]), 0.0, 1.0)
-		var col: Color = pt["color"]
-		var sz: float = float(pt["size"]) * (0.35 + 0.65 * a)
-		var p: Vector2 = pt["pos"]
-		var shape := str(pt["shape"])
-		var c := col * Color(1, 1, 1, a * 0.94)
-		if shape == "dot":
-			canvas.draw_circle(p, sz * 0.65, c)
-		elif shape == "shard":
-			var r: float = float(pt["rot"])
-			var pts := PackedVector2Array([
-				p + Vector2(cos(r), sin(r)) * sz * 1.5,
-				p + Vector2(cos(r + 2.2), sin(r + 2.2)) * sz * 0.7,
-				p + Vector2(cos(r + 4.3), sin(r + 4.3)) * sz * 1.1,
-			])
-			canvas.draw_colored_polygon(pts, c)
-		elif shape == "diamond":
-			var pts := PackedVector2Array([
-				p + Vector2(0, -sz), p + Vector2(sz * 0.85, 0),
-				p + Vector2(0, sz), p + Vector2(-sz * 0.85, 0),
-			])
-			canvas.draw_colored_polygon(pts, c)
-		elif shape == "spark":
-			var v: Vector2 = Vector2(pt["vel"]).normalized() * (sz * 2.4)
-			canvas.draw_line(p - v, p + v, c, 1.8)
-		elif shape == "square":
-			canvas.draw_rect(Rect2(p - Vector2(sz * 0.6, sz * 0.6), Vector2(sz * 1.2, sz * 1.2)), c, true)
-		else:
-			canvas.draw_circle(p, sz * 0.72, c)
+		CombatTechVfx.draw_tech_spark(canvas, pt, a)
 
 	for ap in aperture_rings:
 		var a := clampf(float(ap["ttl"]) / float(ap["max_ttl"]), 0.0, 1.0)
@@ -345,28 +318,7 @@ func draw_fx(canvas: Control) -> void:
 				canvas.draw_line(pos + dir * (r - 3.0), pos + dir * (r + 5.0), Color(col, a * 0.88), 1.5)
 
 	for b in beams:
-		var a := clampf(float(b["ttl"]) / float(b["max_ttl"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		var w: float = float(b["width"])
-		var start: Vector2 = b.from_pos
-		var end: Vector2 = b.to_pos
-		var dir := start.direction_to(end)
-		if b.mid in [200202, 200204, 200206]:
-			# Fan out from the same muzzle, then leave short tapering streaks.
-			end = start.lerp(end, minf(1, (1 - a) * 2.25))
-			start = start.lerp(end, clampf(1.3 - a * 1.5, 0, 1))
-			draw_cross_flare(canvas, end, 11, 6, Color(col, a))
-			if b.mid == 200204:
-				canvas.draw_arc(b.to_pos, 56 * (1 - a), 0, TAU, 24, Color(col, a), 4, true)
-		elif b.mid == 200205:
-			end += dir * 48.0
-			for k in 3:
-				var center: Vector2 = b.to_pos + dir * (k * 18 + 15 * (1 - a))
-				canvas.draw_arc(center, 8 + (1 - a) * 14, 0, TAU, 20, Color(col, a), 2, true)
-		if not reduced_motion:
-			canvas.draw_line(start, end, Color(col, a * (0.34 if speed == 1 else 0.18)), w * 3.6)
-		canvas.draw_line(start, end, Color(col, a * 0.92), w * 1.55)
-		canvas.draw_line(start, end, Color(Color.WHITE, a * (0.48 if reduced_motion else 1.0)), maxf(1.5, w * 0.65))
+		CombatTechVfx.draw_tech_beam(canvas, b, _anim_time, reduced_motion)
 
 	for ch in chains:
 		var a := clampf(float(ch["ttl"]) / float(ch["max_ttl"]), 0.0, 1.0)
