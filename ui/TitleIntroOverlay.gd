@@ -45,6 +45,7 @@ var _wind := PackedVector2Array()
 var _depth := PackedFloat32Array()
 var _bokeh := GradientTexture2D.new()
 var _safe_bottom := 0
+var _film_player: IntroFilm
 
 func _ready() -> void:
 	name = "TitleIntroOverlay"
@@ -135,7 +136,14 @@ static func _speed_at(seconds: float) -> float:
 		return (0.15 + 0.85 * 2.35 * pow(seconds / BURIAL_SECONDS, 1.35)) / (BURIAL_SECONDS * PEAK)
 	return 0.0
 
+func _cleanup_film() -> void:
+	if _film_player != null:
+		if is_instance_valid(_film_player):
+			_film_player.queue_free()
+		_film_player = null
+
 func show_title(fade_in := false) -> void:
+	_cleanup_film()
 	_preview = false
 	_entering = false
 	_elapsed = 0.0
@@ -147,6 +155,7 @@ func show_title(fade_in := false) -> void:
 	_seek(2.0 if skip else 0.0)
 
 func set_preview_state(progress_val: float) -> void:
+	_cleanup_film()
 	_preview = true
 	_entering = false
 	_returning = false
@@ -176,8 +185,26 @@ func _begin() -> void:
 	if reduced_motion:
 		_elapsed = DURATION
 		_seek(2.0)
-	else:
-		AudioManager.play_snow_transition()
+		return
+	if not _preview and IntroFilm.supported(size):
+		var film := IntroFilm.new()
+		if film.prepare():
+			_film_player = film
+			_prompt.visible = false
+			_veil.visible = false
+			_storm.visible = false
+			_film.visible = false
+			film.world_ready.connect(func() -> void:
+				progress_changed.emit(2.0, false)
+			)
+			film.finished_film.connect(func() -> void:
+				_film_player = null
+				_seek(2.0)
+			)
+			add_child(film)
+			return
+		film.free()
+	AudioManager.play_snow_transition()
 
 func _input(event: InputEvent) -> void:
 	if not visible or _preview or mouse_filter == MOUSE_FILTER_IGNORE:
@@ -191,6 +218,8 @@ func _input(event: InputEvent) -> void:
 	if confirm and event.is_pressed() and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if not _entering:
 			_begin()
+		elif _film_player != null:
+			_film_player.skip()
 		elif _elapsed > 0.12:
 			_elapsed = DURATION
 			_seek(2.0)
@@ -203,6 +232,10 @@ func _process(delta: float) -> void:
 		if _time >= 0.32:
 			_returning = false
 			_seek(0.0)
+		return
+	if _film_player != null:
+		if not _film_player.has_first_frame():
+			queue_redraw()
 		return
 	if _entering:
 		_elapsed = minf(_elapsed + delta, DURATION)
@@ -244,7 +277,7 @@ func _extent() -> Vector2:
 	return LOGO.get_size() * fit * (1.0 + 0.24 * minf(_progress, 1.0))
 
 func _draw() -> void:
-	if _progress >= 1.0:
+	if _progress >= 1.0 or (_film_player != null and _film_player.has_first_frame()):
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
 	var center := size * 0.5 + Vector2(13, -9) * _progress

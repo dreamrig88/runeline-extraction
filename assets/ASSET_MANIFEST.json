@@ -136,7 +136,9 @@
   "active_assets": {
     "windows_dive": [
       "assets/dive/descent.ogv",
-      "assets/dive/dive.wav"
+      "assets/dive/dive.wav",
+      "assets/dive/intro_reveal.ogv",
+      "assets/dive/intro_reveal.wav"
     ],
     "calligraphy": [
       "assets/art/title_runeline_italic.png",

@@ -1,0 +1,101 @@
+class_name IntroFilm
+extends VideoStreamPlayer
+
+## AE 2024 pre-rendered Cover -> Home cinema transition with seamless alpha dissolve onto live HomeScreen.
+
+signal world_ready
+signal finished_film
+
+const FILM := "res://assets/dive/intro_reveal.ogv"
+const FOLEY := "res://assets/dive/intro_reveal.wav"
+const SHADER_REVEAL := preload("res://ui/IntroReveal.gdshader")
+const REVEAL_HOME_AT := 2.86
+const FADE_START := 2.96
+const FADE_END := 3.24
+
+var _audio: Node
+var _sound := AudioStreamPlayer.new()
+var _mat := ShaderMaterial.new()
+var _elapsed := 0.0
+var _world_fired := false
+var _released := false
+var _first_frame := false
+
+
+static func supported(view: Vector2) -> bool:
+	if view.y <= 0.0:
+		return false
+	if OS.get_name() == "Web":
+		var r := view.aspect()
+		return r >= 1.25 and r <= 2.40 and ResourceLoader.exists(FILM) and ResourceLoader.exists(FOLEY)
+	return OS.get_name() == "Windows" and DisplayServer.get_name() != "headless" \
+		and absf(view.aspect() - 16.0 / 9.0) < 0.12 \
+		and ResourceLoader.exists(FILM) and ResourceLoader.exists(FOLEY)
+
+
+func prepare() -> bool:
+	add_child(_sound)
+	stream = load(FILM) as VideoStream
+	_sound.stream = load(FOLEY) as AudioStream
+	return stream != null and _sound.stream != null
+
+
+func _ready() -> void:
+	name = "IntroFilm"
+	expand = true
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_mat.shader = SHADER_REVEAL
+	_mat.set_shader_parameter(&"fade_start", FADE_START)
+	_mat.set_shader_parameter(&"fade_end", FADE_END)
+	material = _mat
+	_audio = get_node_or_null("/root/AudioManager")
+	_sound.volume_db = -3.0
+	finished.connect(_release)
+	play()
+	if _audio != null and not bool(_audio.get(&"muted")):
+		_sound.play()
+
+
+func has_first_frame() -> bool:
+	return _first_frame
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	if _audio != null and bool(_audio.get(&"muted")) and _sound.playing:
+		_sound.stop()
+	if _released:
+		if not _sound.playing or _elapsed > 3.8:
+			queue_free()
+		return
+	var t := stream_position
+	if t > 0.01 or _elapsed > 0.08:
+		_first_frame = true
+	_mat.set_shader_parameter(&"elapsed", t)
+	if t >= REVEAL_HOME_AT and not _world_fired:
+		_world_fired = true
+		world_ready.emit()
+	var max_wait := 5.5 if OS.get_name() == "Web" else 4.2
+	if t >= FADE_END or _elapsed > max_wait or not is_playing():
+		_release()
+
+
+func skip() -> void:
+	if _elapsed < 0.20:
+		return
+	_release()
+
+
+func _release() -> void:
+	if _released:
+		return
+	_released = true
+	if not _world_fired:
+		_world_fired = true
+		world_ready.emit()
+	if stream_position < FADE_START:
+		_sound.stop()
+	hide()
+	stop()
+	finished_film.emit()
