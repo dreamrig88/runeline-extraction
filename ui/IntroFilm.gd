@@ -9,9 +9,9 @@ signal finished_film
 const FILM := "res://assets/dive/intro_reveal.ogv"
 const FOLEY := "res://assets/dive/intro_reveal.wav"
 const SHADER_REVEAL := preload("res://ui/IntroReveal.gdshader")
-const REVEAL_HOME_AT := 2.86
-const FADE_START := 2.96
-const FADE_END := 3.24
+const REVEAL_HOME_AT := 2.38
+const FADE_START := 2.62
+const FADE_END := 2.92
 
 var _audio: Node
 var _sound := AudioStreamPlayer.new()
