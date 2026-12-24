@@ -89,7 +89,7 @@ static func make_box(bg: Color, border: Color, _radius: int = 0, border_w: int =
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(0) # Strict 90-degree Swiss/Risograph editorial corners
+	sb.set_corner_radius_all(0)
 	sb.content_margin_left = pad
 	sb.content_margin_right = pad
 	sb.content_margin_top = pad
@@ -97,20 +97,27 @@ static func make_box(bg: Color, border: Color, _radius: int = 0, border_w: int =
 	return sb
 
 static func make_print_box(bg: Color, border: Color, border_w: int = 1, pad: int = 8, shadow_px: int = 3) -> StyleBox:
-	var face := make_box(bg, border, 0, border_w, pad)
-	if shadow_px <= 0:
-		return face
-	var box := PrintBox.new()
-	box.face = face
-	box.offset = Vector2.ONE * shadow_px
-	box.set_content_margin_all(pad)
+	var box := TechChrome.ChamferBox.new()
+	box.fill_color = bg
+	box.border_color = border
+	box.border_width = maxf(1.0, float(border_w))
+	box.chamfer_tr = 7.0 if pad >= 4 else 5.0
+	box.chamfer_bl = 7.0 if pad >= 4 else 5.0
+	box.accent_color = COL_KLEIN if bg != COL_KLEIN else Color("8ae6ff")
+	box.accent_width = 3.0 if shadow_px > 0 else 2.0
+	box.show_ticks = shadow_px > 0
+	box.pad_l = float(pad) + 2.0
+	box.pad_r = float(pad) + 2.0
+	box.pad_t = minf(5.0, float(pad))
+	box.pad_b = minf(5.0, float(pad))
+	box._sync_margins()
 	return box
 
 static func style_primary_button(btn: Button, bg: Color, border: Color, text_col: Color = COL_INK) -> void:
-	btn.add_theme_stylebox_override("normal", make_print_box(bg, border, 1, 8, 2))
-	btn.add_theme_stylebox_override("hover", make_print_box(COL_KLEIN, COL_INK, 1, 8, 3))
-	btn.add_theme_stylebox_override("pressed", make_print_box(COL_KLEIN_DEEP, COL_INK, 1, 8, 0))
-	btn.add_theme_stylebox_override("disabled", make_box(COL_STONE, COL_LINE_SUBTLE, 0, 1, 8))
+	btn.add_theme_stylebox_override("normal", make_print_box(bg, border, 1, 7, 2))
+	btn.add_theme_stylebox_override("hover", make_print_box(COL_KLEIN, Color("8ae6ff"), 1, 7, 3))
+	btn.add_theme_stylebox_override("pressed", make_print_box(COL_KLEIN_DEEP, Color("8ae6ff"), 1, 7, 0))
+	btn.add_theme_stylebox_override("disabled", TechChrome.make_chamfer("disabled", 6.0, Vector2(8, 6)))
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_focus_color", text_col)
 	btn.add_theme_color_override("font_hover_color", COL_WHITE)
@@ -118,24 +125,13 @@ static func style_primary_button(btn: Button, bg: Color, border: Color, text_col
 	btn.add_theme_color_override("font_disabled_color", COL_MUTED)
 
 static func style_klein_cta(btn: Button) -> void:
-	## Iconic International Klein Blue editorial CTA with solid carbon-ink offset print shadow!
-	btn.add_theme_stylebox_override("normal", make_print_box(COL_KLEIN, COL_INK, 2, 10, 4))
-	btn.add_theme_stylebox_override("hover", make_print_box(COL_INK, COL_INK, 2, 10, 4))
-	btn.add_theme_stylebox_override("pressed", make_print_box(COL_KLEIN_DEEP, COL_INK, 2, 10, 0))
-	btn.add_theme_stylebox_override("disabled", make_box(COL_STONE, COL_LINE_SUBTLE, 0, 1, 10))
-	btn.add_theme_color_override("font_color", COL_WHITE)
-	btn.add_theme_color_override("font_focus_color", COL_WHITE)
-	btn.add_theme_color_override("font_hover_color", COL_WHITE)
-	btn.add_theme_color_override("font_pressed_color", COL_WHITE)
-	btn.add_theme_color_override("font_disabled_color", COL_MUTED)
+	TechChrome.style_button(btn, "klein", 10.0, Vector2(12, 8))
 
 static func style_stark_cta(btn: Button) -> void:
 	style_klein_cta(btn)
 
 static func style_ink_pill(btn: Button) -> void:
-	btn.add_theme_stylebox_override("normal", make_box(COL_INK, COL_INK, 0, 1, 6))
-	btn.add_theme_stylebox_override("hover", make_box(COL_KLEIN, COL_INK, 0, 1, 6))
-	btn.add_theme_stylebox_override("pressed", make_box(COL_KLEIN_DEEP, COL_INK, 0, 1, 6))
+	TechChrome.style_button(btn, "dark", 6.0, Vector2(8, 4))
 	btn.add_theme_color_override("font_color", COL_PAPER_CARD)
 	btn.add_theme_color_override("font_focus_color", COL_PAPER_CARD)
 	btn.add_theme_color_override("font_hover_color", COL_WHITE)

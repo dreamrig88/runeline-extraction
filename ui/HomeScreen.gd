@@ -100,8 +100,9 @@ func _utility(row: HBoxContainer, button: Button, title: String, width: int) -> 
 	for state in ["font_color", "font_focus_color"]:
 		button.add_theme_color_override(state, Color.WHITE)
 	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	button.add_theme_stylebox_override("hover", ThemeFactory.make_box(BLUE, BLUE, 0, 0, 0))
-	button.add_theme_stylebox_override("pressed", ThemeFactory.make_box(ThemeFactory.COL_KLEIN_DEEP, BLUE, 0, 0, 0))
+	button.add_theme_stylebox_override("hover", TechChrome.make_chamfer("klein", 4.0, Vector2(4, 2)))
+	button.add_theme_stylebox_override("pressed", TechChrome.make_chamfer("dark_hover", 4.0, Vector2(4, 2)))
+	button.add_theme_color_override("font_hover_color", Color("9cecff"))
 	button.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 	button.pressed.connect(func() -> void: AudioManager.play_ui_click())
 
@@ -114,7 +115,9 @@ func _divider(row: HBoxContainer) -> void:
 
 func _build_strips() -> void:
 	var left := _strip(_left)
+	_strips[0].set_shader_parameter(&"chamfer", 7.0)
 	_utility(left, replay, "‹  封面", 76)
+	TechChrome.attach_ae_beacon(replay, Vector2(0.22, 0.5), 32.0, Color("5cd6ff"), 0.0)
 	_utility(left, encore, "重播", 54)
 	encore.accessibility_description = "重播主页入场"
 	_divider(left)
@@ -125,6 +128,7 @@ func _build_strips() -> void:
 	currency.add_theme_font_size_override("font_size", 13)
 	currency.add_theme_color_override("font_color", Color("d9eaff"))
 	var right := _strip(_right)
+	_strips[1].set_shader_parameter(&"chamfer", 7.0)
 	_utility(right, tutorial, "玩法教学", 86)
 	_utility(right, manual, "档案手册", 86)
 	_utility(right, mute, "音效开", 76)

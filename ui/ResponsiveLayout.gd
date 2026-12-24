@@ -119,7 +119,7 @@ func _apply_battle_mode(portrait: bool) -> void:
 	var grid_panel: PanelContainer = _refs["grid_panel"]
 	stage_split.vertical = portrait
 	stage_split.add_theme_constant_override("separation", 6)
-	combat_frame.size_flags_stretch_ratio = (0.60 if _combat else 0.54) if portrait else (1.45 if _combat else 0.90)
+	combat_frame.size_flags_stretch_ratio = (0.60 if _combat else 0.56) if portrait else (1.52 if _combat else 1.35)
 	grid_panel.size_flags_stretch_ratio = 1.0
 	_refs.inspector.visible = not _combat
 	hud_row3.visible = portrait and not _combat

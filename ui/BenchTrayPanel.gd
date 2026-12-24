@@ -166,10 +166,10 @@ static func make_specimen_card(
 	var blue := ThemeFactory.COL_KLEIN
 	var ink := ThemeFactory.COL_INK
 	var tint := ThemeFactory.COL_KLEIN_TINT
-	btn.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(tint if selected else paper, blue if selected else ink, 2 if selected else 1, 0, 2))
-	btn.add_theme_stylebox_override("hover", ThemeFactory.make_print_box(tint, blue, 2, 0, 3))
-	btn.add_theme_stylebox_override("pressed", ThemeFactory.make_box(Color("cbd3ff"), blue, 0, 2, 0))
-	btn.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 0))
+	btn.add_theme_stylebox_override("normal", TechChrome.make_chamfer("light" if not selected else "light_hover", 7.0, Vector2(4, 3), stripe))
+	btn.add_theme_stylebox_override("hover", TechChrome.make_chamfer("light_hover", 7.0, Vector2(4, 3), blue))
+	btn.add_theme_stylebox_override("pressed", TechChrome.make_chamfer("klein", 7.0, Vector2(4, 3), Color("8ae6ff")))
+	btn.add_theme_stylebox_override("disabled", TechChrome.make_chamfer("disabled", 7.0, Vector2(4, 3)))
 
 	var row := HBoxContainer.new()
 	btn.add_child(row)

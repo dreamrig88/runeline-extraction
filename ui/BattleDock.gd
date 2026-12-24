@@ -17,7 +17,7 @@ var _undoing := false
 
 
 func build(ribbon: Control, speed: Button) -> void:
-	add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 5))
+	TechChrome.style_panel(self, "light", 8.0, Vector2(8, 6))
 	add_child(prep)
 	var tray := VBoxContainer.new()
 	tray.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -51,6 +51,7 @@ func build(ribbon: Control, speed: Button) -> void:
 		actions.add_child(button)
 	ThemeFactory.style_primary_button(extract, ThemeFactory.COL_OCHRE_BG, ThemeFactory.COL_GOLD_BRIGHT, ThemeFactory.COL_INK)
 	ThemeFactory.style_klein_cta(launch)
+	TechChrome.attach_ae_beacon(launch, Vector2(0.86, 0.5), 54.0, Color("dff8ff"), 3.8)
 	add_child(live)
 	live.add_theme_constant_override("separation", 6)
 	ribbon.size_flags_horizontal = SIZE_EXPAND_FILL

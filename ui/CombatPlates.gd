@@ -247,7 +247,22 @@ func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: flo
 		_draw_boss_banner(_boss, defs[_boss.enemy_id].name, font, warning, gate)
 		return
 	if not combat and hp_ratio >= 0.35 and _damage_timer <= 0:
-		draw_string(font, Vector2(10, 28), "整 备 中", HORIZONTAL_ALIGNMENT_LEFT, 78, 14, ThemeFactory.COL_PAPER)
+		var pill := Rect2(8, 10, 114, 24)
+		var cut := 6.0
+		var bpoly := PackedVector2Array([
+			pill.position,
+			Vector2(pill.end.x - cut, pill.position.y),
+			Vector2(pill.end.x, pill.position.y + cut),
+			pill.end,
+			Vector2(pill.position.x + cut, pill.end.y),
+			Vector2(pill.position.x, pill.end.y - cut),
+		])
+		draw_colored_polygon(bpoly, Color(0.06, 0.10, 0.19, 0.88))
+		draw_polyline(PackedVector2Array([bpoly[0], bpoly[1], bpoly[2], bpoly[3], bpoly[4], bpoly[5], bpoly[0]]), Color(0.32, 0.72, 1.0, 0.75), 1.1, true)
+		draw_rect(Rect2(pill.position.x + 1, pill.position.y + 2, 3, pill.size.y - cut - 4), Color("38b6ff"))
+		var blink := 0.55 + 0.45 * sin(t * 4.0)
+		draw_circle(pill.position + Vector2(14, pill.size.y * 0.5), 3.0, Color("59dcff", blink))
+		draw_string(font, pill.position + Vector2(22, 17), "PREP // 整备中", HORIZONTAL_ALIGNMENT_LEFT, 86, 12, Color("eef5ff"))
 
 static func draw_ground_shadows(stage: Control, enemies: Dictionary, shake: Vector2) -> void:
 	for enemy in enemies.values():

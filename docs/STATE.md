@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M5; last_updated=2026-12-21 -->
+<!-- state-meta: current_milestone=M5; last_updated=2026-12-24 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -11,6 +11,12 @@
 - **当前阻塞项**：无（`None`）
 
 ## 2. 最近已完成事项
+
+- **2026-12-24（M5 PC 端科技插图风 UI × 军火库 AE 2024 动效 × 零颗粒激光与战后逸散粒子独立打磨 · 分支 `feat/m5-tech-ui-vfx`）**　Codex 额度耗尽期间，由 Antigravity 基于 `73ad361` 独立完成本轮 PC 视觉与战斗表现升级（未触及 `sim/`、`contracts/`、`data/`、`tests/` 及 4 张锁定精修原画）：
+  - **军火库资产落地（`tools/gen_tech_vfx.py`）**：① 调用 Adobe After Effects 2024 (`16bpc` 原生矢量修剪路径与光学散射序列，经 `ffmpeg` unpremultiply 打包) 产出 `assets/vfx/ae_laser_impact_sheet.png` (20 帧激光命中与末段消散光环) 与 `assets/vfx/ae_ui_beacon_sheet.png` (24 帧界面光学锚点信标)；② 基于 StudioKit `Texturelabs_Metal_247L` / `Texturelabs_Paper_235L` 烘焙无缝低噪微纹理 `assets/textures/ui_titanium_grain.png`、`assets/textures/ui_editorial_fiber.png`，替换原 `metallic_plaque.gdshader` 粗糙噪点；③ 烘焙 64-bit 解析高斯准直激光剖面 `assets/vfx/tech_beam_core.png` 消除锯齿颗粒感；④ 全部新增纹理、着色器与生成器均已完整登记 `assets/ASSET_MANIFEST.json`。
+  - **科技插图风全界面统一样式（`ui/TechChrome.gd`、`assets/shaders/tech_ui_panel.gdshader`、`ui/ThemeFactory.gd`、`ui/HomeLandmark.gd`、`ui/HomeScreen.gd`、`ui/BattleDock.gd`、`ui/BenchTrayPanel.gd`、`ui/OverloadRibbon.gd`、`ui/CombatPlates.gd`、`scenes/Main.gd`）**：统一升级为斜切 45° 工业制图倒角面板（克莱因信号脊线 + 角落校准刻度 + 线框投影 + AE 动态光学锁标），修复 `OverloadRibbon` 左侧标签裁剪问题（改为 `VALVE // 过载阀` 双行清晰排布），并将左侧 `PREP // 整备中`、顶栏 `STAGE`/`城门`、蓝图页签、暂存卡组与底部热控阀整合为统一鹰角式冷峻工业科技 UI。
+  - **备战比例与战斗清晰度（`ui/ResponsiveLayout.gd`、`ui/CombatStage.gd`、`ui/CombatVfxSystem.gd`、`ui/CombatTechVfx.gd`）**：PC 备战阶段左侧战场宽度比由 `0.90` 提升至 `1.35`（战斗阶段 `1.52`）突出左侧战场主体；移除敌人受击浮动伤害数字减少杂乱；重做平滑高斯光学激光+前端光学波包+准直导轨，并在激光结束后于通道残影发射上浮菱形电离粒子、热雾微尘与 AE 消散脉冲。
+  - **验证与本地交付**：通过 20 项 Python 治守测、9/9 `check_project.py`（89 项 Godot 单测 + `SMOKE_UI` / `SMOKE_TOUCH` / `SMOKE_BUILDS` / `SMOKE_M5`）与 RTX 5060 OpenGL Compatibility (`gl_compatibility`) 主页/备战/激光命中/战后逸散实机逐帧核验，并导出 PC 本地试玩包（`build/m5-tech-preview/`，暂未同步手机端适配亦未推线上 `gh-pages`）。
 
 - **2026-12-21（M5 进入深渊演出 · 本地待制作人终验）**　AI Studio #2 由 Antigravity 交付构图、金砂和交接意见，Codex 完成 Windows 16∶9 新开局的版画鲸近景、金砂开阵与实机接入。2.8 秒声画，约第 43 帧进入准备，第 75 帧前撤去遮罩并交还操作。支持跳过，继续存档、减弱动效、资源缺失及其他平台保留旧入口。四幅锁定图、玩法、数值、契约和存档版本未改。通过 20 项 Python 测试、89 项 Godot 单测及 9 道门禁。独立分支 `feat/m5-deep-dive-shot`，交付目录 `Runeline_DeepDive`。下一步由制作人用 `Windows/Play_Fresh.cmd` 检查转场时长、金砂份量及首次布阵导向，尚未合并或发布。
 

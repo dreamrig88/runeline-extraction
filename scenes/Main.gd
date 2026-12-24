@@ -429,7 +429,7 @@ func _build_battle_view() -> void:
 
 	# ==================== 1. EDITORIAL MASTHEAD TOP BAR (42px) ====================
 	var top_bar := PanelContainer.new()
-	top_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 5))
+	TechChrome.style_panel(top_bar, "light", 7.0, Vector2(8, 5))
 	_battle_view.add_child(top_bar)
 
 	var hud_stack := VBoxContainer.new()
@@ -444,20 +444,20 @@ func _build_battle_view() -> void:
 	hud_row3.visible = false
 	hud_stack.add_child(hud_row3)
 
-	# Solid Klein-Blue Editorial Stage Stamp
+	# Klein-Blue Technical Sector Stamp
 	_top_wave_lbl = Label.new()
 	_top_wave_lbl.add_theme_font_size_override("font_size", 14)
 	_top_wave_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
-	_top_wave_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_KLEIN, ThemeFactory.COL_INK, 0, 1, 5))
+	_top_wave_lbl.add_theme_stylebox_override("normal", TechChrome.make_chamfer("klein", 8.0, Vector2(10, 5), Color("8ae6ff")))
 	hud.add_child(_top_wave_lbl)
 
 	_top_hp_lbl = Label.new()
-	_top_hp_lbl.custom_minimum_size = Vector2(128, 34)
+	_top_hp_lbl.custom_minimum_size = Vector2(132, 34)
 	_top_hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_top_hp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_top_hp_lbl.add_theme_font_size_override("font_size", 14)
 	_top_hp_lbl.add_theme_color_override("font_color", ThemeFactory.COL_PAPER_CARD)
-	_top_hp_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 1, 2))
+	_top_hp_lbl.add_theme_stylebox_override("normal", TechChrome.make_chamfer("dark", 7.0, Vector2(8, 3), Color("38b6ff")))
 	hud.add_child(_top_hp_lbl)
 	var gauge := Control.new()
 	_top_hp_lbl.add_child(gauge)
@@ -519,7 +519,7 @@ func _build_battle_view() -> void:
 	combat_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	combat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	combat_frame.size_flags_stretch_ratio = 1.48
-	combat_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_INK, 0, 2, 2))
+	TechChrome.style_panel(combat_frame, "dark", 6.0, Vector2(3, 3))
 	stage_split.add_child(combat_frame)
 
 	_combat_stage = CombatStage.new()
@@ -534,7 +534,7 @@ func _build_battle_view() -> void:
 	grid_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid_panel.size_flags_stretch_ratio = 1.0
-	grid_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 6))
+	TechChrome.style_panel(grid_panel, "light", 8.0, Vector2(7, 6))
 	stage_split.add_child(grid_panel)
 
 	var grid_vb := VBoxContainer.new()
@@ -551,7 +551,7 @@ func _build_battle_view() -> void:
 	bp_tag.text = "  +  城后蓝图  "
 	bp_tag.add_theme_font_size_override("font_size", 12)
 	bp_tag.add_theme_color_override("font_color", ThemeFactory.COL_PAPER_CARD)
-	bp_tag.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_INK, ThemeFactory.COL_INK, 0, 1, 4))
+	bp_tag.add_theme_stylebox_override("normal", TechChrome.make_chamfer("dark", 6.0, Vector2(8, 3), Color("38b6ff")))
 	bp_row.add_child(bp_tag)
 
 	for slot in range(3):
@@ -612,7 +612,7 @@ func _build_battle_view() -> void:
 
 	# Archival Spec Footnote Strip
 	var insp_box := PanelContainer.new()
-	insp_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 5))
+	TechChrome.style_panel(insp_box, "subtle", 6.0, Vector2(8, 5))
 	grid_vb.add_child(insp_box)
 	var insp_row := HBoxContainer.new()
 	insp_row.add_theme_constant_override("separation", 6)

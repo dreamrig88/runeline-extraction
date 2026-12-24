@@ -25,6 +25,8 @@ static func add_metal(host: Control, dark: bool, behind := false) -> ColorRect:
 	var shader_material := ShaderMaterial.new()
 	shader_material.shader = METAL
 	shader_material.set_shader_parameter("is_hero", 1.0 if dark else 0.0)
+	shader_material.set_shader_parameter("chamfer", 8.0)
+	shader_material.set_shader_parameter("tex_grain", TechChrome.TEX_TITANIUM if dark else TechChrome.TEX_FIBER)
 	plate.material = shader_material
 	host.add_child(plate)
 	plate.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -52,6 +54,10 @@ func _init(number: int, code: String, title: String, detail: String) -> void:
 	if index == 1:
 		_metal = add_metal(self, true, true).material as ShaderMaterial
 		_metal.set_shader_parameter(&"anodized_blue", 0.94)
+		_metal.set_shader_parameter(&"chamfer", 11.0)
+		TechChrome.attach_ae_beacon(self, Vector2(0.86, 0.50), 66.0, Color("dff8ff"), 3.6)
+	elif index <= 4:
+		TechChrome.attach_ae_beacon(self, Vector2(0.87, 0.52), 48.0, Color("1a66ff"), 0.0)
 	mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 	gui_input.connect(_on_pointer_motion)
 
@@ -75,14 +81,37 @@ func _draw() -> void:
 	var focus := 1.0 if button_pressed else smoothstep(0, 1, highlight)
 	var ink := INK.lerp(BLUE, focus)
 	var mid := roundf(size.y * 0.5)
-	var rect := Rect2(Vector2.ZERO, size)
 	if index == 1:
 		_draw_launch(focus)
 		return
-	# Uncoated paper and a single hairline. The rail is the only common border.
-	draw_rect(rect, Color("fafaf5ef").lerp(Color("edf1ff"), focus))
-	draw_rect(Rect2(0, 0, size.x, 1), ink)
-	draw_rect(Rect2(0, 0, 2 + 2 * focus, size.y), BLUE if index != 5 else ink)
+	# Arknights / Endfield chamfered editorial plate with corner telemetry ticks
+	var cut := minf(10.0, size.y * 0.22)
+	var poly := PackedVector2Array([
+		Vector2.ZERO,
+		Vector2(size.x - cut, 0.0),
+		Vector2(size.x, cut),
+		size,
+		Vector2(cut, size.y),
+		Vector2(0.0, size.y - cut),
+	])
+	# Subtle graphic offset wireframe silhouette behind card (Arknights print callout feel)
+	var wire := PackedVector2Array([
+		Vector2(3.5, 3.5), Vector2(size.x - cut + 3.5, 3.5), Vector2(size.x + 3.5, cut + 3.5),
+		size + Vector2(3.5, 3.5), Vector2(cut + 3.5, size.y + 3.5), Vector2(3.5, size.y - cut + 3.5), Vector2(3.5, 3.5)
+	])
+	draw_polyline(wire, Color(BLUE, 0.14 + 0.18 * focus), 1.0, true)
+	var paper_col := Color("f6f7f2f2").lerp(Color("e9efff"), focus)
+	draw_colored_polygon(poly, paper_col)
+	var border_loop := PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[5], poly[0]])
+	draw_polyline(border_loop, Color(ink, 0.48 + 0.48 * focus), 1.15, true)
+	draw_rect(Rect2(0.0, 2.0, 3.5 + 1.5 * focus, maxf(4.0, size.y - cut - 4.0)), BLUE if index != 5 else ink)
+	for ti in 4:
+		var tx := size.x - cut - 9.0 - float(ti) * 5.0
+		if tx > 24.0:
+			draw_line(Vector2(tx, 2.0), Vector2(tx, 5.5 if ti == 0 else 4.0), Color(ink, 0.40 + 0.45 * focus), 1.0)
+	draw_line(Vector2(size.x - 8.0, size.y - 2.0), Vector2(size.x - 2.0, size.y - 2.0), Color(BLUE, 0.65), 1.2)
+	draw_line(Vector2(size.x - 2.0, size.y - 8.0), Vector2(size.x - 2.0, size.y - 2.0), Color(BLUE, 0.65), 1.2)
+	draw_line(Vector2(size.x - cut + 2.0, 2.0), Vector2(size.x - 2.0, cut - 2.0), Color(BLUE, 0.45 + 0.40 * focus), 1.5, true)
 	if index == 5:
 		draw_string(ThemeFactory.TYPEFACE, Vector2(14, mid + 6), heading,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if size.x < 165 else 16, ink)
@@ -124,9 +153,11 @@ func _draw_launch(focus: float) -> void:
 	draw_string(_tag_font, Vector2(23, y + 25), caption,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle_size, Color("eef5ff"))
 	var tip := Vector2(w - 28 + focus * 7, y)
-	draw_line(Vector2(w - 74, y), tip, Color.WHITE, 2.0)
+	draw_line(Vector2(w - 74, y), tip, Color.WHITE, 2.0, true)
 	draw_polyline(PackedVector2Array([tip + Vector2(-14,-14), tip, tip + Vector2(-14,14)]), Color.WHITE, 2.0, true)
-	draw_rect(Rect2(0, size.y - 3, w * focus, 3), Color.WHITE)
+	draw_rect(Rect2(12, size.y - 3, maxf(0.0, (w - 14) * focus), 2.5), Color("94ecff"))
+	draw_line(Vector2(14, 7), Vector2(w - 18, 7), Color(1.0, 1.0, 1.0, 0.24), 1.0)
+	draw_string(_tag_font, Vector2(22, 16), "OP // SECTOR-01", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("a8ddff"))
 
 func _diamond(p: Vector2, r: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2.UP * r, p + Vector2.RIGHT * r,

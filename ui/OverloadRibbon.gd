@@ -105,20 +105,42 @@ func _draw() -> void:
 	var y := floorf(size.y * 0.5)
 	var right := minf(206, size.x * 0.405)
 	var x := size.x - right
-	var start := 103.0
-	var w := x - start - 16.0
-	draw_rect(Rect2(Vector2.ZERO, size), INK)
-	draw_rect(Rect2(0, 0, 4, size.y), accent)
-	draw_rect(Rect2(5, 3, 83, size.y - 6), Color(1, 1, 1, 0.07))
-	_label("过载阀", 6, y - 3, 80, 15, Color.WHITE)
-	_label("余 %d 次" % _snapshot.overload_charges, 6, y + 19, 80, 16, GOLD)
-	_label("热量 %.1f%%" % (heat * 0.1), start, y - 4, w, 16, ALERT if hot else Color.WHITE)
-	draw_rect(Rect2(start, y + 7, w, 8), Color("425069"))
-	draw_rect(Rect2(start + w * cut / 1000.0, y + 7, w * (1000 - cut) / 1000.0, 8), Color("76393a"))
-	draw_rect(Rect2(start, y + 7, w * heat * 0.001, 8), ALERT if hot else GOLD)
+	var start := 106.0
+	var w := maxf(40.0, x - start - 18.0)
+
+	# Chamfered Arknights/Endfield Titanium Thermal Module casing
+	var cut_px := 9.0
+	var poly := PackedVector2Array([
+		Vector2.ZERO,
+		Vector2(size.x - cut_px, 0.0),
+		Vector2(size.x, cut_px),
+		size,
+		Vector2(cut_px, size.y),
+		Vector2(0.0, size.y - cut_px),
+	])
+	draw_colored_polygon(poly, INK)
+	var loop := PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[5], poly[0]])
+	draw_polyline(loop, Color(accent, 0.55), 1.25, true)
+	draw_line(Vector2(2.0, 1.5), Vector2(size.x - cut_px - 4.0, 1.5), Color(0.55, 0.85, 1.0, 0.25), 1.0)
+	draw_rect(Rect2(1.0, 2.0, 4.0, maxf(4.0, size.y - cut_px - 4.0)), accent)
+	draw_rect(Rect2(7.0, 4.0, 86.0, size.y - 8.0), Color(0.28, 0.42, 0.72, 0.14))
+	_label("VALVE //", 7.0, y - 13.0, 86.0, 10, Color("7ccfff"))
+	_label("过载阀", 7.0, y + 4.0, 86.0, 14, Color.WHITE)
+	_label("余 %d 次" % _snapshot.overload_charges, 7.0, y + 22.0, 86.0, 14, GOLD)
+
+	_label("热量 %.1f%%" % (heat * 0.1), start, y - 5.0, w, 15, ALERT if hot else Color.WHITE)
+	# Precision calibrated thermal track + danger threshold ticks
+	draw_rect(Rect2(start, y + 6.0, w, 9.0), Color("253147"))
+	draw_rect(Rect2(start + w * cut / 1000.0, y + 6.0, w * (1000 - cut) / 1000.0, 9.0), Color("68292c"))
+	draw_rect(Rect2(start, y + 6.0, w * heat * 0.001, 9.0), ALERT if hot else GOLD)
+	for tick in range(1, 10):
+		var tx := start + w * float(tick) * 0.1
+		draw_line(Vector2(tx, y + 6.0), Vector2(tx, y + 15.0), Color(INK, 0.55), 1.0)
 	var mark := roundf(start + w * cut / 1000.0)
-	draw_rect(Rect2(mark - 2, y + 3, 4, 16), INK)
-	draw_rect(Rect2(mark - 1, y + 3, 2, 16), Color.WHITE)
-	draw_rect(Rect2(x, 4, right - 4, size.y - 8), Color(accent, 0.115))
-	_label(state[0], x, y - 2, right - 4, 18, accent)
-	_label(state[1], x, y + 19, right - 4, 14, Color.WHITE)
+	draw_rect(Rect2(mark - 2.0, y + 2.0, 4.0, 17.0), INK)
+	draw_rect(Rect2(mark - 1.0, y + 2.0, 2.0, 17.0), Color.WHITE)
+
+	draw_rect(Rect2(x, 5.0, right - 6.0, size.y - 10.0), Color(accent, 0.14))
+	draw_line(Vector2(x, 5.0), Vector2(x, size.y - 5.0), Color(accent, 0.48), 1.0)
+	_label(state[0], x, y - 2.0, right - 6.0, 17, accent)
+	_label(state[1], x, y + 19.0, right - 6.0, 13, Color("eef4ff"))
