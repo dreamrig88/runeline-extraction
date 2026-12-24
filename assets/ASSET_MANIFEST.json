@@ -55,6 +55,18 @@
         "assets/art/combat/prism_railgun.png"
       ],
       "description": "NoobAI-XL + BiRefNet + FolioPlate · 十种机械敌人与灵纹棱镜主炮，透明 RGBA"
+    },
+    "tools/gen_tech_vfx.py": {
+      "outputs": [
+        "assets/textures/ui_titanium_grain.png",
+        "assets/textures/ui_editorial_fiber.png",
+        "assets/vfx/tech_beam_core.png",
+        "assets/vfx/ae_laser_impact_sheet.png",
+        "assets/vfx/ae_laser_impact_sheet.json",
+        "assets/vfx/ae_ui_beacon_sheet.png",
+        "assets/vfx/ae_ui_beacon_sheet.json"
+      ],
+      "description": "AE 2024 16bpc 光栅序列 + StudioKit Texturelabs 无缝钛金/纸纹 + 零颗粒高斯激光纹理套件"
     }
   },
   "archived_generators": [
@@ -138,7 +150,9 @@
     ],
     "textures": [
       "assets/textures/snow_flow_tile.png",
-      "assets/textures/snow_dissolve_mask.png"
+      "assets/textures/snow_dissolve_mask.png",
+      "assets/textures/ui_titanium_grain.png",
+      "assets/textures/ui_editorial_fiber.png"
     ],
     "icons": [
       "assets/icons/mod_*.svg",
@@ -165,7 +179,15 @@
       "assets/shaders/portal_match_cut.gdshader",
       "assets/shaders/snow_submersion.gdshader",
       "assets/shaders/ui_blur_backdrop.gdshader",
-      "assets/shaders/combat_flash.gdshader"
+      "assets/shaders/combat_flash.gdshader",
+      "assets/shaders/tech_ui_panel.gdshader"
+    ],
+    "vfx": [
+      "assets/vfx/tech_beam_core.png",
+      "assets/vfx/ae_laser_impact_sheet.png",
+      "assets/vfx/ae_laser_impact_sheet.json",
+      "assets/vfx/ae_ui_beacon_sheet.png",
+      "assets/vfx/ae_ui_beacon_sheet.json"
     ],
     "fonts": [
       "assets/fonts/DeskSansSC.ttf",

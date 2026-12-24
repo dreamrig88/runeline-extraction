@@ -1,0 +1,31 @@
+{
+  "sheet": "ae_ui_beacon_sheet.png",
+  "sheet_size": [
+    792,
+    528
+  ],
+  "frame_count": 24,
+  "fps": 30,
+  "cols": 6,
+  "rows": 4,
+  "frame_size": [
+    128,
+    128
+  ],
+  "cell_size": [
+    132,
+    132
+  ],
+  "padding": 2,
+  "source_size": [
+    128,
+    128
+  ],
+  "trim_bbox": [
+    0,
+    0,
+    128,
+    128
+  ],
+  "luma_matte": false
+}
