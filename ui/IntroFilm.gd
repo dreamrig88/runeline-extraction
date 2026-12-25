@@ -10,6 +10,7 @@ const FILM := "res://assets/dive/intro_reveal.ogv"
 const FOLEY := "res://assets/dive/intro_reveal.wav"
 const SHADER_REVEAL := preload("res://ui/IntroReveal.gdshader")
 const REVEAL_HOME_AT := 2.38
+const BGM_HOME_AT := 1.02
 const FADE_START := 2.62
 const FADE_END := 2.92
 
@@ -17,6 +18,7 @@ var _audio: Node
 var _sound := AudioStreamPlayer.new()
 var _mat := ShaderMaterial.new()
 var _elapsed := 0.0
+var _bgm_switched := false
 var _world_fired := false
 var _released := false
 var _first_frame := false
@@ -50,7 +52,7 @@ func _ready() -> void:
 	_mat.set_shader_parameter(&"fade_end", FADE_END)
 	material = _mat
 	_audio = get_node_or_null("/root/AudioManager")
-	_sound.volume_db = -3.0
+	_sound.volume_db = -5.0
 	finished.connect(_release)
 	play()
 	if _audio != null and not bool(_audio.get(&"muted")):
@@ -73,6 +75,10 @@ func _process(delta: float) -> void:
 	if t > 0.01 or _elapsed > 0.08:
 		_first_frame = true
 	_mat.set_shader_parameter(&"elapsed", t)
+	if t >= BGM_HOME_AT and not _bgm_switched:
+		_bgm_switched = true
+		if _audio != null:
+			_audio.call("set_bgm", "home")
 	if t >= REVEAL_HOME_AT and not _world_fired:
 		_world_fired = true
 		world_ready.emit()
@@ -91,6 +97,10 @@ func _release() -> void:
 	if _released:
 		return
 	_released = true
+	if not _bgm_switched:
+		_bgm_switched = true
+		if _audio != null:
+			_audio.call("set_bgm", "home")
 	if not _world_fired:
 		_world_fired = true
 		world_ready.emit()

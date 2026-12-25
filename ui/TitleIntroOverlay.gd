@@ -181,8 +181,8 @@ func _begin() -> void:
 	_returning = false
 	modulate.a = 1.0
 	_entering = true
-	AudioManager.set_bgm("home")
 	if reduced_motion:
+		AudioManager.set_bgm("home")
 		_elapsed = DURATION
 		_seek(2.0)
 		return
@@ -204,6 +204,7 @@ func _begin() -> void:
 			add_child(film)
 			return
 		film.free()
+	AudioManager.set_bgm("home")
 	AudioManager.play_snow_transition()
 
 func _input(event: InputEvent) -> void:

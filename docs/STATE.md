@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M5; last_updated=2026-12-24 -->
+<!-- state-meta: current_milestone=M5; last_updated=2026-12-25 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -11,6 +11,11 @@
 - **当前阻塞项**：无（`None`）
 
 ## 2. 最近已完成事项
+
+- **2026-12-25（M5「封面→主页」转场音轨重母带与 BGM 交接对齐 · 分支 `feat/m5-tech-ui-vfx`）**　针对制作人反馈「音效有问题」排查并修复 `assets/dive/intro_reveal.wav` 及转场 BGM 交接：
+  - **根因定位**：旧版 `build_intro_v2_audio.py` 混入尖锐金属铁砧 (`METLImpt_Anvil 1` 高通 2kHz 产生刺耳叮响)、电磁门锁蜂鸣 (`DOORHdwr_Electric strike 1`) 与 4 次突兀开关咔哒声，且缺乏风雪环境铺底（`-23.4 dBFS RMS`，较核准 `sfx_snow_transition.wav` `-16.4` 与 `dive.wav` `-16.8` 低 ~7 dB，存在多段 `-38 dB` 断层）；同时 `IntroFilm.gd` 以 `-3.0 dB` 播放且在 `t=0.0s` 即刻切入 `bgm_home_scifi.mp3`。
+  - **修复落地**：重写 `E:\AntigravityDownloads\runeline-ae-intro-v2\build_intro_v2_audio.py`，复用 `tools/gen_audio.py` 物理声学原语构建连续立体声极地风雪底噪 + 温暖滤波 `SWSH_Whoosh` 斜切快门风声 + 低通阻尼胸腔子低音 + 调谐于 `bgm_title_serene` (G 大调) 与 `bgm_home_scifi` (C 小调) 共享五度桥的柔毛毡/冰晶和声 (`G4–D5–G5`、`C5`)，响度对齐至 `-16.8 dBFS RMS`（峰值 `0.772` 零削波）；`ui/IntroFilm.gd` 下调至 `-5.0 dB` 并将 `AudioManager.set_bgm("home")` 延后至 `1.02s` 冲击波时刻，经 1.35s 余弦交叉淡入于 `2.37s` 无缝接轨 `REVEAL_HOME_AT (2.38s)` 活体主页；`ui/TitleIntroOverlay.gd` 仅在回退流程立即切 BGM。
+  - **验证与交付**：直听复核 `assets/dive/intro_reveal.wav` 与重混 `intro_v2_review.mp4`；Godot 重导入、`20/20` Python 单测、`9/9` `check_project.py`（`89/89` 单测 + `SMOKE_UI` 等）全绿；已刷新本地 PC 预览包 `build/m5-tech-preview/win/Runeline.exe` 与 `web/index.html`（未推 `gh-pages`、未合并 `main`、未动手机端）。
 
 - **2026-12-24（M5 AE 2024 鹰角式硬边快门 × 像素级活体衔接「封面→主页」转场 v2 · 分支 `feat/m5-tech-ui-vfx`）**　基于浏览器实看 `BV1pKbP6dEdj`（《决战鹰角美术之巅》，29s）提取三类转场语言重做 v2：
   - **根因修复**：旧版锁静态 `home_world.png` 与 `HomeParallaxStage`（`1.016×` 缩放+位移）错位重影；v2 改从 Godot 实机截取 1:1 底图 `home_stage_exact.png` 与 7 个活体按钮精确像素坐标作为 AE 母版底锚，交接期零偏移零重影。
