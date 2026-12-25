@@ -11,7 +11,7 @@ const FOLEY := "res://assets/dive/intro_reveal.wav"
 const SHADER_REVEAL := preload("res://ui/IntroReveal.gdshader")
 const REVEAL_HOME_AT := 2.38
 const BGM_HOME_AT := 1.02
-const FADE_START := 2.62
+const FADE_START := 2.48
 const FADE_END := 2.92
 
 var _audio: Node

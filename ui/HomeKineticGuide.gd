@@ -1,31 +1,46 @@
 extends RefCounted
 ## One moving ruler drives both the print's colour front and the menu leader.
 ## All positions are in HomeScreen coordinates, including safe-area offsets.
+## Drafting language: 1px hairlines, smooth cubic Bezier tension echoing the
+## whale's orbital ellipses, zero outlines or circuit dots.
 
 const BLUE := HomeLandmark.BLUE
-const INK := Color("192b55")
+const INK := Color("1b2847")
 const WHITE_END := 1.09
 const INK_END := 1.31
 const START := 1.39
 const FINISH := 1.72
+const REST := 0.20
+const STEPS := 56
 var _progress := 2.0
 var _front := 1.0
 var _start: Vector2
 var _end: Vector2
+var _c1: Vector2
+var _c2: Vector2
 var _rail: Vector2
 var _sheet: Control
 var _portrait := false
 
 func layout(stage: HomeParallaxStage, first: HomeLandmark, portrait: bool) -> void:
 	var scale := stage.get_hero_scale() * stage.get_core_scale()
-	_start = stage.get_core_center() + Vector2(-371, 141) * scale
-	_rail = first.origin + Vector2(-12 if portrait else -16, 2)
+	var core := stage.get_core_center()
+	_start = core + Vector2(-371.0, 141.0) * scale
+	_rail = first.origin + Vector2(-12.0 if portrait else -16.0, 0.5)
 	_portrait = portrait
-	_end = stage.get_core_center() + Vector2(366, -103) * scale if portrait else _rail
+	_end = core + Vector2(366.0, -103.0) * scale if portrait else _rail
+	# Echo the orbital ellipses smoothly beneath the belly, then curve up cleanly
+	# through the open snow margin between the Klein-blue plate and index column.
+	if portrait:
+		_c1 = _start + Vector2(150.0, 70.0) * scale
+		_c2 = _end + Vector2(-40.0, 150.0) * scale
+	else:
+		_c1 = _start + Vector2(230.0, 72.0) * scale
+		_c2 = Vector2(_end.x - 86.0 * scale, core.y + 168.0 * scale)
 
 func seek(progress: float, effect: ShaderMaterial, area: Vector2) -> void:
 	_progress = progress
-	var u := clampf(inverse_lerp(START, FINISH, progress), 0, 1)
+	var u := clampf(inverse_lerp(START, FINISH, progress), 0.0, 1.0)
 	_front = 1.0 - pow(1.0 - u, 1.46)
 	if progress >= 1.0 and progress < FINISH:
 		var ink := inverse_lerp(WHITE_END, INK_END, progress)
@@ -34,99 +49,93 @@ func seek(progress: float, effect: ShaderMaterial, area: Vector2) -> void:
 		effect.set_shader_parameter(&"start_uv", _start / area)
 		effect.set_shader_parameter(&"end_uv", _end / area)
 
+func _bezier(t: float) -> Vector2:
+	return _start.bezier_interpolate(_c1, _c2, _end, t)
+
+func _curve(from: float, to: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var count := maxi(2, int(ceil(absf(to - from) * STEPS)) + 1)
+	for i in count:
+		points.append(_bezier(lerpf(from, to, float(i) / float(count - 1))))
+	return points
+
 func draw(sheet: Control, marks: Array[HomeLandmark], seal: Vector2, time: float) -> void:
 	_sheet = sheet
-	var lead := _start.lerp(_end, _front)
 	var energy := maxf(marks[0].highlight, maxf(marks[1].highlight, marks[2].highlight))
-	var flash := 1.0 - smoothstep(1.67, FINISH, _progress)
-	var opacity := 0.37 + 0.28 * energy + 0.33 * flash
-	_hairline(_start, lead, opacity)
-	_pin(_start, energy * 0.5)
-	for i in range(1, 9):
-		var t := i / 9.0
-		if t >= _front:
-			break
-		var point := _start.lerp(_end, t)
-		var normal := (_end - _start).normalized().orthogonal()
-		_sheet.draw_line(point - normal * 2, point + normal * 3, Color(Color.WHITE, opacity), 1.0, true)
-	if flash > 0.0:
-		_pin(lead, flash)
-		_sheet.draw_line(lead.lerp(_start, 0.052), lead, Color(Color.WHITE, flash), 2.0, true)
-	else:
-		_trace(_start, _end, time * 0.12, energy)
-	if _portrait:
-		# Return across the margin below the whale, outside the menu hit area.
-		var elbow := Vector2(_end.x, _rail.y - 18)
-		var hook := Vector2(_rail.x, elbow.y)
-		var turn := smoothstep(1.70, 1.76, _progress)
-		_hairline(_end, elbow, turn * 0.57)
-		_hairline(elbow, hook, turn * 0.57)
-		_hairline(hook, _rail, turn * 0.57)
+	var flash := 1.0 - smoothstep(1.62, FINISH + 0.04, _progress)
+	var settle := smoothstep(START, START + 0.06, _progress)
+	var opacity := (REST + 0.08 * energy + 0.30 * flash) * settle
+	if _front > 0.0 and opacity > 0.0:
+		var tone := INK.lerp(BLUE, clampf(energy * 0.72 + flash * 0.45, 0.0, 1.0))
+		var head := maxf(0.0, _front - 0.09)
+		if head > 0.0:
+			_sheet.draw_polyline(_curve(0.0, head), Color(tone, opacity), 1.0, true)
+		_fade(head, _front, tone, opacity)
+		if flash > 0.0:
+			_glint(_front, 0.07, flash * 0.72)
+		elif not _portrait:
+			_glint(fposmod(time * 0.072, 1.0), 0.06, 0.24 + 0.38 * energy)
 	_menu(marks, energy)
 	_baseline(marks[4], marks[3], seal, time)
 
+func _fade(from: float, to: float, tone: Color, opacity: float) -> void:
+	if to <= from:
+		return
+	var points := _curve(from, to)
+	for i in points.size() - 1:
+		var k := 1.0 - float(i) / float(points.size() - 1)
+		_sheet.draw_line(points[i], points[i + 1], Color(tone, opacity * k), 1.0, true)
+
+func _glint(t: float, span: float, strength: float) -> void:
+	var points := _curve(maxf(0.0, t - span), t)
+	var n := points.size() - 1
+	for i in n:
+		var k := sin(PI * float(i + 1) / float(n + 1))
+		_sheet.draw_line(points[i], points[i + 1], Color(BLUE, strength * k * sin(clampf(t, 0.0, 1.0) * PI)), 1.0, true)
+
 func _menu(marks: Array[HomeLandmark], energy: float) -> void:
-	var down := smoothstep(1.68, 1.81, _progress)
-	var last := Vector2(_rail.x, marks[2].origin.y + marks[2].size.y * 0.5)
-	_hairline(_rail, _rail.lerp(last, down), 0.68)
+	var down := smoothstep(1.68, 1.84, _progress)
+	if down <= 0.0:
+		return
+	var top := _rail
+	var bottom := Vector2(_rail.x, marks[2].origin.y + marks[2].size.y)
+	var reach := top.lerp(bottom, 1.0 - pow(1.0 - down, 2.4))
+	_sheet.draw_line(top, reach, Color(INK, 0.20 * down), 1.0)
 	for i in 3:
 		var mark := marks[i]
-		var point := Vector2(_rail.x, mark.origin.y + mark.size.y * 0.5)
-		var phase := smoothstep(1.69 + i * 0.041, 1.74 + i * 0.041, _progress)
-		if phase == 0.0:
+		var phase := smoothstep(1.69 + i * 0.04, 1.76 + i * 0.04, _progress)
+		if phase <= 0.0:
 			continue
+		var y := roundf(mark.origin.y) + 0.5
 		var focus := 1.0 - pow(1.0 - mark.highlight, 3.0)
-		var tip := Vector2(mark.origin.x, point.y)
-		if focus > 0.0:
-			var reach := minf(focus * 1.4, 1.0)
-			_sheet.draw_line(_rail, _rail.lerp(point, reach), Color(BLUE, focus), 1.7, true)
-			_sheet.draw_line(point, point.lerp(tip, smoothstep(0.6, 1.0, focus)), Color(BLUE, focus), 3.0, true)
-		_pin(point, focus, phase)
-		_hairline(point, point.lerp(tip, phase), 0.59 * (1.0 - focus))
-		for j in range(-2, 3):
-			var tick := point + Vector2(0, j * 7)
-			_sheet.draw_line(tick, tick + Vector2(-3 - focus * 5, 0), Color(BLUE, phase * (0.38 + focus * 0.62)), 1.0, true)
-	_pin(_rail, energy, down)
+		var tick := 5.0 + 9.0 * focus
+		_sheet.draw_line(Vector2(_rail.x, y), Vector2(_rail.x + tick * phase, y),
+			Color(INK.lerp(BLUE, focus), (0.30 + 0.56 * focus) * phase), 1.0)
+		if focus > 0.01:
+			_sheet.draw_line(top, Vector2(_rail.x, lerpf(top.y, y, focus)), Color(BLUE, focus * 0.9), 1.0)
+	if energy <= 0.01:
+		_sheet.draw_line(top - Vector2(3.0, 0.0), top + Vector2(3.0, 0.0), Color(INK, 0.30 * down), 1.0)
 
 func _baseline(launch: HomeLandmark, leave: HomeLandmark, seal: Vector2, time: float) -> void:
-	var enter := launch.origin + Vector2(0, launch.size.y * 0.5)
-	var exit := leave.origin + Vector2(0, leave.size.y * 0.5)
-	var start := enter + Vector2(launch.size.x, 0)
-	var progress := smoothstep(1.55, 1.82, _progress)
-	if _portrait:
-		var margin := Vector2(_rail.x, seal.y)
-		_hairline(seal, margin, progress * 0.52)
-		_pin(seal, launch.highlight, progress)
-		seal = Vector2(_rail.x, _rail.y - 18)
-		_hairline(margin, seal, progress * 0.52)
-		var elbow := Vector2(seal.x, enter.y)
-		_hairline(seal, elbow, progress * 0.52)
-		seal = elbow
-	var first := minf(1.0, progress * 2.0)
-	var second := maxf(0.0, progress * 2.0 - 1.0)
-	_hairline(seal, seal.lerp(enter, first), 0.6 + 0.4 * launch.highlight)
-	_hairline(start, start.lerp(exit, second), 0.6 + 0.4 * leave.highlight)
-	_pin(seal, launch.highlight, first)
-	_pin(enter, launch.highlight, first)
-	_pin(start, launch.highlight, second)
-	_pin(exit, leave.highlight, second)
-	if progress == 1.0 and not _portrait:
-		_trace(seal, enter, time * 0.22, launch.highlight)
-		_trace(start, exit, time * 0.22 - 0.42, leave.highlight)
-
-func _hairline(a: Vector2, b: Vector2, opacity: float) -> void:
-	_sheet.draw_line(a, b, Color(Color.WHITE, opacity), 2.1, true)
-	_sheet.draw_line(a, b, Color(INK.lerp(BLUE, opacity), opacity), 1.0, true)
-
-func _pin(point: Vector2, focus: float, opacity := 1.0) -> void:
-	_sheet.draw_circle(point, 3.3 + 2.2 * focus, Color(Color.WHITE, opacity), true, -1, true)
-	_sheet.draw_circle(point, 2.2 + 1.6 * focus, Color(BLUE, opacity), true, -1, true)
-	if focus > 0.0:
-		_sheet.draw_arc(point, 4 + focus * 4, 0, TAU, 24, Color(BLUE, focus * opacity), 1.0, true)
-
-func _trace(a: Vector2, b: Vector2, cycle: float, focus: float) -> void:
-	var t := fposmod(cycle, 1.0)
-	var light := sin(t * PI)
-	var point := a.lerp(b, t)
-	_sheet.draw_line(a.lerp(b, maxf(0.0, t - 0.058)), point, Color(Color.WHITE, light), 2.0, true)
-	_sheet.draw_circle(point, 2.0 + focus, Color(BLUE, light), true, -1, true)
+	var progress := smoothstep(1.55, 1.84, _progress)
+	if progress <= 0.0 or _portrait:
+		return
+	# Single architectural bottom datum unifying signature, launch plate, exit.
+	var datum := roundf(launch.origin.y + launch.size.y) - 0.5
+	var enter := Vector2(launch.origin.x - 12.0, datum)
+	var start := Vector2(launch.origin.x + launch.size.x + 12.0, datum)
+	var exit := Vector2(leave.origin.x - 12.0, datum)
+	var from := Vector2(seal.x, datum)
+	var first := 1.0 - pow(1.0 - minf(1.0, progress * 1.6), 2.0)
+	var second := 1.0 - pow(1.0 - clampf(progress * 1.6 - 0.6, 0.0, 1.0), 2.0)
+	var lit_a := launch.highlight
+	var lit_b := leave.highlight
+	if enter.x > from.x + 12.0:
+		_sheet.draw_line(from, from.lerp(enter, first), Color(INK.lerp(BLUE, lit_a), 0.18 + 0.52 * lit_a), 1.0)
+	if exit.x > start.x + 12.0:
+		_sheet.draw_line(start, start.lerp(exit, second), Color(INK.lerp(BLUE, lit_b), 0.18 + 0.52 * lit_b), 1.0)
+		if progress >= 1.0:
+			var t := fposmod(time * 0.11, 1.0)
+			var glide := start.lerp(exit, t)
+			var tail := start.lerp(exit, maxf(0.0, t - 0.09))
+			_sheet.draw_line(tail, glide, Color(BLUE, 0.32 * sin(t * PI)), 1.0, true)

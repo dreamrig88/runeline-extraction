@@ -1,9 +1,15 @@
 class_name HomeLandmark
 extends Button
+## Editorial Home entry. Index 1 is the single flat Klein-blue pigment plate;
+## indices 2-5 are open architectural hairline entries printed on snow margins.
 
 const BLUE := Color("0e2eff")
 const INK := Color("10182c")
+const SLATE := Color("3d4966")
+const FROST := Color("f7f8f5")
 const METAL := preload("res://assets/shaders/metallic_plaque.gdshader")
+
+static var _mist: GradientTexture2D
 
 var index: int
 var heading: String
@@ -12,11 +18,13 @@ var caption: String
 var available := false
 var highlight := 0.0
 var origin: Vector2
+## Rest frost breath: near-zero on clean snow, lifted softly over dark strokes.
+var veil := 0.12
 var _heading_font := FontVariation.new()
 var _tag_font := FontVariation.new()
 var _metal: ShaderMaterial
 
-# Shared by the navigation plates, utility bars and dialog headers.
+# Shared by the launch plate, modal headers and modal primary buttons.
 static func add_metal(host: Control, dark: bool, behind := false) -> ColorRect:
 	var plate := ColorRect.new()
 	plate.name = "BrushedMetal"
@@ -34,6 +42,25 @@ static func add_metal(host: Control, dark: bool, behind := false) -> ColorRect:
 	shader_material.set_shader_parameter("rect_size", plate.size)
 	return plate
 
+## Edge-free radial snow paper wash for legibility over dark ink strokes.
+static func mist() -> GradientTexture2D:
+	if _mist == null:
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.0, 0.46, 0.76, 1.0])
+		ramp.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.90), Color(1, 1, 1, 0.36), Color(1, 1, 1, 0.0)])
+		_mist = GradientTexture2D.new()
+		_mist.gradient = ramp
+		_mist.fill = GradientTexture2D.FILL_RADIAL
+		_mist.fill_from = Vector2(0.5, 0.5)
+		_mist.fill_to = Vector2(1.0, 0.5)
+		_mist.width = 128
+		_mist.height = 128
+	return _mist
+
+static func draw_mist(canvas: CanvasItem, rect: Rect2, alpha: float, tint := FROST) -> void:
+	if alpha > 0.003:
+		canvas.draw_texture_rect(mist(), rect, false, Color(tint, clampf(alpha, 0.0, 1.0)))
+
 func _init(number: int, code: String, title: String, detail: String) -> void:
 	index = number
 	name = "Landmark%d" % number
@@ -46,18 +73,16 @@ func _init(number: int, code: String, title: String, detail: String) -> void:
 	for state in ["normal", "hover", "pressed", "focus"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_heading_font.base_font = ThemeFactory.TYPEFACE
-	_heading_font.variation_embolden = 0.65
-	_heading_font.spacing_glyph = 2
+	_heading_font.variation_embolden = 0.65 if index == 1 else 0.52
+	_heading_font.spacing_glyph = 3 if index == 1 else 2
 	_tag_font.base_font = ThemeFactory.TYPEFACE
-	_tag_font.variation_embolden = 0.4
-	_tag_font.spacing_glyph = 1
+	_tag_font.variation_embolden = 0.24
+	_tag_font.spacing_glyph = 2
 	if index == 1:
 		_metal = add_metal(self, true, true).material as ShaderMaterial
-		_metal.set_shader_parameter(&"anodized_blue", 0.94)
-		_metal.set_shader_parameter(&"chamfer", 11.0)
-		TechChrome.attach_ae_beacon(self, Vector2(0.86, 0.50), 66.0, Color("dff8ff"), 3.6)
-	elif index <= 4:
-		TechChrome.attach_ae_beacon(self, Vector2(0.87, 0.52), 48.0, Color("1a66ff"), 0.0)
+		_metal.set_shader_parameter(&"anodized_blue", 1.0)
+		_metal.set_shader_parameter(&"chamfer", 0.0)
+		_metal.set_shader_parameter(&"tex_grain", TechChrome.TEX_FIBER)
 	mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 	gui_input.connect(_on_pointer_motion)
 
@@ -77,115 +102,128 @@ func set_light(value: float, seconds: float) -> void:
 		highlight = value
 		queue_redraw()
 
+func set_veil(value: float) -> void:
+	if not is_equal_approx(value, veil):
+		veil = value
+		queue_redraw()
+
 func _draw() -> void:
-	var focus := 1.0 if button_pressed else smoothstep(0, 1, highlight)
-	var ink := INK.lerp(BLUE, focus)
-	var mid := roundf(size.y * 0.5)
+	var focus := 1.0 if button_pressed else smoothstep(0.0, 1.0, highlight)
 	if index == 1:
 		_draw_launch(focus)
-		return
-	# Arknights / Endfield chamfered editorial plate with corner telemetry ticks
-	var cut := minf(10.0, size.y * 0.22)
-	var poly := PackedVector2Array([
-		Vector2.ZERO,
-		Vector2(size.x - cut, 0.0),
-		Vector2(size.x, cut),
-		size,
-		Vector2(cut, size.y),
-		Vector2(0.0, size.y - cut),
-	])
-	# Subtle graphic offset wireframe silhouette behind card (Arknights print callout feel)
-	var wire := PackedVector2Array([
-		Vector2(3.5, 3.5), Vector2(size.x - cut + 3.5, 3.5), Vector2(size.x + 3.5, cut + 3.5),
-		size + Vector2(3.5, 3.5), Vector2(cut + 3.5, size.y + 3.5), Vector2(3.5, size.y - cut + 3.5), Vector2(3.5, 3.5)
-	])
-	draw_polyline(wire, Color(BLUE, 0.14 + 0.18 * focus), 1.0, true)
-	var paper_col := Color("f6f7f2f2").lerp(Color("e9efff"), focus)
-	draw_colored_polygon(poly, paper_col)
-	var border_loop := PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[5], poly[0]])
-	draw_polyline(border_loop, Color(ink, 0.48 + 0.48 * focus), 1.15, true)
-	draw_rect(Rect2(0.0, 2.0, 3.5 + 1.5 * focus, maxf(4.0, size.y - cut - 4.0)), BLUE if index != 5 else ink)
-	for ti in 4:
-		var tx := size.x - cut - 9.0 - float(ti) * 5.0
-		if tx > 24.0:
-			draw_line(Vector2(tx, 2.0), Vector2(tx, 5.5 if ti == 0 else 4.0), Color(ink, 0.40 + 0.45 * focus), 1.0)
-	draw_line(Vector2(size.x - 8.0, size.y - 2.0), Vector2(size.x - 2.0, size.y - 2.0), Color(BLUE, 0.65), 1.2)
-	draw_line(Vector2(size.x - 2.0, size.y - 8.0), Vector2(size.x - 2.0, size.y - 2.0), Color(BLUE, 0.65), 1.2)
-	draw_line(Vector2(size.x - cut + 2.0, 2.0), Vector2(size.x - 2.0, cut - 2.0), Color(BLUE, 0.45 + 0.40 * focus), 1.5, true)
-	if index == 5:
-		draw_string(ThemeFactory.TYPEFACE, Vector2(14, mid + 6), heading,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if size.x < 165 else 16, ink)
-		if size.x >= 150 or (size.x >= 124 and heading.length() <= 5):
-			_draw_symbol(Vector2(size.x - 25 + focus * 3, mid), ink)
-		return
-	var pad := 16.0 + 4 * focus
+	else:
+		_draw_entry(focus)
+
+func _draw_entry(focus: float) -> void:
+	var w := size.x
+	var h := size.y
+	var ease := 1.0 - pow(1.0 - focus, 3.0)
+	var wide := w > 340.0
+	var exit := index == 5
+	var below := not wide and not exit and focus > 0.01 and not caption.is_empty()
+	if wide:
+		# Portrait full-width rows cross both halftones and the matte-black block:
+		# use a crisp borderless frosted vellum strip instead of radial ovals.
+		draw_rect(Rect2(Vector2.ZERO, size), Color(FROST, 0.90 + 0.06 * focus))
+		if focus > 0.01:
+			draw_rect(Rect2(Vector2.ZERO, size), Color("e6ecff", 0.24 * focus))
+	else:
+		# Edge-free layered snow mist: snow stays open, dark strokes & splatters
+		# soften cleanly behind glyphs while staying razor-crisp around the edges.
+		var base := clampf(veil + 0.16 * focus, 0.0, 0.96)
+		draw_mist(self, Rect2(-24.0, -14.0, w + 52.0, h + 28.0), base)
+		draw_mist(self, Rect2(-12.0, 4.0, w + 28.0, h - 6.0), clampf(base * 0.94, 0.0, 0.92))
+		draw_mist(self, Rect2(-14.0, 6.0, w * 0.80, h - 8.0), clampf(base * 0.88, 0.0, 0.90))
+		if exit:
+			draw_mist(self, Rect2(w - 58.0, 2.0, 84.0, h - 2.0), 0.88)
+			draw_mist(self, Rect2(w - 42.0, 10.0, 58.0, h - 14.0), 0.84)
+		if focus > 0.01:
+			draw_mist(self, Rect2(-8.0, -4.0, w + 16.0, h + 8.0), 0.12 * focus, Color("e6ecff"))
+		if below:
+			draw_mist(self, Rect2(-16.0, h - 2.0, w + 42.0, 24.0), 0.94 * focus)
+			draw_mist(self, Rect2(-6.0, h + 1.0, w + 24.0, 18.0), 0.90 * focus)
+	# Architectural 1px hairline datum + subtle left registration tick.
+	var rule_y := (h - 0.5) if exit else 0.5
+	draw_line(Vector2(0.0, rule_y), Vector2(w, rule_y), Color(INK, 0.24 + 0.14 * focus), 1.0)
+	if not exit:
+		draw_line(Vector2(0.5, 0.0), Vector2(0.5, 8.0), Color(INK, 0.30 + 0.22 * focus), 1.0)
+	# Tactile hover: 2px left Klein-blue accent bar + sweeping hairline rule.
+	if focus > 0.01:
+		var bar_h := roundf((h - 4.0) * ease)
+		var bar_top := (h - bar_h) if exit else 0.0
+		draw_rect(Rect2(0.0, bar_top, 2.0, bar_h), BLUE)
+		var sweep_y := (h - 1.5) if exit else 0.0
+		draw_rect(Rect2(0.0, sweep_y, roundf(w * ease), 1.5), BLUE)
+	var mid := roundf(h * 0.5)
+	var pad := (10.0 if wide else (4.0 if exit else 6.0)) + roundf(5.0 * ease)
+	var tag_y := mid - (6.0 if exit else 8.0)
+	var head_y := mid + (13.0 if exit else 15.0)
+	var tag_size := 9
+	var numeral := "%02d" % index
+	draw_string(_tag_font, Vector2(pad, tag_y), numeral, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size,
+		Color(BLUE, 0.90 + 0.10 * focus))
 	var label := tag.get_slice("//", 1).strip_edges()
-	draw_string(_tag_font, Vector2(pad, mid - 10), "%02d   /   %s" % [index, label],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 9 if size.x < 190 else 10, BLUE)
-	draw_string(_heading_font, Vector2(pad - 1, mid + 19), heading,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ink)
-	if size.x > 346:
-		draw_string(ThemeFactory.TYPEFACE, Vector2(138, mid + 16), caption,
-			HORIZONTAL_ALIGNMENT_LEFT, int(size.x - 200), 14, Color("364568"))
-	elif focus > 0.0:
-		var pos := Vector2(3, size.y + 16)
-		draw_string_outline(ThemeFactory.TYPEFACE, pos, caption, HORIZONTAL_ALIGNMENT_LEFT,
-			int(size.x), 12, 4, Color(Color.WHITE, focus))
-		draw_string(ThemeFactory.TYPEFACE, pos, caption, HORIZONTAL_ALIGNMENT_LEFT,
-			int(size.x), 12, Color(INK, focus))
+	var after := _tag_font.get_string_size(numeral, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size).x + pad
+	draw_string(_tag_font, Vector2(after, tag_y), "  /  " + label, HORIZONTAL_ALIGNMENT_LEFT,
+		maxf(10.0, w - after - 18.0), tag_size, Color(SLATE, 0.78 + 0.18 * focus))
+	var head_size := (15 if w < 156.0 else 16) if exit else (18 if h < 54.0 else 20)
+	var ink := INK.lerp(BLUE, focus * 0.88)
+	draw_string(_heading_font, Vector2(pad - 1.0, head_y), heading, HORIZONTAL_ALIGNMENT_LEFT,
+		maxf(20.0, w - pad - 24.0), head_size, ink)
 	if available:
-		_diamond(Vector2(size.x - 50, mid + 3), 5, BLUE)
-	if focus > 0:
-		draw_rect(Rect2(0, size.y - 2, size.x * focus, 2), BLUE)
-	_draw_symbol(Vector2(size.x - 29, mid + 2), BLUE)
+		var tail := _heading_font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, head_size).x
+		_diamond(Vector2(minf(pad + tail + 8.0, w - 30.0), head_y - head_size * 0.34), 3.0, BLUE)
+	if wide and not caption.is_empty():
+		draw_string(ThemeFactory.TYPEFACE, Vector2(w * 0.38, head_y - 1.0), caption,
+			HORIZONTAL_ALIGNMENT_RIGHT, w * 0.62 - 36.0, 12, Color(SLATE, 0.90))
+	elif below:
+		draw_string(ThemeFactory.TYPEFACE, Vector2(pad, h + 12.0), caption, HORIZONTAL_ALIGNMENT_LEFT,
+			w + 18.0, 10, Color(INK, focus * 0.92))
+	_draw_arrow(Vector2(w - (10.0 if wide else 4.0) + 3.0 * ease, head_y - head_size * 0.34), ease, exit)
+
+func _draw_arrow(tip: Vector2, focus: float, exit: bool) -> void:
+	var color := Color(INK, 0.58 if exit else 0.48).lerp(BLUE, focus)
+	var reach := 10.0 + 8.0 * focus
+	tip = tip.round() + Vector2(0.0, 0.5)
+	if exit:
+		var jamb := tip.x - reach - 4.0
+		draw_polyline(PackedVector2Array([Vector2(jamb + 4.5, tip.y - 5.5), Vector2(jamb, tip.y - 5.5),
+			Vector2(jamb, tip.y + 5.5), Vector2(jamb + 4.5, tip.y + 5.5)]), color, 1.0)
+	draw_line(Vector2(tip.x - reach, tip.y), tip, color, 1.0, true)
+	draw_polyline(PackedVector2Array([tip + Vector2(-4.0, -4.0), tip, tip + Vector2(-4.0, 4.0)]), color, 1.0, true)
 
 func _draw_launch(focus: float) -> void:
 	var w := size.x
-	var y := floorf(size.y * 0.5)
+	var h := size.y
+	var ease := 1.0 - pow(1.0 - focus, 3.0)
+	var paper := FROST
 	if button_pressed:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.24))
-	draw_string(_heading_font, Vector2(22, y + 1), heading,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 29, Color.WHITE)
-	# The subtitle sits below the arrow. Fit the whole line, including resume waves.
-	var subtitle_size := 11
-	while subtitle_size > 9 and _tag_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle_size).x > w - 48:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.22))
+	# Fine architectural hairlines engraved directly into flat Klein-blue pigment.
+	var tag_y := roundf(h * 0.23)
+	draw_string(_tag_font, Vector2(18.0, tag_y), "01  /  INITIATE DIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 8,
+		Color(paper, 0.74 + 0.22 * ease))
+	var rule_x := 18.0 + _tag_font.get_string_size("01  /  INITIATE DIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 10.0
+	if w - 16.0 > rule_x + 8.0:
+		draw_line(Vector2(rule_x, tag_y - 3.0), Vector2(w - 16.0, tag_y - 3.0), Color(paper, 0.28 + 0.30 * ease), 1.0)
+	var head_size := 24 if h >= 58.0 else 21
+	var head_y := roundf(h * 0.64)
+	draw_string(_heading_font, Vector2(17.0 + roundf(4.0 * ease), head_y), heading,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, head_size, paper)
+	var subtitle_size := 9
+	while subtitle_size > 8 and _tag_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle_size).x > w - 42.0:
 		subtitle_size -= 1
-	draw_string(_tag_font, Vector2(23, y + 25), caption,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle_size, Color("eef5ff"))
-	var tip := Vector2(w - 28 + focus * 7, y)
-	draw_line(Vector2(w - 74, y), tip, Color.WHITE, 2.0, true)
-	draw_polyline(PackedVector2Array([tip + Vector2(-14,-14), tip, tip + Vector2(-14,14)]), Color.WHITE, 2.0, true)
-	draw_rect(Rect2(12, size.y - 3, maxf(0.0, (w - 14) * focus), 2.5), Color("94ecff"))
-	draw_line(Vector2(14, 7), Vector2(w - 18, 7), Color(1.0, 1.0, 1.0, 0.24), 1.0)
-	draw_string(_tag_font, Vector2(22, 16), "OP // SECTOR-01", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("a8ddff"))
+	draw_string(_tag_font, Vector2(18.0, roundf(h * 0.88)), caption, HORIZONTAL_ALIGNMENT_LEFT,
+		w - 34.0, subtitle_size, Color(paper, 0.80 + 0.16 * ease))
+	var arrow_y := roundf(head_y - head_size * 0.34) + 0.5
+	var tip := Vector2(roundf(w - 20.0 + 6.0 * ease), arrow_y)
+	draw_line(Vector2(tip.x - 24.0 - 12.0 * ease, arrow_y), tip, paper, 1.5, true)
+	draw_polyline(PackedVector2Array([tip + Vector2(-6.0, -6.0), tip, tip + Vector2(-6.0, 6.0)]), paper, 1.5, true)
+	draw_line(Vector2(0.0, h - 0.5), Vector2(w, h - 0.5), Color(INK, 0.28), 1.0)
+	if focus > 0.01:
+		draw_rect(Rect2(0.0, h - 2.0, roundf(w * ease), 2.0), paper)
+		draw_rect(Rect2(0.0, 0.0, 2.0, roundf(h * ease)), Color(paper, 0.85))
 
 func _diamond(p: Vector2, r: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2.UP * r, p + Vector2.RIGHT * r,
 		p + Vector2.DOWN * r, p + Vector2.LEFT * r]), color)
-
-func _draw_symbol(p: Vector2, color: Color) -> void:
-	draw_set_transform(p)
-	match index:
-		2:
-			for i in 3:
-				var axis := Vector2.DOWN.rotated(TAU * i / 3.0)
-				draw_line(Vector2.ZERO, axis * 11.0, color, 1.3, true)
-				draw_polyline(PackedVector2Array([axis.rotated(-PI / 3.0) * 11.0, axis * 11.0,
-					axis.rotated(PI / 3.0) * 11.0]), color, 1.3, true)
-		3:
-			for i in 3:
-				var at := Vector2(0, 5 * i - 5)
-				draw_polyline(PackedVector2Array([at + Vector2(-10, 0), at + Vector2(0, 5),
-					at + Vector2(10, 0)]), color, 1.4, true)
-			draw_polyline(PackedVector2Array([Vector2(-10, -5), Vector2(0, -10), Vector2(10, -5)]), color, 1.4, true)
-		4:
-			for i in 3:
-				var y := i * 7 - 7
-				draw_line(Vector2(-10, y), Vector2(10, y), color, 1.3, true)
-				_diamond(Vector2(4 if i == 1 else -4, y), 3, color)
-		5:
-			draw_polyline(PackedVector2Array([Vector2(1, -9), Vector2(-9, -9), Vector2(-9, 9),
-				Vector2(1, 9)]), color, 1.4, true)
-			draw_line(Vector2(-3, 0), Vector2(10, 0), color, 1.4, true)
-			draw_polyline(PackedVector2Array([Vector2(5, -5), Vector2(10, 0), Vector2(5, 5)]), color, 1.4, true)
-	draw_set_transform(Vector2.ZERO)

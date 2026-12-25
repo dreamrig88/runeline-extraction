@@ -11,19 +11,19 @@ const SNOW_DISSOLVE := preload("res://assets/textures/snow_dissolve_mask.png")
 const GRAIN := preload("res://assets/shaders/film_grain_overlay.gdshader")
 const PAPER := Color("f8f9fc")
 const BLUE := Color("437ad9")
+const FROST_TINT := Color("dce8ff")
+const SILK_SHADOW := Color("8fb2e8")
 const BURIAL_SECONDS := 0.92
 const REVEAL_SECONDS := 1.58
 const DURATION := BURIAL_SECONDS + REVEAL_SECONDS
 const HOME_READY := 1.84
-const DUST := 90
-const NEEDLES := 130
-const FLAKES := 24
-const GLINTS := 28
-const PEELED := 54
-const TOTAL := DUST + NEEDLES + FLAKES
-
-var _diamond := PackedVector2Array([Vector2.UP, Vector2(0.14, -0.14), Vector2.RIGHT,
-	Vector2(0.14, 0.14), Vector2.DOWN, Vector2(-0.14, 0.14), Vector2.LEFT, Vector2(-0.14, -0.14)])
+const MIST_MOTES := 46
+const RIBBONS := 78
+const PEELED := 32
+const FLAKES := 26
+const GLINTS := 24
+const TOTAL := MIST_MOTES + RIBBONS + FLAKES
+const RIBBON_VERTS := 15
 
 var _material := ShaderMaterial.new()
 var _grain := ShaderMaterial.new()
@@ -40,8 +40,10 @@ var _entering := false
 var _preview := false
 var _returning := false
 var _stars := PackedVector2Array()
+var _glint_meta := PackedVector3Array()
 var _seeds := PackedVector2Array()
 var _wind := PackedVector2Array()
+var _swirl := PackedVector2Array()
 var _depth := PackedFloat32Array()
 var _bokeh := GradientTexture2D.new()
 var _safe_bottom := 0
@@ -81,66 +83,77 @@ func _seed_storm() -> void:
 	var ink := LOGO.get_image()
 	_stars.resize(GLINTS + PEELED)
 	for i in _stars.size():
-		# Sample the script only, keeping the small subtitle and rule intact.
-		var left := 0.66 if i >= GLINTS and i % 3 == 0 else 0.235
+		# Sample the script flourishes only, keeping the small subtitle and rule intact.
+		var left := 0.62 if i >= GLINTS and i % 3 != 2 else 0.235
 		_stars[i] = _stars[0]
 		for attempt in 256:
 			var point := Vector2(rng.randf_range(left, 0.786), rng.randf_range(0.22, 0.635))
 			if ink.get_pixelv(Vector2i(point * LOGO.get_size())).a > 0.38:
 				_stars[i] = point - Vector2(0.5, 0.5)
 				break
+	_glint_meta.resize(GLINTS)
+	for i in GLINTS:
+		_glint_meta[i] = Vector3(rng.randf_range(-0.42, 0.68), rng.randf_range(0.62, 1.38), rng.randf_range(2.1, 4.4))
 	_seeds.resize(TOTAL)
 	_wind.resize(TOTAL)
+	_swirl.resize(TOTAL)
 	_depth.resize(TOTAL)
 	for i in TOTAL:
 		_seeds[i] = Vector2(rng.randf(), rng.randf())
-		_depth[i] = rng.randf()
-		_wind[i] = Vector2(1.0, rng.randf_range(-0.36, -0.09)) * (0.6 + 0.74 * _depth[i])
-
-	# Bind ComfyUI seamless 512x512 organic snow-flow and Risograph halftone dissolve maps.
+		_depth[i] = pow(rng.randf(), 1.12)
+		_wind[i] = Vector2(1.0, rng.randf_range(-0.34, -0.07)).normalized() * (0.58 + 0.80 * _depth[i])
+		_swirl[i] = Vector2(rng.randf_range(0.75, 1.48), rng.randf_range(0.0, TAU))
 	_material.set_shader_parameter(&"flow_tex", SNOW_FLOW)
 	_material.set_shader_parameter(&"dissolve_tex", SNOW_DISSOLVE)
-	_bokeh.width = 48
-	_bokeh.height = 48
+	_bokeh.width = 64
+	_bokeh.height = 64
 	_bokeh.fill = GradientTexture2D.FILL_RADIAL
 	_bokeh.fill_from = Vector2(0.5, 0.5)
 	_bokeh.fill_to = Vector2(1.0, 0.5)
-	_bokeh.gradient = Gradient.new()
-	_bokeh.gradient.colors = PackedColorArray([Color.WHITE, Color(Color.WHITE, 0.0)])
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.28, 0.64, 1.0])
+	grad.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.56), Color(1, 1, 1, 0.14), Color(1, 1, 1, 0.0)])
+	_bokeh.gradient = grad
 
 static func progress_at(seconds: float) -> float:
 	if seconds < BURIAL_SECONDS:
-		var u := maxf(0.0, seconds / BURIAL_SECONDS)
-		return 0.15 * u + 0.85 * pow(u, 2.35)
+		var u := clampf(seconds / BURIAL_SECONDS, 0.0, 1.0)
+		# Silken ease-in -> mid-gust whip -> cushioned whiteout S-curve.
+		var w := pow(u, 1.18)
+		var s := w * w * (3.0 - 2.0 * w)
+		return 0.05 * u + 0.95 * s
 	var u := clampf((seconds - BURIAL_SECONDS) / REVEAL_SECONDS, 0.0, 1.0)
-	return 1.0 + u
+	var smooth := u * u * (3.0 - 2.0 * u)
+	var decel := 1.0 - pow(1.0 - u, 2.2)
+	return 1.0 + lerpf(smooth, decel, 0.58)
 
 static func _seconds_at(p: float) -> float:
-	if p >= 1.0:
-		return BURIAL_SECONDS + REVEAL_SECONDS * (p - 1.0)
-	# The mixed power curve only needs inversion on explicit preview seeks.
-	var lo := 0.0
-	var hi := BURIAL_SECONDS
-	for i in 24:
+	var target := clampf(p, 0.0, 2.0)
+	if target <= 0.0:
+		return 0.0
+	if target >= 2.0:
+		return DURATION
+	var lo := 0.0 if target < 1.0 else BURIAL_SECONDS
+	var hi := BURIAL_SECONDS if target < 1.0 else DURATION
+	for i in 26:
 		var mid := (lo + hi) * 0.5
-		if progress_at(mid) < p:
+		if progress_at(mid) < target:
 			lo = mid
 		else:
 			hi = mid
-	return lo
+	return (lo + hi) * 0.5
 
 static func _speed_at(seconds: float) -> float:
-	# Derivative in progress units per second, normalized to the incoming peak.
-	const PEAK := (0.15 + 0.85 * 2.35) / BURIAL_SECONDS
-	if seconds <= BURIAL_SECONDS:
-		return (0.15 + 0.85 * 2.35 * pow(seconds / BURIAL_SECONDS, 1.35)) / (BURIAL_SECONDS * PEAK)
-	return 0.0
+	if seconds <= 0.0 or seconds >= DURATION:
+		return 0.0
+	var a := maxf(0.0, seconds - 0.012)
+	var b := minf(DURATION, seconds + 0.012)
+	return clampf(((progress_at(b) - progress_at(a)) / maxf(b - a, 0.001)) / 1.72, 0.0, 1.15)
 
 func _cleanup_film() -> void:
-	if _film_player != null:
-		if is_instance_valid(_film_player):
-			_film_player.queue_free()
-		_film_player = null
+	if _film_player != null and is_instance_valid(_film_player):
+		_film_player.queue_free()
+	_film_player = null
 
 func show_title(fade_in := false) -> void:
 	_cleanup_film()
@@ -163,7 +176,7 @@ func set_preview_state(progress_val: float) -> void:
 	var p := clampf(progress_val, 0.0, 2.0)
 	_elapsed = _seconds_at(p)
 	_time = 1.25 + _elapsed
-	_grain.set_shader_parameter(&"preview_frame", floorf(_time * 10.0))
+	_grain.set_shader_parameter(&"preview_frame", floorf(_time * 8.0))
 	_seek(p)
 
 func blocks_home() -> bool:
@@ -194,9 +207,7 @@ func _begin() -> void:
 			_veil.visible = false
 			_storm.visible = false
 			_film.visible = false
-			film.world_ready.connect(func() -> void:
-				progress_changed.emit(2.0, false)
-			)
+			film.world_ready.connect(func() -> void: progress_changed.emit(2.0, false))
 			film.finished_film.connect(func() -> void:
 				_film_player = null
 				_seek(2.0)
@@ -252,7 +263,7 @@ func _seek(value: float) -> void:
 	visible = value < 2.0
 	set_process(visible and not _preview)
 	_veil.visible = value > 0.0 and value < 1.0
-	_storm.visible = value < 1.0
+	_storm.visible = value < 1.36
 	_material.set_shader_parameter(&"progress", value)
 	_film.visible = value < 1.0
 	_update_paper()
@@ -263,7 +274,7 @@ func _seek(value: float) -> void:
 		home_lock_changed.emit()
 
 func _update_paper() -> void:
-	_prompt.modulate.a = (0.60 + 0.16 * sin(_time * 1.7)) * (1.0 - smoothstep(0.0, 0.29, _progress))
+	_prompt.modulate.a = (0.58 + 0.15 * sin(_time * 1.55)) * (1.0 - smoothstep(0.0, 0.27, _progress))
 	queue_redraw()
 	_storm.queue_redraw()
 
@@ -275,76 +286,148 @@ func set_insets(insets: Dictionary) -> void:
 func _extent() -> Vector2:
 	var portrait := size.y > size.x * 1.05
 	var fit := minf(size.x / 1280.0, size.y / 720.0) * (0.92 if portrait else 0.83)
-	return LOGO.get_size() * fit * (1.0 + 0.24 * minf(_progress, 1.0))
+	var swell := smoothstep(0.0, 1.0, minf(_progress, 1.0))
+	return LOGO.get_size() * fit * (1.0 + 0.20 * swell)
 
 func _draw() -> void:
 	if _progress >= 1.0 or (_film_player != null and _film_player.has_first_frame()):
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
-	var center := size * 0.5 + Vector2(13, -9) * _progress
+	for m in 3:
+		var drift_x := fposmod(0.24 + m * 0.31 + _time * (0.011 + m * 0.004), 1.4) - 0.2
+		var drift_y := 0.34 + m * 0.16 + 0.04 * sin(_time * 0.42 + m * 1.9)
+		var mist_pos := Vector2(drift_x * size.x, drift_y * size.y)
+		var tilt := -0.21 + 0.07 * sin(_time * 0.35 + m * 2.1)
+		draw_set_transform(mist_pos, tilt, Vector2(size.x * (0.30 + m * 0.06) / 32.0, size.y * (0.11 + m * 0.025) / 32.0))
+		draw_texture_rect(_bokeh, Rect2(-32.0, -32.0, 64.0, 64.0), false, Color(0.80, 0.88, 0.99, 0.042 - m * 0.008))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var lift := smoothstep(0.0, 1.0, _progress)
+	var center := size * 0.5 + Vector2(18.0 * lift, -11.0 * lift + 2.2 * sin(_time * 0.85) * (1.0 - lift))
 	var extent := _extent()
 	var rect := Rect2(center - extent * 0.5, extent)
-	var dispersion := smoothstep(0.33, 0.95, _progress)
+	var dispersion := smoothstep(0.22, 0.94, _progress)
 	if dispersion > 0.0:
-		var offset := Vector2(8, -2) * dispersion
-		draw_texture_rect(LOGO, Rect2(rect.position + offset, extent), false, Color(Color.WHITE, 0.22 * dispersion))
-		draw_texture_rect(LOGO, Rect2(rect.position - offset * 0.42, extent), false, Color(BLUE, 0.12 * dispersion))
-	draw_texture_rect(LOGO, rect, false, Color(Color.WHITE, 1.0 - 0.48 * dispersion))
+		var gust_off := Vector2(6.5, -2.4) * dispersion
+		draw_texture_rect(LOGO, Rect2(rect.position + gust_off, extent), false, Color(FROST_TINT, 0.24 * dispersion))
+		draw_texture_rect(LOGO, Rect2(rect.position - gust_off * 0.42, extent), false, Color(BLUE, 0.12 * dispersion))
+	draw_texture_rect(LOGO, rect, false, Color(Color.WHITE, 1.0 - 0.46 * dispersion))
+	var calm_fade := 1.0 - smoothstep(0.45, 0.92, _progress)
 	for i in GLINTS:
-		var phase := i * 2.4 + _time * (1.2 + i % 5 * 0.29)
-		var pulse := pow(maxf(0.0, sin(phase)), 9.0)
-		if pulse < 0.035:
+		var meta := _glint_meta[i]
+		var wave := 0.5 + 0.5 * sin(i * 2.37 + _time * (0.86 + (i % 5) * 0.19))
+		var pulse := pow(wave, 3.6) * calm_fade
+		if pulse < 0.03:
 			continue
-		var point := center + _stars[i] * extent
-		var r := (5.0 + i % 5) * sqrt(pulse)
-		draw_circle(point, r * 0.7, Color(BLUE, 0.13 * pulse))
-		draw_set_transform(point, 0.16, Vector2(r * 0.74, r))
-		draw_colored_polygon(_diamond, Color(0.94, 0.98, 1.0, pulse))
-		draw_set_transform(Vector2.ZERO)
+		var sublimate := Vector2(1.0, -0.42) * ((1.0 - wave) * 4.5 * meta.y)
+		var point := center + _stars[i] * extent + sublimate
+		var r := (7.5 + (i % 4) * 2.4) * meta.y * (0.74 + 0.40 * pulse)
+		var angle := meta.x + 0.14 * sin(_time * 0.65 + i)
+		draw_texture_rect(_bokeh, Rect2(point - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(0.52, 0.72, 0.98, 0.25 * pulse))
+		draw_set_transform(point, angle, Vector2(r * meta.z / 32.0, r * 0.32 / 32.0))
+		draw_texture_rect(_bokeh, Rect2(-32.0, -32.0, 64.0, 64.0), false, Color(0.96, 0.99, 1.0, 0.84 * pulse))
+		draw_set_transform(point, angle + 1.18, Vector2(r * 1.05 / 32.0, r * 0.25 / 32.0))
+		draw_texture_rect(_bokeh, Rect2(-32.0, -32.0, 64.0, 64.0), false, Color(0.86, 0.94, 1.0, 0.42 * pulse))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _flow_dir(uv: Vector2, depth: float, swirl_cfg: Vector2) -> Vector2:
+	var s1 := sin(uv.x * 3.1 + uv.y * 2.3 - _time * 0.92 + swirl_cfg.y)
+	var s2 := cos(uv.x * 1.85 - uv.y * 3.4 + _time * 0.58 - swirl_cfg.y * 0.65)
+	var slope := -0.20 + (0.17 * s1 + 0.11 * s2) * swirl_cfg.x - 0.09 * smoothstep(0.15, 0.95, uv.x)
+	return Vector2(1.0, slope).normalized() * (0.62 + 0.74 * depth)
 
 func _drift(i: int, distance: float) -> Vector2:
-	var uv := _seeds[i] + _wind[i] * (distance + _time * 0.013)
-	return Vector2(fposmod(uv.x, 1.2) - 0.1, fposmod(uv.y, 1.2) - 0.1) * size
+	var base := _seeds[i] + _wind[i] * (distance + _time * 0.016)
+	var sway := sin(_time * 1.15 + _swirl[i].y + base.x * 4.2) * (0.010 + 0.014 * _depth[i])
+	return Vector2(fposmod(base.x, 1.24) - 0.12, fposmod(base.y + sway, 1.24) - 0.12) * size
+
+func _draw_curved_ribbon(head: Vector2, span: float, depth: float, swirl_cfg: Vector2, shade: Color, highlight: Color, alpha: float) -> void:
+	if alpha <= 0.008 or span < 4.0:
+		return
+	var pts := PackedVector2Array()
+	var mist_cols := PackedColorArray()
+	var body_cols := PackedColorArray()
+	var core_cols := PackedColorArray()
+	pts.resize(RIBBON_VERTS)
+	mist_cols.resize(RIBBON_VERTS)
+	body_cols.resize(RIBBON_VERTS)
+	core_cols.resize(RIBBON_VERTS)
+	var cursor := head
+	var step_len := span / float(RIBBON_VERTS - 1)
+	var inv_size := Vector2(1.0 / maxf(size.x, 1.0), 1.0 / maxf(size.y, 1.0))
+	var bend_sign := 1.0 if fposmod(swirl_cfg.y, 2.0) < 1.0 else -1.0
+	for k in RIBBON_VERTS:
+		var idx := RIBBON_VERTS - 1 - k
+		var u := float(idx) / float(RIBBON_VERTS - 1)
+		var env := sin(u * PI)
+		var dir := _flow_dir(cursor * inv_size, depth, swirl_cfg)
+		var normal := Vector2(-dir.y, dir.x).normalized()
+		# Smooth aerodynamic vortex arc (long sweeping curvature, zero polygonal kinks).
+		var arc := sin(u * 2.05 - _time * 1.55 + swirl_cfg.y) * span * 0.042 * swirl_cfg.x * env * bend_sign
+		pts[idx] = cursor + normal * arc
+		var col := shade.lerp(highlight, smoothstep(0.18, 0.86, u))
+		mist_cols[idx] = Color(shade, alpha * 0.18 * env)
+		body_cols[idx] = Color(col, alpha * 0.56 * pow(env, 1.65))
+		core_cols[idx] = Color(highlight, alpha * 0.78 * pow(env, 2.8))
+		cursor -= dir * step_len
+
+	var peak_w := 1.0 + 1.45 * depth
+	_storm.draw_polyline_colors(pts, mist_cols, peak_w * 2.75, true)
+	_storm.draw_polyline_colors(pts, body_cols, peak_w * 1.25, true)
+	_storm.draw_polyline_colors(pts, core_cols, maxf(0.65, peak_w * 0.62), true)
 
 func _draw_storm() -> void:
-	# Clear the remaining ice trails before the blank sheet takes over.
-	var fade := 1.0 - smoothstep(0.68, 1.0, _progress)
-	var gust := smoothstep(0.0, 0.78, _progress)
-	var tint := BLUE.lerp(Color("bdd8fb"), gust)
-	var exposure := (1.0 + 78.0 * _velocity * smoothstep(0.0, 0.58, _progress))
-	for i in DUST:
-		var pos := _drift(i, _progress * 0.22)
-		var twinkle := 0.72 + 0.28 * sin(_time * 2.8 + i)
-		_storm.draw_circle(pos, 0.6 + _depth[i] * 0.6, Color(tint, (0.28 + gust * 0.38) * fade * twinkle))
-
+	var clear_fade := 1.0 - smoothstep(0.92, 1.40, _progress)
+	if clear_fade <= 0.004:
+		return
+	var gust := smoothstep(0.0, 0.72, _progress) * (1.0 - smoothstep(1.02, 1.40, _progress))
+	var over_home := smoothstep(0.86, 1.12, _progress)
+	for i in MIST_MOTES:
+		var pos := _drift(i, _progress * 0.24)
+		var breath := 0.65 + 0.35 * sin(_time * 1.9 + _swirl[i].y)
+		var r := (2.4 + _depth[i] * 5.2) * (0.85 + 0.35 * gust)
+		var mote_col := SILK_SHADOW.lerp(Color.WHITE, 0.45 + 0.45 * over_home)
+		var mote_a := (0.07 + 0.19 * gust) * clear_fade * breath * (1.0 - 0.55 * over_home)
+		_storm.draw_texture_rect(_bokeh, Rect2(pos - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(mote_col, mote_a))
 	var extent := _extent()
-	var center := size * 0.5 + Vector2(13, -9) * minf(_progress, 1.0)
-	for j in NEEDLES:
-		var i := DUST + j
+	var lift := smoothstep(0.0, 1.0, minf(_progress, 1.0))
+	var center := size * 0.5 + Vector2(18.0 * lift, -11.0 * lift)
+	var shade_col := SILK_SHADOW.lerp(FROST_TINT, 0.35 + 0.55 * over_home)
+	var light_col := FROST_TINT.lerp(Color.WHITE, 0.65 + 0.30 * gust)
+	var speed_boost := 1.0 + 1.85 * _velocity
+	for j in RIBBONS:
+		var i := MIST_MOTES + j
+		var depth := _depth[i]
 		var pos: Vector2
-		var alpha := (0.48 + 0.45 * _depth[i]) * fade
+		var alpha := (0.20 + 0.34 * depth) * clear_fade
+		var span := (22.0 + 42.0 * depth) * (0.45 + 0.95 * gust) * speed_boost
+
 		if j < PEELED:
-			var age := fposmod(_seeds[i].x + _time * 0.31, 1.0)
-			var launch := maxf(0.0, _progress - 0.28 * _seeds[i].y)
-			pos = center + _stars[GLINTS + j] * extent
-			pos += _wind[i] * (age * 56.0 + launch * size.x * 0.48)
-			pos.y -= age * age * (8.0 + _depth[i] * 27.0)
-			alpha *= sin(age * PI) * (0.48 + 0.52 * gust)
-		else:
-			if _progress == 0.0:
+			if _progress >= 1.05 or (_progress <= 0.001 and j >= 14):
 				continue
-			pos = _drift(i, _progress * 0.69)
-			alpha *= smoothstep(0.0, 0.48, _progress)
-		var tail := _wind[i] * exposure
-		var joint := pos - tail * 0.32
-		var width := 0.78 + 0.68 * _depth[i]
-		_storm.draw_line(pos - tail, joint, Color(tint, alpha * 0.27), width, true)
-		_storm.draw_line(joint, pos, Color(tint, alpha * 0.67), width, true)
-		_storm.draw_circle(pos, width, Color(Color.WHITE, alpha * (0.7 + 0.3 * sin(i + _time * 5.0))))
-	if _progress > 0.0:
-		for i in range(DUST + NEEDLES, TOTAL):
-			var pos := _drift(i, _progress * 1.13)
-			var r := (5.0 + _depth[i] * 12.0) * (0.76 + _velocity)
-			var half := Vector2(r * (1.0 + 1.4 * _velocity), r)
-			_storm.draw_texture_rect(_bokeh, Rect2(pos - half, half * 2.0), false,
-				Color(0.83, 0.92, 1.0, fade * gust * (0.28 + 0.26 * _velocity)))
+			var cycle := fposmod(_seeds[i].x + _time * (0.18 + 0.16 * gust), 1.0)
+			var launch := maxf(0.0, minf(_progress, 1.0) - 0.24 * _seeds[i].y)
+			pos = center + _stars[GLINTS + j] * extent
+			var dir := _flow_dir(pos / size.max(Vector2.ONE), depth, _swirl[i])
+			pos += dir * (cycle * (34.0 + 46.0 * gust) + launch * size.x * 0.44)
+			pos.y -= cycle * cycle * (6.0 + depth * 22.0)
+			var rest_scale := 0.38 if _progress <= 0.001 else lerpf(0.45, 1.0, smoothstep(0.0, 0.35, _progress))
+			alpha *= sin(cycle * PI) * rest_scale * (1.0 - smoothstep(0.82, 1.04, _progress))
+			span = lerpf(16.0 + 18.0 * depth, span * 1.08, gust)
+		else:
+			if _progress <= 0.001:
+				continue
+			pos = _drift(i, _progress * 0.66)
+			alpha *= smoothstep(0.02, 0.36, _progress) * (1.0 - 0.35 * over_home)
+			span *= 1.18
+		_draw_curved_ribbon(pos, span, depth, _swirl[i], shade_col, light_col, alpha)
+	if _progress > 0.005:
+		var inv_size := Vector2(1.0 / maxf(size.x, 1.0), 1.0 / maxf(size.y, 1.0))
+		for i in range(MIST_MOTES + RIBBONS, TOTAL):
+			var pos := _drift(i, _progress * 1.08)
+			var dir := _flow_dir(pos * inv_size, _depth[i], _swirl[i])
+			var r := (7.0 + _depth[i] * 17.0) * (0.78 + 0.52 * _velocity)
+			var stretch := 1.0 + 0.95 * _velocity * smoothstep(0.05, 0.75, _progress)
+			var flake_a := clear_fade * gust * (0.14 + 0.20 * _velocity) * (0.55 + 0.45 * _depth[i])
+			_storm.draw_set_transform(pos, dir.angle(), Vector2(r * stretch / 32.0, r / 32.0))
+			_storm.draw_texture_rect(_bokeh, Rect2(-32.0, -32.0, 64.0, 64.0), false, Color(0.90, 0.95, 1.0, flake_a))
+		_storm.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

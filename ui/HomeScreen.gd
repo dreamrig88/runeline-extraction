@@ -2,6 +2,8 @@ class_name HomeScreen
 extends Control
 
 const BLUE := HomeLandmark.BLUE
+const INK := HomeLandmark.INK
+const SLATE := HomeLandmark.SLATE
 const CORE := Vector2(0.500, 0.4854)
 const GRAIN := preload("res://assets/shaders/film_grain_overlay.gdshader")
 const WORLD := preload("res://assets/art/home_world.png")
@@ -33,6 +35,7 @@ var _signature := Control.new()
 var _emblem := TextureRect.new()
 var _landmarks: Array[HomeLandmark]
 var _portrait := false
+var _ultrawide := false
 var _safe_start := Vector2.ZERO
 var _safe_end := Vector2.ZERO
 var _time := 0.0
@@ -40,7 +43,9 @@ var _entrance := 1.0
 var _preview := false
 var _grain := ShaderMaterial.new()
 var _film := ColorRect.new()
-var _strips: Array[ShaderMaterial] = []
+var _rail_hover := StyleBoxFlat.new()
+var _rail_press := StyleBoxFlat.new()
+var _meta_font := FontVariation.new()
 
 func _ready() -> void:
 	name = "HomeScreen"
@@ -57,6 +62,7 @@ func _ready() -> void:
 	_print.mouse_filter = MOUSE_FILTER_IGNORE
 	_ink.shader = preload("res://assets/shaders/home_ink_reveal.gdshader")
 	_ink.set_shader_parameter(&"wash", TitleIntroOverlay.SNOW_DISSOLVE)
+	_ink.set_shader_parameter(&"flow", TitleIntroOverlay.SNOW_FLOW)
 	_print.material = _ink
 	_print.hide()
 	add_child(_print)
@@ -66,6 +72,7 @@ func _ready() -> void:
 	_air.mouse_filter = MOUSE_FILTER_IGNORE
 	_air.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_air.draw.connect(_draw_air)
+	_init_rail_styles()
 	_build_strips()
 	_build_signature()
 	_landmarks = [workshop, archive, settings, leave, launch]
@@ -80,69 +87,96 @@ func _ready() -> void:
 	resized.connect(_layout)
 	_layout()
 
-func _strip(panel: PanelContainer) -> HBoxContainer:
+func _init_rail_styles() -> void:
+	_meta_font.base_font = ThemeFactory.TYPEFACE
+	_meta_font.variation_embolden = 0.22
+	_meta_font.spacing_glyph = 1
+	_rail_hover.bg_color = Color(BLUE, 0.065)
+	_rail_hover.border_width_bottom = 2
+	_rail_hover.border_color = BLUE
+	_rail_press.bg_color = Color(BLUE, 0.14)
+	_rail_press.border_width_bottom = 2
+	_rail_press.border_color = BLUE
+
+func _strip(panel: PanelContainer, veil_alpha: float) -> HBoxContainer:
 	add_child(panel)
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	_strips.append(HomeLandmark.add_metal(panel, true).material as ShaderMaterial)
+	panel.draw.connect(_draw_rail.bind(panel, veil_alpha))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)
 	panel.add_child(row)
 	return row
 
+func _draw_rail(panel: PanelContainer, veil_alpha: float) -> void:
+	var w := panel.size.x
+	var h := panel.size.y
+	if w <= 2.0 or h <= 2.0:
+		return
+	if _ultrawide and panel == _left:
+		# Ultrawide phones lift the top-left matte-black square into the top margin.
+		panel.draw_rect(Rect2(Vector2.ZERO, panel.size), Color(HomeLandmark.FROST, 0.90))
+	else:
+		var mist_alpha := maxf(veil_alpha, 0.56 if _portrait else veil_alpha)
+		HomeLandmark.draw_mist(panel, Rect2(-32.0, -8.0, w + 64.0, h + 16.0), mist_alpha)
+		if mist_alpha >= 0.70:
+			HomeLandmark.draw_mist(panel, Rect2(-12.0, -2.0, w + 24.0, h + 4.0), mist_alpha * 0.85)
+	panel.draw_line(Vector2(0.0, h - 0.5), Vector2(w, h - 0.5), Color(INK, 0.24), 1.0)
+	panel.draw_line(Vector2(0.5, h - 4.0), Vector2(0.5, h), Color(INK, 0.36), 1.0)
+	panel.draw_line(Vector2(w - 0.5, h - 4.0), Vector2(w - 0.5, h), Color(INK, 0.36), 1.0)
+
 func _utility(row: HBoxContainer, button: Button, title: String, width: int) -> void:
 	if row.get_child_count():
 		_divider(row)
 	row.add_child(button)
-	button.custom_minimum_size = Vector2(width, 34)
+	button.custom_minimum_size = Vector2(width, 32)
 	button.text = title
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_font_size_override("font_size", 12)
 	for state in ["font_color", "font_focus_color"]:
-		button.add_theme_color_override(state, Color.WHITE)
+		button.add_theme_color_override(state, INK)
+	button.add_theme_color_override("font_hover_color", BLUE)
+	button.add_theme_color_override("font_pressed_color", BLUE)
 	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	button.add_theme_stylebox_override("hover", TechChrome.make_chamfer("klein", 4.0, Vector2(4, 2)))
-	button.add_theme_stylebox_override("pressed", TechChrome.make_chamfer("dark_hover", 4.0, Vector2(4, 2)))
-	button.add_theme_color_override("font_hover_color", Color("9cecff"))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.add_theme_stylebox_override("hover", _rail_hover)
+	button.add_theme_stylebox_override("pressed", _rail_press)
 	button.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 	button.pressed.connect(func() -> void: AudioManager.play_ui_click())
 
 func _divider(row: HBoxContainer) -> void:
 	var line := ColorRect.new()
-	line.color = Color("bbd3ff75")
-	line.custom_minimum_size = Vector2(1, 16)
+	line.color = Color(INK, 0.22)
+	line.custom_minimum_size = Vector2(1, 12)
 	line.size_flags_vertical = SIZE_SHRINK_CENTER
 	row.add_child(line)
 
 func _build_strips() -> void:
-	var left := _strip(_left)
-	_strips[0].set_shader_parameter(&"chamfer", 7.0)
-	_utility(left, replay, "‹  封面", 76)
-	TechChrome.attach_ae_beacon(replay, Vector2(0.22, 0.5), 32.0, Color("5cd6ff"), 0.0)
-	_utility(left, encore, "重播", 54)
+	var left := _strip(_left, 0.24)
+	_utility(left, replay, "‹  封面", 72)
+	_utility(left, encore, "重播", 52)
 	encore.accessibility_description = "重播主页入场"
 	_divider(left)
 	left.add_child(currency)
 	currency.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	currency.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	currency.custom_minimum_size.x = 126
-	currency.add_theme_font_size_override("font_size", 13)
-	currency.add_theme_color_override("font_color", Color("d9eaff"))
-	var right := _strip(_right)
-	_strips[1].set_shader_parameter(&"chamfer", 7.0)
-	_utility(right, tutorial, "玩法教学", 86)
-	_utility(right, manual, "档案手册", 86)
-	_utility(right, mute, "音效开", 76)
+	currency.custom_minimum_size.x = 118
+	currency.add_theme_font_size_override("font_size", 12)
+	currency.add_theme_color_override("font_color", BLUE)
+	var right := _strip(_right, 0.88)
+	_utility(right, tutorial, "玩法教学", 82)
+	_utility(right, manual, "档案手册", 82)
+	_utility(right, mute, "音效开", 72)
 	add_child(_status)
 	_status.text = "TERMINAL // RUNELINE-09 · BUILD v" + SimWorld.VERSION
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ThemeFactory.heading(_status, 10, 1)
-	_status.add_theme_color_override("font_color", Color("273452"))
-	_status.add_theme_color_override("font_outline_color", Color("f9faffe0"))
-	_status.add_theme_constant_override("outline_size", 3)
+	_status.add_theme_font_override("font", _meta_font)
+	_status.add_theme_font_size_override("font_size", 9)
+	_status.add_theme_color_override("font_color", Color(SLATE, 0.82))
 
 func _build_signature() -> void:
 	add_child(_signature)
 	_signature.mouse_filter = MOUSE_FILTER_IGNORE
+	_signature.draw.connect(_draw_signature_mist)
 	var crop := AtlasTexture.new()
 	crop.atlas = EMBLEM
 	crop.region = Rect2(126, 8, 528, 224)
@@ -151,16 +185,22 @@ func _build_signature() -> void:
 	_emblem.material = lettering
 	_emblem.texture = crop
 	_emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_emblem.size = Vector2(334, 142)
+	_emblem.size = Vector2(260, 110)
 	_emblem.mouse_filter = MOUSE_FILTER_IGNORE
 	_signature.add_child(_emblem)
 	_signature.add_child(stats)
-	stats.position = Vector2(4, 148)
+	stats.position = Vector2(4, 108)
 	stats.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	stats.add_theme_font_size_override("font_size", 12)
-	stats.add_theme_color_override("font_color", Color("33405d"))
-	stats.add_theme_color_override("font_outline_color", Color("f9fafdce"))
-	stats.add_theme_constant_override("outline_size", 3)
+	stats.add_theme_font_override("font", _meta_font)
+	stats.add_theme_font_size_override("font_size", 11)
+	stats.add_theme_color_override("font_color", Color(INK, 0.78))
+
+func _draw_signature_mist() -> void:
+	var w := maxf(_emblem.size.x, stats.size.x)
+	var h := stats.position.y + 20.0
+	var base_x := _emblem.position.x if _portrait else 0.0
+	HomeLandmark.draw_mist(_signature, Rect2(base_x - 44.0, -14.0, w + 96.0, h + 44.0), 0.86)
+	HomeLandmark.draw_mist(_signature, Rect2(stats.position.x - 24.0, stats.position.y - 10.0, stats.size.x + 56.0, 36.0), 0.78)
 
 func set_insets(insets: Dictionary) -> void:
 	_safe_start = Vector2(float(insets.get("left", 0)), float(insets.get("top", 0)))
@@ -171,63 +211,96 @@ func _layout() -> void:
 	cover.pivot_offset = size * CORE
 	var area := Vector2(maxf(300.0, size.x - _safe_start.x - _safe_end.x), maxf(300.0, size.y - _safe_start.y - _safe_end.y))
 	_portrait = size.y > size.x * 1.05
+	_ultrawide = not _portrait and size.x > size.y * 1.92
 
 	if _portrait:
-		replay.custom_minimum_size = Vector2(56, 36)
-		encore.custom_minimum_size = Vector2(45, 36)
-		currency.custom_minimum_size.x = clampf(area.x - 346, 80, 106)
-		tutorial.custom_minimum_size = Vector2(72, 36)
-		manual.custom_minimum_size = Vector2(72, 36)
-		mute.custom_minimum_size = Vector2(64, 36)
-		# On a phone the whale spans the viewport. Keep the index intact below it.
+		var stacked := area.x < 440.0
+		var bar_h := 30 if stacked else 34
+		replay.custom_minimum_size = Vector2(58, bar_h)
+		encore.custom_minimum_size = Vector2(46, bar_h)
+		currency.custom_minimum_size.x = clampf(area.x - 140.0, 96.0, 140.0) if stacked else clampf(area.x - 346.0, 80.0, 106.0)
+		tutorial.custom_minimum_size = Vector2(72, bar_h)
+		manual.custom_minimum_size = Vector2(72, bar_h)
+		mute.custom_minimum_size = Vector2(64, bar_h)
 		var left := _safe_start.x + 22.0
-		var width := area.x - 40.0
+		var width := area.x - 44.0
 		var bottom := size.y - _safe_end.y - 20.0
-		var h := clampf((area.y - 108.0 - size.y * 0.59) / 3.0 - 10, 54, 82)
-		launch.size = Vector2(width * 0.63, 78)
-		leave.size = Vector2(width * 0.34, 54)
-		launch.origin = Vector2(left, bottom - 78)
-		leave.origin = Vector2(left + width - leave.size.x, bottom - 66)
+		var h := clampf((area.y - 114.0 - size.y * 0.59) / 3.0 - 10.0, 50.0, 74.0)
+		launch.size = Vector2(width * 0.62, 68.0)
+		leave.size = Vector2(width * 0.34, 52.0)
+		launch.origin = Vector2(left, bottom - launch.size.y)
+		leave.origin = Vector2(left + width - leave.size.x, bottom - leave.size.y)
 		for i in 3:
 			var item := _landmarks[i]
 			item.size = Vector2(width, h)
-			item.origin = Vector2(left, bottom - 103.0 - h - (2 - i) * (h + 10))
-		_emblem.size = Vector2(295, 125)
-		stats.position = Vector2(0, 128)
-		stats.size.x = area.x - 24
+			item.origin = Vector2(left, bottom - launch.size.y - 22.0 - h - (2 - i) * (h + 10.0))
+			item.set_veil(0.62)
+		leave.set_veil(0.62)
+		var emb_h := clampf(area.x * 0.27, 88.0, 118.0)
+		_emblem.size = Vector2(roundf(334.0 * emb_h / 142.0), emb_h)
+		stats.position = Vector2(0.0, emb_h - 2.0)
+		stats.size.x = area.x - 24.0
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_signature.size = Vector2(area.x - 24.0, stats.position.y + 18.0)
 	else:
-		replay.custom_minimum_size = Vector2(76, 34)
-		encore.custom_minimum_size = Vector2(54, 34)
-		currency.custom_minimum_size.x = 126
-		tutorial.custom_minimum_size = Vector2(86, 34)
-		manual.custom_minimum_size = Vector2(86, 34)
-		mute.custom_minimum_size = Vector2(76, 34)
-		launch.size = Vector2(276, 84)
-		leave.size = Vector2(192, 48)
-		launch.origin = _safe_start + Vector2(area.x * 0.5 - 138, area.y - 134)
-		leave.origin = size - _safe_end - Vector2(226, 86)
-		# Match the optical centre of the A03 blue aperture, not the viewport.
-		var spacing := clampf(area.y * 0.145, 99, 126)
-		var width := clampf(size.x * 0.157 - _safe_end.x, 174, 236)
+		var compact := area.y < 520.0
+		var bar_h := 28 if compact else 32
+		replay.custom_minimum_size = Vector2(68 if compact else 72, bar_h)
+		encore.custom_minimum_size = Vector2(48 if compact else 52, bar_h)
+		currency.custom_minimum_size.x = 104 if compact else 118
+		tutorial.custom_minimum_size = Vector2(76 if compact else 82, bar_h)
+		manual.custom_minimum_size = Vector2(76 if compact else 82, bar_h)
+		mute.custom_minimum_size = Vector2(68 if compact else 72, bar_h)
+
+		var margin_r := 14.0 if (compact or _safe_end.x > 1.0) else 32.0
+		var bottom_pad := 12.0 if (compact or _safe_end.y > 1.0) else 30.0
+		var datum_y := size.y - _safe_end.y - bottom_pad
+
+		# Right vertical column: 180px wide at 1280x720 -> x=[1068, 1248],
+		# clearing the whale fluke tip (1034, 236) by >=34px on both axes.
+		var col_w := clampf(roundf(area.x * 0.140625), 144.0, 180.0)
+		var col_x := roundf(size.x - _safe_end.x - margin_r - col_w)
+		var item_h := clampf(roundf(area.y * 0.0889), 44.0, 64.0)
+		var spacing := clampf(roundf(area.y * 0.1222), 52.0, 88.0)
+		var top_min := _safe_start.y + (64.0 if compact else 272.0)
+		var stack_h := item_h + 2.0 * spacing
+		var stack_y := clampf(roundf(_safe_start.y + area.y * 0.3778), top_min, datum_y - 68.0 - stack_h)
+		var nav_veils := [0.84, 0.68, 0.80]
 		for i in 3:
 			var item := _landmarks[i]
-			item.size = Vector2(width, 76)
-			item.origin = Vector2(size.x - _safe_end.x - 27 - width, _safe_start.y + area.y * 0.508 - 38 + (i - 1) * spacing).round()
-		# Leave the last sphere clear even when a wide screen crops the paper.
-		var scale_bg := maxf(size.x / 1280.0, size.y / 720.0)
-		var orbit_bottom := HomeParallaxStage.paper_center_y(size, scale_bg) + scale_bg * 172.0
-		var height := clampf(size.y - _safe_end.y - orbit_bottom - 50, 98, 142)
-		_emblem.size = Vector2(roundf(334 * height / 142), height)
-		stats.position = Vector2(4, height + 6)
-		stats.size.x = 348.0
+			item.size = Vector2(col_w, item_h)
+			item.origin = Vector2(col_x, roundf(stack_y + i * spacing))
+			item.set_veil(nav_veils[i])
+
+		# Single bottom datum unifying signature, Klein-blue launch plate & exit.
+		var launch_h := 52.0 if compact else 64.0
+		var launch_w := clampf(roundf(area.x * 0.2078), 216.0, 266.0)
+		var leave_h := 44.0 if compact else 52.0
+		leave.size = Vector2(col_w, leave_h)
+		leave.origin = Vector2(col_x, datum_y - leave_h)
+		leave.set_veil(0.86)
+
+		# Lock launch left edge to the matte-black structural bar datum (x=602).
+		var swiss_x := roundf(_safe_start.x + area.x * 0.5 - 38.0)
+		var launch_x := clampf(swiss_x, _safe_start.x + 280.0, col_x - launch_w - 28.0)
+		launch.size = Vector2(launch_w, launch_h)
+		launch.origin = Vector2(launch_x, datum_y - launch_h)
+
+		var emb_h := 72.0 if compact else clampf(roundf(area.y * 0.153), 90.0, 110.0)
+		_emblem.size = Vector2(roundf(334.0 * emb_h / 142.0), emb_h)
+		stats.position = Vector2(4.0, emb_h - 4.0)
+		stats.size.x = minf(336.0, launch_x - _safe_start.x - 44.0)
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_signature.size = Vector2(maxf(_emblem.size.x, stats.size.x), stats.position.y + 18.0)
 	_place_controls()
+	_left.queue_redraw()
+	_right.queue_redraw()
+	_status.queue_redraw()
+	_signature.queue_redraw()
 	_air.queue_redraw()
 
 func set_reveal(progress: float, preview: bool) -> void:
 	_preview = preview
-	# Never sample the snow or UI when printing the four parallax layers.
 	_print.visible = progress >= 1.0 and progress < _guide.FINISH
 	_air.visible = progress > _guide.START
 	_air.modulate.a = smoothstep(_guide.START, _guide.START + 0.05, progress)
@@ -241,8 +314,6 @@ func set_reveal(progress: float, preview: bool) -> void:
 		_time = 0.0
 		for mark in _landmarks:
 			mark.set_light(0.0, _time)
-		for strip in _strips:
-			strip.set_shader_parameter("sweep_time", _time)
 	cover.scale = Vector2.ONE * stage.get_core_scale()
 	_entrance = clampf((progress - 1.49) / (TitleIntroOverlay.HOME_READY - 1.49), 0.0, 1.0)
 	_place_controls()
@@ -253,28 +324,38 @@ func _place_controls() -> void:
 	_left.modulate.a = bars
 	_right.modulate.a = bars
 	_status.modulate.a = bars
-	var margin_x := 12.0 if _portrait else 16.0
-	var top_y := 10.0 if _portrait else 14.0
-	_left.position = _safe_start + Vector2(margin_x, top_y - (1.0 - bars) * 10)
+	var area := Vector2(maxf(300.0, size.x - _safe_start.x - _safe_end.x), maxf(300.0, size.y - _safe_start.y - _safe_end.y))
+	var compact := not _portrait and area.y < 520.0
+	var margin_l := 12.0 if _portrait else (16.0 if (compact or _safe_start.x > 1.0) else 32.0)
+	var margin_r := 12.0 if _portrait else (14.0 if (compact or _safe_end.x > 1.0) else 32.0)
+	var top_y := 8.0 if (_portrait or compact) else (12.0 if _safe_start.y > 1.0 else 18.0)
+	var rise := (1.0 - bars) * 10.0
 	_left.size = _left.get_combined_minimum_size()
 	_right.size = _right.get_combined_minimum_size()
-	_right.position = Vector2(size.x - _safe_end.x - margin_x - _right.size.x, _left.position.y)
-	_status.size.x = maxf(_right.size.x, 220.0)
-	_status.position = Vector2(size.x - _safe_end.x - margin_x - _status.size.x, _right.position.y + (42.0 if _portrait else 71.0))
+	_left.position = _safe_start + Vector2(margin_l, top_y - rise)
+	var stacked := _portrait and area.x < 440.0
+	var right_y := _left.position.y + (_left.size.y + 4.0 if stacked else 0.0)
+	_right.position = Vector2(size.x - _safe_end.x - margin_r - _right.size.x, right_y)
+	_status.size.x = maxf(_right.size.x, 226.0)
+	# Place metadata in the clean top-right snow pocket (y=154 on 1280x720, below rail on ultrawide/mobile).
+	var status_y := _right.position.y + (36.0 if (_portrait or compact or _ultrawide) else 136.0)
+	_status.position = Vector2(size.x - _safe_end.x - margin_r - _status.size.x, status_y)
 	var seal := smoothstep(0.08, 0.75, _entrance)
 	_signature.modulate.a = seal
 	if _portrait:
-		var sig_y := _safe_start.y + 88.0
-		_signature.position = Vector2(_safe_start.x + 12.0, sig_y + (1.0 - seal) * 14)
-		_emblem.position.x = floorf((size.x - _safe_start.x - _safe_end.x - 24.0 - _emblem.size.x) * 0.5)
+		var sig_y := _right.position.y + _right.size.y + 24.0
+		_signature.position = Vector2(_safe_start.x + 12.0, sig_y + (1.0 - seal) * 14.0)
+		_emblem.position.x = floorf((area.x - 24.0 - _emblem.size.x) * 0.5)
 	else:
 		_emblem.position.x = 0.0
-		_signature.position = Vector2(_safe_start.x + 28, size.y - _safe_end.y - _emblem.size.y - 44 + (1.0 - seal) * 14)
+		var datum_y := launch.origin.y + launch.size.y
+		var sig_h := stats.position.y + 16.0
+		_signature.position = Vector2(_safe_start.x + margin_l, datum_y - sig_h + (1.0 - seal) * 14.0)
 	for i in _landmarks.size():
 		var mark := _landmarks[i]
 		var fade := smoothstep(0.32 + i * 0.07, 0.72 + i * 0.07, _entrance)
 		mark.modulate.a = fade
-		mark.position = mark.origin + Vector2(0, (1.0 - fade) * 16)
+		mark.position = mark.origin + Vector2(0.0, (1.0 - fade) * 14.0)
 
 func retract_controls() -> void:
 	var departure := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
@@ -298,9 +379,6 @@ func _process(delta: float) -> void:
 		_time += delta
 		stage.step_motion(delta, _entrance == 1.0 and mouse_behavior_recursive != MOUSE_BEHAVIOR_DISABLED)
 	cover.scale = Vector2.ONE * stage.get_core_scale()
-	for strip in _strips:
-		strip.set_shader_parameter(&"sweep_time", _time)
-	# An unmoved pointer must not light a second route during keyboard navigation.
 	var owner_control := get_viewport().gui_get_focus_owner()
 	var navigating := owner_control is HomeLandmark and owner_control.has_focus(true)
 	for mark in _landmarks:
@@ -312,33 +390,33 @@ func _process(delta: float) -> void:
 func _draw_air() -> void:
 	var center := stage.get_core_center()
 	var radius := 158.0 * stage.get_hero_scale() * stage.get_core_scale()
-	for i in 42:
+	for i in 36:
 		var depth := float(i % 3 + 1) / 3.0
-		var uv := Vector2(fposmod(0.618 * i + _time * depth * 0.015 + 0.02 * sin(i + _time * 0.5), 1.0),
-			fposmod(i * 0.411 + _time * (0.006 + depth * 0.023), 1.0))
-		var r := 0.42 + depth * 1.33
-		var pulse := 0.75 + 0.25 * sin(_time * 1.8 + i)
-		_air.draw_circle(uv * size, r * 1.5, Color(0.26, 0.44, 0.81, 0.28 * pulse), true, -1, true)
-		_air.draw_circle(uv * size, r, Color(Color.WHITE, pulse), true, -1, true)
+		var uv := Vector2(fposmod(0.618 * i + _time * depth * 0.014 + 0.02 * sin(i + _time * 0.5), 1.0),
+			fposmod(i * 0.411 + _time * (0.005 + depth * 0.020), 1.0))
+		var r := 0.40 + depth * 1.15
+		var pulse := 0.72 + 0.28 * sin(_time * 1.6 + i)
+		_air.draw_circle(uv * size, r * 1.4, Color(0.26, 0.44, 0.81, 0.18 * pulse), true, -1, true)
+		_air.draw_circle(uv * size, r, Color(Color.WHITE, 0.85 * pulse), true, -1, true)
 	var orbit := radius * 1.12
 	for i in 2:
-		var angle := 0.72 + PI * i - _time * 0.095
+		var angle := 0.72 + PI * i - _time * 0.085
 		var node := center + Vector2.from_angle(angle) * orbit
-		_air.draw_arc(center, orbit, angle, angle + 2.69, 96, Color("35477861"), 1.0, true)
-		_air.draw_arc(center, orbit - 1.0, angle, angle + 0.72, 32, Color("e1efffc9"), 1.0, true)
-		_air.draw_circle(node, 4.0, Color("344d95"), true, -1, true)
-		_air.draw_circle(node, 3.1, Color("98b9ef"), true, -1, true)
-		_air.draw_circle(node - Vector2(0.8, 1.0), 1.7, Color.WHITE, true, -1, true)
+		_air.draw_arc(center, orbit, angle, angle + 2.55, 96, Color("35477838"), 1.0, true)
+		_air.draw_arc(center, orbit - 1.0, angle, angle + 0.62, 32, Color("e1efff78"), 1.0, true)
+		_air.draw_circle(node, 2.0, Color(BLUE, 0.55), true, -1, true)
 	for i in 4:
-		var start := _time * 0.045 + i * PI * 0.5
-		_air.draw_arc(center, radius, start, start + 1.34, 54, Color(BLUE, 0.26), 1.0, true)
-		for j in 6:
-			var axis := Vector2.from_angle(start + j * 0.042)
-			var pulse := 0.51 + 0.27 * sin(_time * 1.8 - j * 0.42)
-			_air.draw_line(center + axis * (radius + 2), center + axis * (radius + (10 if j == 0 else 5)),
+		var start := _time * 0.042 + i * PI * 0.5
+		_air.draw_arc(center, radius, start, start + 1.24, 54, Color(BLUE, 0.18), 1.0, true)
+		for j in 5:
+			var axis := Vector2.from_angle(start + j * 0.045)
+			var pulse := 0.36 + 0.22 * sin(_time * 1.6 - j * 0.42)
+			_air.draw_line(center + axis * (radius + 2.0), center + axis * (radius + (8.0 if j == 0 else 4.0)),
 				Color(BLUE, pulse), 1.0, true)
 	_guide.layout(stage, workshop, _portrait)
-	var seal := _signature.position + _emblem.size * Vector2(1, 0.585)
-	if _portrait:
-		seal = _signature.position + _emblem.position + Vector2(3, 73)
+	var sig_right := _signature.position.x + maxf(_emblem.size.x, minf(stats.size.x, 300.0)) + 16.0
+	var seal := Vector2(sig_right, launch.origin.y + launch.size.y)
 	_guide.draw(_air, _landmarks, seal, _time)
+	if _status.modulate.a > 0.01:
+		var sr := Rect2(_status.position + Vector2(-18.0, -6.0), _status.size + Vector2(36.0, 12.0))
+		HomeLandmark.draw_mist(_air, sr, 0.68 * _status.modulate.a)
