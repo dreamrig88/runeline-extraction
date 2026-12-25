@@ -50,6 +50,13 @@ func set_reveal(progress: float, preview: bool) -> void:
 	_recompute_core_metrics()
 	queue_redraw()
 
+func lock_rest() -> void:
+	_time = 0.0
+	_pointer = Vector2.ZERO
+	_idle_weight = 0.0
+	_recompute_core_metrics()
+	queue_redraw()
+
 func set_preview_parallax(pointer_norm: Vector2, idle_time := 0.0) -> void:
 	_preview = true
 	_pointer = Vector2(clampf(pointer_norm.x, -1.0, 1.0), clampf(pointer_norm.y, -1.0, 1.0))

@@ -12,6 +12,8 @@
 
 ## 2. 最近已完成事项
 
+- **2026-12-25（M5 修复非 16:9 视口与交接期「封面→主页」割裂错位 · 分支 `feat/m5-tech-ui-vfx`）**　针对制作人在线试玩反馈「切换最后一帧与首页图没接上」，实测定位两项根因并修复：① `ui/IntroFilm.gd` 原用 `PRESET_FULL_RECT` + `expand=true` 将 `1280×720` 视频在非 16:9 浏览器视口强行拉伸（`16:10` 错开 `48px`、`4:3` 错开 `103px`），改为像素级对齐 `HomeParallaxStage._cover_metrics()`（含 `paper_center_y`）并在 `TitleIntroOverlay.gd` 开启 `clip_contents=true` 随窗口 resize 重算；② `HomeScreen.gd` / `HomeParallaxStage.gd` / `scenes/Main.gd` 新增播片叠化期视差冻结（`stage_frozen` + `lock_rest()` 归零旧鼠标偏移与呼吸），待 `IntroFilm` 完全退场后再平滑解锁。经 RTX 5060 `gl_compatibility` 四比例（`1280×720`、`1024×768`、`1440×900`、`1920×820`）验证 `delta=0.00`、`pointer=(0,0)`、`9/9` 门禁全绿，已同步刷新 `origin/feat/m5-tech-ui-vfx` 与 `origin/gh-pages`。
+
 - **2026-12-25（M5 修复「封面→主页」转场 F54 单帧黑裂纹闪烁 · 分支 `feat/m5-tech-ui-vfx`）**　针对制作人反馈「中间有黑色线闪一下」进行 90 帧逐帧扫描与 AE 子合成二分隔离：确认非设计特色，系 `RL_World_Composite` 的 `Fluid Lens Refraction`（`ADBE Displacement Map`，`Wrap Pixels Around=ON`）叠加 `RL_InkBloom_EdgeBand`/`RL_SumiTear_EdgeBand` 中 `ADBE Easy Levels2`（`Input Black > 0` 且未开启 `Clip to Output`）在 AE 2024 `16bpc` 第 `54` 帧（`1.80s`）引发的单帧下溢/NaN（`35,222` 个轮廓像素瞬间变成近纯黑）。已在 `E:\AntigravityDownloads\runeline-ae-intro-v3\build_intro_v3_ae.py` 归零 `Input Black`、开启 `Clip to Output`、关闭 `Wrap Pixels Around` 并将折射层与驱动图平滑收束于 `F52`；重渲染 `assets/dive/intro_reveal.ogv`（`2.95 MB`）与 `intro_v3_review.mp4` 后，对全部 `MOV`（90 帧）与 `OGV`（83 解码帧 / `3.00s`）复跑突变扫描确认 **零黑点尖峰**（`F54` `blk<5%` 从 `4.74%` 降至 `0.181%`，前后单调平滑），`check_project.py` 全绿并已刷新 PC/Web 预览包。
 
 - **2026-12-25（M5「封面→主页」有机流体转场 v3 × 鹰角式编辑排印主页 UI · 5 人 Swarm 交付 · 分支 `feat/m5-tech-ui-vfx`）**　针对制作人反馈「特效线条僵硬/代码感重」「主页 UI 排版像贴纸未融入背景」，由 Swarm（`art-scout` / `ui-designer` / `ae-director` / `shader-artisan` / `verifier`）参考 `BV1pKbP6dEdj` 与 CC0 霜晶/StudioKit 实拍素材联合完成：

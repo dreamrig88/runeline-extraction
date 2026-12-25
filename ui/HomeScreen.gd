@@ -17,6 +17,7 @@ var mute := Button.new()
 var replay := Button.new()
 var encore := Button.new()
 var reduced_motion := false
+var stage_frozen := false
 var tutorial := Button.new()
 var manual := Button.new()
 var launch := HomeLandmark.new(1, "INITIATE DIVE", "接入深渊", "开始游戏 · LAUNCH EXPEDITION")
@@ -307,6 +308,8 @@ func set_reveal(progress: float, preview: bool) -> void:
 	_film.visible = progress >= _guide.FINISH
 	var zoom := 2.0 - 0.45 * pow(2.0 - progress, 3.2) if progress >= 1.0 else progress
 	stage.set_reveal(zoom, preview)
+	if stage_frozen:
+		stage.lock_rest()
 	_guide.layout(stage, workshop, _portrait)
 	_guide.seek(progress, _ink, size.max(Vector2.ONE))
 	_grain.set_shader_parameter(&"preview_frame", 0.0 if preview else -1.0)
@@ -375,7 +378,7 @@ func retract_controls() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _preview or _entrance == 0.0:
 		return
-	if not reduced_motion:
+	if not reduced_motion and not stage_frozen:
 		_time += delta
 		stage.step_motion(delta, _entrance == 1.0 and mouse_behavior_recursive != MOUSE_BEHAVIOR_DISABLED)
 	cover.scale = Vector2.ONE * stage.get_core_scale()

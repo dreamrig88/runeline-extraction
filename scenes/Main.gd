@@ -352,6 +352,7 @@ func _build_hub_view() -> void:
 	_settings_overlay = _hub.settings_overlay
 
 func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
+	_hub_view.stage_frozen = _title_intro.is_film_active()
 	_hub_view.set_reveal(progress, preview)
 
 func _sync_home_input() -> void:

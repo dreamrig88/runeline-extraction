@@ -52,6 +52,7 @@ var _film_player: IntroFilm
 func _ready() -> void:
 	name = "TitleIntroOverlay"
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	clip_contents = true
 	mouse_filter = MOUSE_FILTER_STOP
 	_material.shader = SNOW
 	_seed_storm()
@@ -181,6 +182,9 @@ func set_preview_state(progress_val: float) -> void:
 
 func blocks_home() -> bool:
 	return visible and _progress < HOME_READY
+
+func is_film_active() -> bool:
+	return _film_player != null and is_instance_valid(_film_player)
 
 func hub_bgm() -> String:
 	return "title" if blocks_home() and not _entering else "home"
