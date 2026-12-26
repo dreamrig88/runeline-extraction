@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Sim Events & Snapshot v2.3.0",
-  "contract_version": "2.3.0",
+  "title": "RuneLine Sim Events & Snapshot v2.4.0",
+  "contract_version": "2.4.0",
   "type": "object",
   "required": ["type", "tick", "payload"],
   "properties": {
@@ -28,27 +28,35 @@
     "overload_source_cell": 19, "overload_cells": [10, 11, 12, 18, 19, 20, 27, 28],
     "overload_offline_cell": -1, "overload_risky": false,
     "cards_unlocked": true,
+    "cards_hand_max": 4,
     "cards_hand": [
       {
         "card_uid": 1,
-        "card_id": 700001,
-        "source_cell": 19,
-        "offline": false,
+        "card_id": 700301,
+        "rarity": "GOLD",
         "plays_left": -1,
-        "heat_delta": -280,
-        "redline_heat_delta": -360,
+        "heat_delta": 300,
+        "redline_heat_delta": 300,
         "affordable": true,
         "will_overheat": false,
         "redline_active": false
       }
     ],
-    "cards_next": { "card_uid": 4, "card_id": 700101, "source_cell": 12 },
-    "cards_draw_count": 4,
-    "cards_discard_count": 0,
-    "cards_cool_acc": 120,
-    "cards_draw_quantum": 300,
+    "draft_open": false,
+    "draft_offer": [],
+    "draft_charges_left": 1,
+    "draft_charges_max": 2,
+    "draft_pulls_this_wave": 1,
+    "draft_pity_counter": 1,
+    "draft_pity_threshold": 3,
+    "draft_resonance_milli": 140,
+    "draft_resonance_cap_milli": 300,
+    "draft_preview_odds": { "WHITE": 500, "PURPLE": 380, "GOLD": 120 },
     "cards_gcd_left": 0,
-    "cards_recycle_cd_left": 0,
+    "cards_heat_locked": false,
+    "cards_heat_lock_ticks": 0,
+    "cards_double_cast_charges": 0,
+    "cards_keep_redline_charges": 0,
     "cards_active_fx": []
   },
   "events": {
@@ -63,6 +71,95 @@
     "EVT_EXTRACTION_STARTED": {
       "required_fields": ["duration_ticks", "load"], "example": { "duration_ticks": 400, "load": 1 }
     },
+    "EVT_DRAFT_OFFERED": {
+      "required_fields": ["wave", "extraction", "pull_index", "charges_left", "pity_triggered", "resonance_spent", "odds_milli", "offers"],
+      "example": {
+        "wave": 2,
+        "extraction": false,
+        "pull_index": 1,
+        "charges_left": 1,
+        "pity_triggered": false,
+        "resonance_spent": 0,
+        "odds_milli": { "WHITE": 620, "PURPLE": 300, "GOLD": 80 },
+        "offers": [
+          { "slot": 0, "card_id": 700003, "rarity": "WHITE" },
+          { "slot": 1, "card_id": 700201, "rarity": "PURPLE" },
+          { "slot": 2, "card_id": 700301, "rarity": "GOLD" }
+        ]
+      }
+    },
+    "EVT_DRAFT_PICKED": {
+      "required_fields": ["slot", "card_uid", "card_id", "rarity", "hand_index", "replaced_card_uid", "replaced_card_id", "hand_size"],
+      "example": {
+        "slot": 2,
+        "card_uid": 1,
+        "card_id": 700301,
+        "rarity": "GOLD",
+        "hand_index": 0,
+        "replaced_card_uid": 0,
+        "replaced_card_id": 0,
+        "hand_size": 1
+      }
+    },
+    "EVT_DRAFT_SKIPPED": {
+      "required_fields": ["vented_milli", "heat_after_milli", "resonance_gain_milli", "resonance_after_milli"],
+      "example": {
+        "vented_milli": 150,
+        "heat_after_milli": 300,
+        "resonance_gain_milli": 100,
+        "resonance_after_milli": 100
+      }
+    },
+    "EVT_CARD_PLAYED": {
+      "required_fields": [
+        "card_uid",
+        "card_id",
+        "rarity",
+        "target_cell",
+        "target_type",
+        "redline",
+        "double_cast",
+        "heat_delta_milli",
+        "heat_after_milli",
+        "affected_cells",
+        "linked_cells",
+        "target_enemy_uid",
+        "target_lane_milli",
+        "duration_ticks"
+      ],
+      "example": {
+        "card_uid": 1,
+        "card_id": 700301,
+        "rarity": "GOLD",
+        "target_cell": 12,
+        "target_type": "TURRET",
+        "redline": false,
+        "double_cast": false,
+        "heat_delta_milli": 300,
+        "heat_after_milli": 480,
+        "affected_cells": [12],
+        "linked_cells": [],
+        "target_enemy_uid": 0,
+        "target_lane_milli": 0,
+        "duration_ticks": 100
+      }
+    },
+    "EVT_CARD_EFFECT_ENDED": {
+      "required_fields": ["fx_uid", "card_id", "target_cell"],
+      "example": { "fx_uid": 1, "card_id": 700301, "target_cell": 12 }
+    },
+    "EVT_CARD_SHATTER": {
+      "required_fields": ["fx_uid", "card_id", "lane_min_milli", "lane_max_milli", "target_uids", "damages"],
+      "example": { "fx_uid": 2, "card_id": 700303, "lane_min_milli": 2250, "lane_max_milli": 7750, "target_uids": [4, 5], "damages": [640, 420] }
+    },
+    "EVT_CARD_KILL_PULSE": {
+      "required_fields": ["cell", "card_id", "killed_enemy_uid", "target_uids", "damages"],
+      "example": { "cell": 12, "card_id": 700204, "killed_enemy_uid": 3, "target_uids": [4, 5], "damages": [42, 42] }
+    },
+    "EVT_CARD_HAND_CLEARED": {
+      "required_fields": ["reason"],
+      "example": { "reason": "RUN_END" }
+    },
     "EVT_CARD_DECK_BUILT": {
       "required_fields": ["wave", "extraction", "deck_size", "hand_uids"],
       "example": { "wave": 2, "extraction": false, "deck_size": 7, "hand_uids": [1, 2, 3] }
@@ -71,49 +168,13 @@
       "required_fields": ["card_uid", "card_id", "source_cell", "hand_size"],
       "example": { "card_uid": 4, "card_id": 700101, "source_cell": 12, "hand_size": 3 }
     },
-    "EVT_CARD_PLAYED": {
-      "required_fields": [
-        "card_uid",
-        "card_id",
-        "source_cell",
-        "target_type",
-        "redline",
-        "heat_delta_milli",
-        "heat_after_milli",
-        "affected_cells",
-        "target_enemy_uid",
-        "target_lane_milli",
-        "duration_ticks"
-      ],
-      "example": {
-        "card_uid": 1,
-        "card_id": 700001,
-        "source_cell": 19,
-        "target_type": "SOURCE",
-        "redline": false,
-        "heat_delta_milli": -280,
-        "heat_after_milli": 170,
-        "affected_cells": [19],
-        "target_enemy_uid": 0,
-        "target_lane_milli": 10000,
-        "duration_ticks": 50
-      }
-    },
     "EVT_CARD_RECYCLED": {
       "required_fields": ["card_uid", "card_id", "heat_delta_milli", "heat_after_milli", "recycle_cd_ticks"],
       "example": { "card_uid": 2, "card_id": 700103, "heat_delta_milli": 150, "heat_after_milli": 600, "recycle_cd_ticks": 60 }
     },
-    "EVT_CARD_EFFECT_ENDED": {
-      "required_fields": ["fx_uid", "card_id", "source_cell"],
-      "example": { "fx_uid": 1, "card_id": 700001, "source_cell": 19 }
-    },
     "EVT_CARD_DECK_RESHUFFLED": {
       "required_fields": ["count"],
       "example": { "count": 4 }
-    },
-    "EVT_CARD_HAND_CLEARED": {
-      "required_fields": ["reason"],
-      "example": { "reason": "WAVE_END" }
     },
     "EVT_COMMAND_REJECTED": {
       "required_fields": ["seq", "cmd_type", "code", "detail"],
@@ -138,6 +199,12 @@
         "INVALID_OFFER_INDEX",
         "INVALID_BLUEPRINT_SLOT",
         "BLUEPRINT_EMPTY",
+        "DRAFT_ACTIVE",
+        "DRAFT_NOT_OPEN",
+        "DRAFT_NO_CHARGES",
+        "DRAFT_BAD_SLOT",
+        "DRAFT_HAND_FULL",
+        "DRAFT_BAD_REPLACE_SLOT",
         "CARD_LOCKED",
         "CARD_NOT_IN_HAND",
         "CARD_TARGET_MISMATCH",

@@ -19,12 +19,12 @@ func reset(count := 0) -> void:
 	offline = -1
 
 
-func snapshot(rules: Dictionary) -> Dictionary:
+func snapshot(rules: Dictionary, heat_locked := false) -> Dictionary:
 	return {"overload_heat_milli": heat, "overload_charges": charges,
 		"overload_cooldown_left": cooldown, "overload_ticks_left": remaining,
 		"overload_source_cell": source, "overload_cells": cells.duplicate(),
 		"overload_offline_cell": offline,
-		"overload_risky": charges > 0 and heat + rules.overload_heat_gain_milli >= GridDag.SCALE}
+		"overload_risky": not heat_locked and charges > 0 and heat + rules.overload_heat_gain_milli >= GridDag.SCALE}
 
 
 # Active cells are in board order. Pick the lowest source reaching both the
@@ -66,12 +66,15 @@ func trigger(world: RefCounted, cell: int, events: Array) -> void:
 	var route := branch(world, cell)
 	charges -= 1
 	cooldown = world._rules.overload_cooldown_ticks
-	heat = mini(GridDag.SCALE, heat + world._rules.overload_heat_gain_milli)
-	if heat == GridDag.SCALE:
-		offline = route.fuse
-		events.append(world._event("EVT_OVERLOAD_BURNOUT", {"source_cell": route.root, "cell": offline}))
-		world._recompute(events)
-		return
+	if world.cards.is_heat_locked():
+		heat = world.cards.heat_lock_milli()
+	else:
+		heat = mini(GridDag.SCALE, heat + world._rules.overload_heat_gain_milli)
+		if heat == GridDag.SCALE:
+			offline = route.fuse
+			events.append(world._event("EVT_OVERLOAD_BURNOUT", {"source_cell": route.root, "cell": offline}))
+			world._recompute(events)
+			return
 	source = route.root
 	cells = route.cells
 	remaining = world._rules.overload_duration_ticks
@@ -79,7 +82,10 @@ func trigger(world: RefCounted, cell: int, events: Array) -> void:
 
 
 func tick(world: RefCounted, events: Array) -> void:
-	heat = maxi(0, heat - world._rules.overload_heat_decay_milli)
+	if world.cards.is_heat_locked():
+		heat = world.cards.heat_lock_milli()
+	else:
+		heat = maxi(0, heat - world._rules.overload_heat_decay_milli)
 	cooldown = maxi(0, cooldown - 1)
 	if remaining > 0:
 		remaining -= 1

@@ -64,6 +64,8 @@ var _grid_board: RuneGridBoard
 var _dock := preload("res://ui/BattleDock.gd").new()
 var _overload := preload("res://ui/OverloadRibbon.gd").new()
 var _directives := preload("res://ui/DirectiveRail.gd").new()
+var _draft_overlay := preload("res://ui/CardDraftOverlay.gd").new()
+var _wave_auto_drafted := false
 var _inspector_lbl: Label
 var _insure_btn: Button
 var _remove_btn: Button
@@ -95,12 +97,9 @@ func _apply_safe_area_margins() -> void:
 
 func _load_ssot_data() -> void:
 	_data = {
-		"rules": PlatformAdapter.load_json_resource("res://data/rules.json"),
-		"currencies": PlatformAdapter.load_json_resource("res://data/currencies.json"),
-		"modules": PlatformAdapter.load_json_resource("res://data/modules.json"),
-		"relics": PlatformAdapter.load_json_resource("res://data/relics.json"),
-		"waves": PlatformAdapter.load_json_resource("res://data/waves.json"),
-		"meta_upgrades": PlatformAdapter.load_json_resource("res://data/meta_upgrades.json"),
+		"rules": PlatformAdapter.load_json_resource("res://data/rules.json"), "currencies": PlatformAdapter.load_json_resource("res://data/currencies.json"),
+		"modules": PlatformAdapter.load_json_resource("res://data/modules.json"), "relics": PlatformAdapter.load_json_resource("res://data/relics.json"),
+		"waves": PlatformAdapter.load_json_resource("res://data/waves.json"), "meta_upgrades": PlatformAdapter.load_json_resource("res://data/meta_upgrades.json"),
 		"cards": PlatformAdapter.load_json_resource("res://data/cards.json"),
 	}
 	for m in _data["modules"].get("modules", []):
@@ -183,6 +182,7 @@ func _handle_events(events: Array) -> void:
 	_combat_stage.apply_events(events)
 	_grid_board.notify_sim_events(events)
 	_directives.handle_sim_events(events)
+	_draft_overlay.handle_sim_events(events)
 	var need_persist := false
 	for evt in events:
 		var etype: String = str(evt.get("type", ""))
@@ -223,7 +223,9 @@ func _handle_events(events: Array) -> void:
 				var to_p := str(p.get("to_phase", ""))
 				if to_p in ["HUB", "PREP", "REWARD_PICK", "RUN_SUMMARY"]:
 					need_persist = true
+					_wave_auto_drafted = false
 				if to_p == "COMBAT":
+					_wave_auto_drafted = false
 					_grid_board.clear_selection()
 					_selected_bench_id = -1
 					_selected_grid_cell = -1
@@ -256,6 +258,12 @@ func _process(delta: float) -> void:
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
 		_tutorial_ctrl.tick_combat(delta)
 		_directives.step_aim(delta)
+		if CardDraftOverlay.should_auto_open(_last_snapshot, _wave_auto_drafted):
+			_wave_auto_drafted = true
+			_dispatch_write("CMD_DRAFT_OPEN", {})
+			return
+		if bool(_last_snapshot.get("draft_open", false)):
+			return
 		var rate := _directives.aim_time_scale() if _directives.is_bullet_time_active() else (1.0 if _last_snapshot.extraction_active else float(_combat_speed))
 		_tick_accum += delta * rate
 		var steps := 0
@@ -298,19 +306,14 @@ func _build_ui_tree() -> void:
 	)
 
 	_toast_lbl = Label.new()
-	_toast_lbl.visible = false
-	_toast_lbl.mouse_filter = MOUSE_FILTER_IGNORE
-	_toast_lbl.z_index = 1
+	_toast_lbl.visible = false; _toast_lbl.mouse_filter = MOUSE_FILTER_IGNORE; _toast_lbl.z_index = 50
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.anchor_left = 0.25
-	_toast_lbl.anchor_right = 0.75
-	_toast_lbl.anchor_top = 0.08
-	_toast_lbl.anchor_bottom = 0.08
-	_toast_lbl.offset_bottom = 38
-	_toast_lbl.add_theme_font_size_override("font_size", 14)
-	_toast_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
+	_toast_lbl.anchor_left = 0.25; _toast_lbl.anchor_right = 0.75; _toast_lbl.anchor_top = 0.08; _toast_lbl.anchor_bottom = 0.08; _toast_lbl.offset_bottom = 38
+	_toast_lbl.add_theme_font_size_override("font_size", 14); _toast_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
 	_toast_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(ThemeFactory.COL_INK, ThemeFactory.COL_KLEIN, 1, 8, 3))
 	add_child(_toast_lbl)
+	_draft_overlay.configure(_data["cards"], _data["rules"], _directives, func(cmd: String, p: Dictionary) -> void: _dispatch_write(cmd, p))
+	add_child(_draft_overlay)
 
 	add_child(_tutorial_ctrl.overlay)
 	_transition = TransitionDirector.new()
@@ -333,7 +336,7 @@ func _build_ui_tree() -> void:
 	_title_intro.home_lock_changed.connect(_sync_home_input)
 	_hub_view.encore.pressed.connect(_title_intro.replay_entrance)
 	_layout_refs.merge({"safe_margin": _safe_margin, "hub_view": _hub_view, "title_intro": _title_intro,
-		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay]}, true)
+		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay, _draft_overlay]}, true)
 	_responsive.configure(_layout_refs)
 	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial_ctrl.overlay, _transition, _title_intro]:
 		overlay.visibility_changed.connect(_sync_home_input)
@@ -385,13 +388,8 @@ func _reset_archive() -> void:
 	_archive_overlay.clear_collection()
 	_archive_overlay.hide()
 	_last_reward_event = {}
-	_selected_bench_id = -1
-	_selected_grid_cell = -1
-	_bench_tray.invalidate()
-	_grid_board.clear_selection()
-	_grid_board._juice.reset()
-	_combat_stage.reset_stage()
-	_tutorial_ctrl.reset_run()
+	_selected_bench_id = -1; _selected_grid_cell = -1; _bench_tray.invalidate()
+	_grid_board.clear_selection(); _grid_board._juice.reset(); _combat_stage.reset_stage(); _tutorial_ctrl.reset_run()
 	_init_simulation()
 	_refresh_all_views()
 	_show_toast("档案已重置 · 雪原终端已重新接入")
@@ -405,6 +403,7 @@ func _sync_preferences() -> void:
 	_grid_board.reduced_motion = _hub.reduced_motion
 	_title_intro.reduced_motion = _hub.reduced_motion
 	_hub_view.reduced_motion = _hub.reduced_motion
+	_draft_overlay.reduced_motion = _hub.reduced_motion
 	_hub_view.encore.visible = not _hub.reduced_motion
 	if _last_snapshot.get("phase") == "COMBAT":
 		_combat_stage.set_presentation(1 if _last_snapshot.extraction_active else _combat_speed, _hub.reduced_motion)
@@ -668,6 +667,7 @@ func _build_battle_view() -> void:
 	_battle_view.add_child(_dock)
 	_directives.configure(_data["cards"], _data["rules"], _data["modules"], _grid_board, _combat_stage, _overload)
 	_directives.card_played.connect(func(p: Dictionary) -> void: _dispatch_write("CMD_PLAY_CARD", p))
+	_directives.draft_requested.connect(func() -> void: _dispatch_write("CMD_DRAFT_OPEN", {}))
 	_dock.build(_overload, _directives, _speed_btn)
 	_bench_hint_lbl = _dock.hint
 	_bench_scroll = _dock.scroll
@@ -707,6 +707,7 @@ func _refresh_all_views() -> void:
 	_battle_view.visible = not show_home
 	if show_home:
 		_overlays.hide_battle_modals_instant()
+		_draft_overlay.hide_instant()
 		_hub.refresh(_last_snapshot, _sim, _upgrade_dmg_def, _upgrade_grid_def, _module_map)
 	else:
 		_refresh_battle_view(phase)
@@ -738,6 +739,7 @@ func _refresh_battle_view(phase: String) -> void:
 	_grid_board.set_editable(is_prep)
 	_grid_board.update_from_snapshot(_last_snapshot, _last_links)
 	_directives.sync(_last_snapshot)
+	_draft_overlay.sync(_last_snapshot)
 	_dock.sync(_last_snapshot)
 	_responsive.set_combat(phase == "COMBAT", bool(_last_snapshot.get("cards_unlocked", false)))
 	_render_normal_telemetry()
@@ -788,13 +790,8 @@ func _enter_run() -> void:
 	var seed_val := int(Time.get_ticks_usec()) ^ int(Time.get_unix_time_from_system())
 	if seed_val <= 0:
 		seed_val = 2026121301
-	_combat_stage.reset_stage()
-	_grid_board._juice.reset()
-	_tutorial_ctrl.reset_run()
-	_selected_bench_id = -1
-	_selected_grid_cell = -1
-	_bench_tray.invalidate()
-	_grid_board.clear_selection()
+	_combat_stage.reset_stage(); _grid_board._juice.reset(); _tutorial_ctrl.reset_run()
+	_selected_bench_id = -1; _selected_grid_cell = -1; _bench_tray.invalidate(); _grid_board.clear_selection()
 	_dispatch_write("CMD_START_RUN", {"run_seed": seed_val})
 
 func _on_toggle_mute() -> void:
@@ -823,6 +820,8 @@ func _on_android_back() -> void:
 		_archive_overlay.dismiss()
 	elif TransitionDirector.is_modal_open(_settings_overlay):
 		_settings_overlay.dismiss()
+	elif _draft_overlay.handle_back():
+		return
 	elif _directives.is_aiming():
 		AudioManager.play_ui_close()
 		_directives.cancel_aim()

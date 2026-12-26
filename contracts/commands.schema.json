@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Sim Commands v2.3.0",
-  "contract_version": "2.3.0",
+  "title": "RuneLine Sim Commands v2.4.0",
+  "contract_version": "2.4.0",
   "type": "object",
   "required": ["type", "seq", "payload"],
   "properties": {
@@ -19,6 +19,9 @@
         "CMD_APPLY_BLUEPRINT",
         "CMD_START_WAVE",
         "CMD_TRIGGER_OVERLOAD",
+        "CMD_DRAFT_OPEN",
+        "CMD_DRAFT_PICK",
+        "CMD_DRAFT_SKIP",
         "CMD_PLAY_CARD",
         "CMD_STEP_TICKS",
         "CMD_PICK_REWARD",
@@ -144,24 +147,52 @@
       },
       "example": { "type": "CMD_TRIGGER_OVERLOAD", "seq": 10, "payload": { "cell": 11 } }
     },
+    "CMD_DRAFT_OPEN": {
+      "allowed_phases": ["COMBAT"],
+      "mutates_state": true,
+      "required_fields": [],
+      "field_constraints": {},
+      "example": { "type": "CMD_DRAFT_OPEN", "seq": 11, "payload": {} }
+    },
+    "CMD_DRAFT_PICK": {
+      "allowed_phases": ["COMBAT"],
+      "mutates_state": true,
+      "required_fields": ["slot"],
+      "field_constraints": {
+        "slot": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "replace_hand_slot": { "type": "integer", "minimum": -1, "maximum": 3 }
+      },
+      "example": {
+        "type": "CMD_DRAFT_PICK",
+        "seq": 12,
+        "payload": { "slot": 0, "replace_hand_slot": -1 }
+      }
+    },
+    "CMD_DRAFT_SKIP": {
+      "allowed_phases": ["COMBAT"],
+      "mutates_state": true,
+      "required_fields": [],
+      "field_constraints": {},
+      "example": { "type": "CMD_DRAFT_SKIP", "seq": 13, "payload": {} }
+    },
     "CMD_PLAY_CARD": {
       "allowed_phases": ["COMBAT"],
       "mutates_state": true,
       "required_fields": ["card_uid", "target_type"],
       "field_constraints": {
         "card_uid": { "type": "integer", "minimum": 1 },
-        "target_type": { "type": "string", "enum": ["SOURCE", "ENEMY", "RECYCLE"] },
+        "target_type": { "type": "string", "enum": ["TURRET", "CELL", "GRID_ANY", "ENEMY", "GLOBAL", "SOURCE", "RECYCLE"] },
         "target_cell": { "type": "integer", "minimum": -1, "maximum": 47 },
         "target_enemy_uid": { "type": "integer", "minimum": 0 },
         "target_lane_milli": { "type": "integer", "minimum": 0, "maximum": 10000 }
       },
       "example": {
         "type": "CMD_PLAY_CARD",
-        "seq": 11,
+        "seq": 14,
         "payload": {
           "card_uid": 1,
-          "target_type": "SOURCE",
-          "target_cell": 19,
+          "target_type": "TURRET",
+          "target_cell": 12,
           "target_enemy_uid": 0,
           "target_lane_milli": 0
         }
@@ -172,14 +203,14 @@
       "mutates_state": true,
       "required_fields": ["ticks"],
       "field_constraints": { "ticks": { "type": "integer", "minimum": 1, "maximum": 1200 } },
-      "example": { "type": "CMD_STEP_TICKS", "seq": 10, "payload": { "ticks": 1 } }
+      "example": { "type": "CMD_STEP_TICKS", "seq": 15, "payload": { "ticks": 1 } }
     },
     "CMD_PICK_REWARD": {
       "allowed_phases": ["REWARD_PICK"],
       "mutates_state": true,
       "required_fields": ["offer_index"],
       "field_constraints": { "offer_index": { "type": "integer", "minimum": 0, "maximum": 2 } },
-      "example": { "type": "CMD_PICK_REWARD", "seq": 11, "payload": { "offer_index": 1 } }
+      "example": { "type": "CMD_PICK_REWARD", "seq": 16, "payload": { "offer_index": 1 } }
     },
     "CMD_EXTRACT": {
       "allowed_phases": ["PREP"],
@@ -187,14 +218,14 @@
       "precondition": "extract_available == true",
       "required_fields": [],
       "field_constraints": {},
-      "example": { "type": "CMD_EXTRACT", "seq": 12, "payload": {} }
+      "example": { "type": "CMD_EXTRACT", "seq": 17, "payload": {} }
     },
     "CMD_CONFIRM_SUMMARY": {
       "allowed_phases": ["RUN_SUMMARY"],
       "mutates_state": true,
       "required_fields": [],
       "field_constraints": {},
-      "example": { "type": "CMD_CONFIRM_SUMMARY", "seq": 13, "payload": {} }
+      "example": { "type": "CMD_CONFIRM_SUMMARY", "seq": 18, "payload": {} }
     }
   }
 }

@@ -28,7 +28,7 @@ static func valid_save(world: RefCounted, save: Dictionary) -> bool:
 		return false
 	if save.save_version == 2 and save.data_version != world.V2_DATA:
 		return false
-	if save.save_version == 3 and save.data_version not in [world.M4_DATA, world.M5_DATA, world._rules.data_version]:
+	if save.save_version == 3 and save.data_version not in [world.M4_DATA, world.M5_DATA, world.M6_DATA, world._rules.data_version]:
 		return false
 	if save.has("last_seq") and not _positive_decimal(save.last_seq):
 		return false
@@ -82,9 +82,11 @@ static func parse_active_commands(world: RefCounted, save: Dictionary) -> Dictio
 			cmd.payload.run_seed = int(cmd.payload.run_seed)
 		elif not world.PHASES.has(cmd.type) or world.PHASES[cmd.type] == "HUB" or cmd.type in [world.PREVIEW, "CMD_CONFIRM_SUMMARY"]:
 			return {"ok": false}
-		if cmd.type == world.OVERLOAD and save.data_version not in [world.M5_DATA, world.VERSION]:
+		if cmd.type == world.OVERLOAD and save.data_version not in [world.M5_DATA, world.M6_DATA, world.VERSION]:
 			return {"ok": false}
-		if cmd.type == world.PLAY_CARD and save.data_version != world.VERSION:
+		if cmd.type == world.PLAY_CARD and save.data_version not in [world.M6_DATA, world.VERSION]:
+			return {"ok": false}
+		if cmd.type in [world.DRAFT_OPEN, world.DRAFT_PICK, world.DRAFT_SKIP] and save.data_version != world.VERSION:
 			return {"ok": false}
 		commands.append(cmd)
 	if not active.get("instant_receipt", false) is bool:

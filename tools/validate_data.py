@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-SSOT 配置表与契约自动化检验脚本（v2.3.0 — Phase 2A 全量强检，含 M6 铭印策令）
+SSOT 配置表与契约自动化检验脚本（v2.4.0 — Phase 2A 全量强检，含 M7 策令征调 × 三阶稀有度）
 检查项：
 1. JSON 语法与 data_version / contract_version 一致性
 2. 6 位分段 ID 合规与全局主键唯一（永不冲突，含 70xxxx 策令卡池与 600002 卡牌规则）
 3. 严禁在仿真数值字段中出现浮点数（强制整数/千分位定点数）
-4. 主外键存在性校验（模块/货币/奇物/奇物池/敌人/波次/双升级线/策令源模块 100% 覆盖）
-5. 契约结构强约束校验（命令枚举与定义对齐、allOf 写命令 seq>=1、事件必选错误码、SaveV3 兼容 V1/V2/2.1/2.2）
-6. 空间扩容严格超集单调性（3x3 ⊂ 5x3 ⊂ 7x4 ⊂ 8x6）与波次/无尽/M5/M6 规则不变量
+4. 主外键存在性校验（模块/货币/奇物/奇物池/敌人/波次/双升级线/15张3阶策令全覆盖16模块）
+5. 契约结构强约束校验（命令枚举与定义对齐、allOf 写命令 seq>=1、事件与拒发码、SaveV3 兼容 V1/V2/2.1/2.2/2.3）
+6. 空间扩容严格超集单调性（3x3 ⊂ 5x3 ⊂ 7x4 ⊂ 8x6）与波次/无尽/M5/M7 规则不变量
 """
 
 from __future__ import annotations
@@ -31,9 +31,11 @@ ID_RANGES = {
     "card": (700001, 709999),
 }
 
+CARD_RARITIES = ("WHITE", "PURPLE", "GOLD")
+CARD_RARITY_SET = frozenset(CARD_RARITIES)
 CARD_CATEGORIES = frozenset({"HEAT_DAG", "TURRET", "FIELD", "RELIC_GAMBIT"})
-CARD_TARGET_TYPES = frozenset({"SOURCE", "ENEMY"})
-CARD_SCOPES = frozenset({"BRANCH", "ADJ", "LANE_WINDOW"})
+CARD_TARGET_TYPES = frozenset({"TURRET", "CELL", "GRID_ANY", "ENEMY", "GLOBAL"})
+CARD_SCOPES = frozenset({"SINGLE", "ADJ", "BRANCH", "AREA_3X3", "ALL_ACTIVE", "LANE_WINDOW"})
 CARD_EFFECT_KINDS = frozenset({
     "SLOW_ZONE",
     "RELOAD_NOW",
@@ -44,10 +46,52 @@ CARD_EFFECT_KINDS = frozenset({
     "ARMOR_PEN_ADD",
     "SPLASH_ADD",
     "WALL_COST",
+    "ECHO_SPLIT",
+    "HEAT_CONVERT",
+    "KEEP_REDLINE_NEXT",
+    "PHANTOM_LINK",
+    "ON_KILL_PULSE",
+    "CRIT_RATE_ADD",
+    "REFINE_BOOST",
+    "APEX_D2_MULT",
+    "CRIT_ALL",
+    "ARMOR_IGNORE",
+    "FUNNEL_ALL",
+    "STASIS_RECORD",
+    "HEAT_LOCK",
+    "DOUBLE_NEXT_CARD",
 })
-CARD_GLYPHS = frozenset({"vent", "pulse", "overclock", "mark", "pierce", "refract", "cryo", "blood"})
+CARD_EMBLEMS = frozenset({
+    "cryo_vent",
+    "relay_arc",
+    "overclock_coil",
+    "focus_reticle",
+    "prism_split",
+    "breach_spear",
+    "echo_fork",
+    "thermal_arc",
+    "phantom_bridge",
+    "resonance_sigil",
+    "forge_crucible",
+    "apex_railgun",
+    "astral_bus",
+    "stasis_hedron",
+    "ember_halo",
+})
 CARD_DOMAINS = frozenset({"c", "cs", "s"})
+M7_COMMANDS = (
+    "CMD_DRAFT_OPEN",
+    "CMD_DRAFT_PICK",
+    "CMD_DRAFT_SKIP",
+    "CMD_PLAY_CARD",
+)
 CARD_REJECT_CODES = (
+    "DRAFT_ACTIVE",
+    "DRAFT_NOT_OPEN",
+    "DRAFT_NO_CHARGES",
+    "DRAFT_BAD_SLOT",
+    "DRAFT_HAND_FULL",
+    "DRAFT_BAD_REPLACE_SLOT",
     "CARD_LOCKED",
     "CARD_NOT_IN_HAND",
     "CARD_TARGET_MISMATCH",
@@ -62,12 +106,13 @@ CARD_REJECT_CODES = (
     "CARD_GCD",
 )
 CARD_EVENTS = (
-    "EVT_CARD_DECK_BUILT",
-    "EVT_CARD_DRAWN",
+    "EVT_DRAFT_OFFERED",
+    "EVT_DRAFT_PICKED",
+    "EVT_DRAFT_SKIPPED",
     "EVT_CARD_PLAYED",
-    "EVT_CARD_RECYCLED",
     "EVT_CARD_EFFECT_ENDED",
-    "EVT_CARD_DECK_RESHUFFLED",
+    "EVT_CARD_SHATTER",
+    "EVT_CARD_KILL_PULSE",
     "EVT_CARD_HAND_CLEARED",
 )
 
@@ -149,9 +194,10 @@ def validate_contracts(contracts: dict[str, dict[str, Any]], errors: list[str]) 
             fail(errors, f"EVT_COMMAND_REJECTED 缺少必选错误码 {code}")
     for evt_name in CARD_EVENTS:
         if evt_name not in evt_doc.get("events", {}):
-            fail(errors, f"events.schema.json 缺少 M6 必选事件 {evt_name}")
-    if "CMD_PLAY_CARD" not in defined_cmds:
-        fail(errors, "commands.schema.json 缺少 CMD_PLAY_CARD")
+            fail(errors, f"events.schema.json 缺少 M7 必选事件 {evt_name}")
+    for cmd_name in M7_COMMANDS:
+        if cmd_name not in defined_cmds:
+            fail(errors, f"commands.schema.json 缺少 M7 必选命令 {cmd_name}")
 
     if save_doc.get("save_version") != 3 or save_doc.get("properties", {}).get("save_version", {}).get("enum") != [1, 2, 3]:
         fail(errors, "save_v1.schema.json save_version 必须为 3，并支持 V1/V2 迁移")
@@ -196,7 +242,24 @@ def _is_int(val: Any) -> bool:
     return type(val) is int
 
 
-def validate_m6_cards(
+def _validate_odds_triple(obj: Any, label: str, errors: list[str]) -> tuple[int, int, int] | None:
+    if not isinstance(obj, dict):
+        fail(errors, f"{label} 须为对象")
+        return None
+    vals: list[int] = []
+    for k in ("white_milli", "purple_milli", "gold_milli"):
+        v = obj.get(k)
+        if not _is_int(v) or v < 0 or v > 1000:
+            fail(errors, f"{label}.{k} 须为 0..1000 整数，实际={v!r}")
+            return None
+        vals.append(v)
+    if sum(vals) != 1000:
+        fail(errors, f"{label} 三阶权重总和必须等于 1000，实际={sum(vals)}")
+        return None
+    return (vals[0], vals[1], vals[2])
+
+
+def validate_m7_cards(
     cards_doc: dict[str, Any],
     modules: list[dict[str, Any]],
     rules: dict[str, Any],
@@ -217,16 +280,21 @@ def validate_m6_cards(
     pos_int_keys = (
         "unlock_wave",
         "hand_max",
-        "preview_slots",
-        "opening_hand",
-        "draw_cool_milli",
-        "draw_cool_milli_extraction",
-        "idle_cool_per_tick",
-        "max_copies_per_card",
-        "recycle_heat_milli",
-        "recycle_cooldown_ticks",
+        "draft_offers_count",
+        "draft_charges_per_wave",
+        "gold_pity_threshold",
+        "skip_vent_milli",
+        "skip_resonance_milli",
+        "resonance_step_milli",
+        "resonance_cap_milli",
+        "resonance_purple_shift_milli",
+        "resonance_gold_shift_milli",
+        "pull2_purple_shift_milli",
+        "pull2_gold_shift_milli",
         "card_gcd_ticks",
         "surge_cap_milli",
+        "apex_surge_cap_milli",
+        "max_splash_bonus",
         "redline_heat_milli",
         "vent_min_heat_milli",
         "aim_time_scale_milli",
@@ -238,18 +306,55 @@ def validate_m6_cards(
             fail(errors, f"card_rules.{k} 须为正整数")
             cr_ok = False
     if cr_ok:
-        if cr["opening_hand"] > cr["hand_max"]:
-            fail(errors, "card_rules.opening_hand 不可大于 hand_max")
-        if cr["draw_cool_milli_extraction"] > cr["draw_cool_milli"]:
-            fail(errors, "card_rules.draw_cool_milli_extraction 不可大于 draw_cool_milli")
+        if cr["draft_offers_count"] != 3:
+            fail(errors, "card_rules.draft_offers_count 须为 3（三选一征调）")
+        if cr["draft_charges_per_wave"] != 2:
+            fail(errors, "card_rules.draft_charges_per_wave 须为 2（每波两次征调）")
+        if cr["hand_max"] < 3:
+            fail(errors, "card_rules.hand_max 不可小于 3")
+        if cr["resonance_cap_milli"] < cr["resonance_step_milli"] or cr["resonance_cap_milli"] % cr["resonance_step_milli"] != 0:
+            fail(errors, "card_rules.resonance_cap_milli 须为 resonance_step_milli 的正整数倍")
         if not (0 < cr["vent_min_heat_milli"] < cr["redline_heat_milli"] < 1000):
             fail(errors, "card_rules 须满足 0 < vent_min_heat_milli < redline_heat_milli < 1000")
         if cr["surge_cap_milli"] < rules["overload_dmg_mult_milli"]:
             fail(errors, "card_rules.surge_cap_milli 不可低于过载伤害倍率")
+        if cr["apex_surge_cap_milli"] < cr["surge_cap_milli"]:
+            fail(errors, "card_rules.apex_surge_cap_milli 不可低于 surge_cap_milli")
         if not (0 < cr["aim_time_scale_milli"] < 1000):
             fail(errors, "card_rules.aim_time_scale_milli 须位于 (0, 1000)")
         if cr["aim_max_real_ms"] > 5000:
             fail(errors, "card_rules.aim_max_real_ms 不可超过 5000ms")
+
+    if cr.get("rarity_tiers") != list(CARD_RARITIES):
+        fail(errors, f"card_rules.rarity_tiers 必须为 {list(CARD_RARITIES)}，实际={cr.get('rarity_tiers')!r}")
+
+    bands = cr.get("rarity_odds_by_wave")
+    if not isinstance(bands, list) or not bands:
+        fail(errors, "card_rules.rarity_odds_by_wave 须为非空波次概率表")
+    else:
+        expected_min = 1
+        prev_gold = -1
+        for idx, band in enumerate(bands):
+            blabel = f"card_rules.rarity_odds_by_wave[{idx}]"
+            if not isinstance(band, dict):
+                fail(errors, f"{blabel} 须为对象")
+                continue
+            mn, mx = band.get("min_wave"), band.get("max_wave")
+            if not _is_int(mn) or not _is_int(mx) or mn > mx:
+                fail(errors, f"{blabel} 波次区间非法: [{mn!r}, {mx!r}]")
+            elif mn != expected_min:
+                fail(errors, f"{blabel} 波次区间不连续: 期望 min_wave={expected_min}, 实际={mn}")
+            else:
+                expected_min = mx + 1
+            triple = _validate_odds_triple(band, blabel, errors)
+            if triple is not None:
+                if triple[2] < prev_gold:
+                    fail(errors, f"{blabel} gold_milli 不可随波次下降 ({triple[2]} < {prev_gold})")
+                prev_gold = triple[2]
+        if expected_min <= rules["campaign_waves"]:
+            fail(errors, f"card_rules.rarity_odds_by_wave 未覆盖至第 {rules['campaign_waves']} 波及无尽")
+
+    _validate_odds_triple(cr.get("extraction_rarity_odds"), "card_rules.extraction_rarity_odds", errors)
 
     cards = cards_doc.get("cards")
     if not isinstance(cards, list) or not cards:
@@ -258,7 +363,9 @@ def validate_m6_cards(
 
     active_module_ids = {m["id"] for m in modules if not m.get("deprecated", False)}
     seen_codes: set[str] = set()
+    seen_emblems: set[str] = set()
     covered_modules: dict[int, int] = {}
+    rarity_counts: dict[str, int] = {r: 0 for r in CARD_RARITIES}
 
     for card in cards:
         if not isinstance(card, dict):
@@ -275,9 +382,23 @@ def validate_m6_cards(
         else:
             seen_codes.add(code)
 
-        for forbidden_key in ("delay_ticks", "redline_band_max_milli"):
+        for forbidden_key in ("delay_ticks", "redline_band_max_milli", "glyph"):
             if forbidden_key in card:
                 fail(errors, f"{label}: 禁止出现已废除字段 {forbidden_key}")
+
+        rarity = card.get("rarity")
+        if rarity not in CARD_RARITY_SET:
+            fail(errors, f"{label}: rarity 非法 ({rarity!r})")
+        elif not card.get("deprecated", False):
+            rarity_counts[rarity] += 1
+
+        emblem = card.get("emblem")
+        if emblem not in CARD_EMBLEMS:
+            fail(errors, f"{label}: emblem 非法 ({emblem!r})")
+        elif emblem in seen_emblems:
+            fail(errors, f"{label}: emblem 重复 ({emblem})")
+        else:
+            seen_emblems.add(emblem)
 
         if card.get("domain") not in CARD_DOMAINS:
             fail(errors, f"{label}: domain 非法 ({card.get('domain')!r})")
@@ -287,8 +408,6 @@ def validate_m6_cards(
             fail(errors, f"{label}: target_type 非法 ({card.get('target_type')!r})")
         if card.get("scope") not in CARD_SCOPES:
             fail(errors, f"{label}: scope 非法 ({card.get('scope')!r})")
-        if card.get("glyph") not in CARD_GLYPHS:
-            fail(errors, f"{label}: glyph 非法 ({card.get('glyph')!r})")
         if not isinstance(card.get("finale_allowed"), bool):
             fail(errors, f"{label}: finale_allowed 须为布尔值")
         if not isinstance(card.get("deprecated"), bool):
@@ -326,24 +445,60 @@ def validate_m6_cards(
             if not _is_int(nv) or nv < 0:
                 fail(errors, f"{label}: {nonneg_key} 须为非负整数，实际={nv!r}")
 
+        max_splash = cr.get("max_splash_bonus", 3) if cr_ok else 3
+        redline_heat = cr.get("redline_heat_milli", 550) if cr_ok else 550
         for fx_field in ("effects", "redline_effects"):
             fx_list = card.get(fx_field)
             if not isinstance(fx_list, list) or not fx_list:
                 fail(errors, f"{label}: {fx_field} 须为非空列表")
                 continue
             for idx, fx in enumerate(fx_list):
+                fx_lbl = f"{label}.{fx_field}[{idx}]"
                 if not isinstance(fx, dict) or set(fx.keys()) != {"kind", "value_milli", "param"}:
-                    fail(errors, f"{label}.{fx_field}[{idx}]: 必须严格包含 {{kind, value_milli, param}}")
+                    fail(errors, f"{fx_lbl}: 必须严格包含 {{kind, value_milli, param}}")
                     continue
-                if fx["kind"] not in CARD_EFFECT_KINDS:
-                    fail(errors, f"{label}.{fx_field}[{idx}]: kind 非法 ({fx['kind']!r})")
-                if not _is_int(fx["value_milli"]) or not _is_int(fx["param"]):
-                    fail(errors, f"{label}.{fx_field}[{idx}]: value_milli 与 param 须为整数")
+                kind = fx["kind"]
+                if kind not in CARD_EFFECT_KINDS:
+                    fail(errors, f"{fx_lbl}: kind 非法 ({kind!r})")
                     continue
-                if fx["kind"] == "SLOW_ZONE" and not (0 < fx["value_milli"] <= rules["max_slow_milli"] and fx["param"] > 0):
-                    fail(errors, f"{label}.{fx_field}[{idx}]: SLOW_ZONE 参数越界")
-                if fx["kind"] == "ARMOR_PEN_ADD" and not (0 < fx["value_milli"] <= rules["max_armor_pen_milli"]):
-                    fail(errors, f"{label}.{fx_field}[{idx}]: ARMOR_PEN_ADD 超出 max_armor_pen_milli")
+                val, par = fx["value_milli"], fx["param"]
+                if not _is_int(val) or not _is_int(par):
+                    fail(errors, f"{fx_lbl}: value_milli 与 param 须为整数")
+                    continue
+                if kind == "SLOW_ZONE" and not (0 < val <= rules["max_slow_milli"] and par > 0):
+                    fail(errors, f"{fx_lbl}: SLOW_ZONE 参数越界")
+                elif kind == "ARMOR_PEN_ADD" and not (0 < val <= rules["max_armor_pen_milli"]):
+                    fail(errors, f"{fx_lbl}: ARMOR_PEN_ADD 超出 max_armor_pen_milli")
+                elif kind == "SPLASH_ADD" and not (1 <= par <= max_splash):
+                    fail(errors, f"{fx_lbl}: SPLASH_ADD param 超出 [1, {max_splash}]")
+                elif kind == "ECHO_SPLIT" and not (0 < val <= 1000 and par >= 1):
+                    fail(errors, f"{fx_lbl}: ECHO_SPLIT 参数越界")
+                elif kind == "HEAT_CONVERT" and not (val > 0 and par > 0):
+                    fail(errors, f"{fx_lbl}: HEAT_CONVERT 参数须为正整数")
+                elif kind == "ON_KILL_PULSE" and not (0 < val <= 1000 and par > 0):
+                    fail(errors, f"{fx_lbl}: ON_KILL_PULSE 参数越界")
+                elif kind == "CRIT_RATE_ADD" and not (0 < val <= 1000):
+                    fail(errors, f"{fx_lbl}: CRIT_RATE_ADD value_milli 须位于 (0, 1000]")
+                elif kind == "REFINE_BOOST" and par < 1:
+                    fail(errors, f"{fx_lbl}: REFINE_BOOST param 须 >= 1")
+                elif kind in ("APEX_D2_MULT", "FUNNEL_ALL"):
+                    if rarity != "GOLD":
+                        fail(errors, f"{fx_lbl}: {kind} 仅允许用于 GOLD 曜金策令")
+                    if val <= 0 or (kind == "FUNNEL_ALL" and par < 1):
+                        fail(errors, f"{fx_lbl}: {kind} 参数越界")
+                elif kind == "ARMOR_IGNORE" and val != 1000:
+                    fail(errors, f"{fx_lbl}: ARMOR_IGNORE value_milli 必须为 1000")
+                elif kind == "STASIS_RECORD" and not (val >= 1000 and par > 0):
+                    fail(errors, f"{fx_lbl}: STASIS_RECORD 参数越界")
+                elif kind == "HEAT_LOCK" and not (redline_heat <= val < 1000 and 0 <= par < redline_heat):
+                    fail(errors, f"{fx_lbl}: HEAT_LOCK 须满足 redline <= value_milli < 1000 且 0 <= param < redline")
+                elif kind == "DOUBLE_NEXT_CARD" and par < 1:
+                    fail(errors, f"{fx_lbl}: DOUBLE_NEXT_CARD param 须 >= 1")
+
+    min_per_tier = cr.get("draft_offers_count", 3) if cr_ok else 3
+    for tier, count in rarity_counts.items():
+        if count < min_per_tier:
+            fail(errors, f"cards.json 稀有度 {tier} 有效卡数({count}) 少于单次征调数({min_per_tier})")
 
     uncovered = sorted(active_module_ids - set(covered_modules.keys()))
     if uncovered:
@@ -536,7 +691,7 @@ def main() -> int:
             fail(errors, f"缺少 Wave {w_idx} 的撤离倍率配置")
 
     validate_m5_rules(rules, errors)
-    card_count = validate_m6_cards(loaded["cards.json"], modules, rules, seen_ids, errors)
+    card_count = validate_m7_cards(loaded["cards.json"], modules, rules, seen_ids, errors)
     rates = [rules["extract_multipliers_milli"].get(str(i), 0) for i in range(1, len(waves) + 1)]
     if not rates or rates[0] != 1000 or rules.get("unescorted_multiplier_milli") != 1000 or not (
         all(a < b for a, b in zip(rates, rates[1:]))

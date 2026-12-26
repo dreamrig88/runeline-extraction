@@ -33,7 +33,7 @@ func test_fnv_and_canonical_board() -> bool:
 	for i in GridDag.SIZE:
 		cells.append("0:EMPTY:0:0:0:0:0:0:0:0")
 	var header := "v3|%s|%s|0|HUB|0|0|0|%d|0|0|0|1|0|0|0|" % [SimWorld.VERSION, data.rules.data_version, data.rules.wall_max_hp]
-	var tail := "|B:|E:|O:|R:|M5:0:0:0:0:0:0:0:0:-1:-1:|M6:0:0:1:1:0:0:H::D::X::F::W:"
+	var tail := "|B:|E:|O:|R:|M5:0:0:0:0:0:0:0:0:-1:-1:|M7:0:1:1:0:0:0:0:0:0:0:H::O::F::W:"
 	if world.compute_state_hash() != SimWorld._fnv1a64(header + "G:" + ",".join(cells) + tail):
 		return false
 	send("START_RUN", {"run_seed": 42})
@@ -60,7 +60,10 @@ func test_replay_every_command_and_event_schema() -> bool:
 		["REMOVE_ITEM", {"from_cell": 26}],
 		["START_WAVE", {}], ["STEP_TICKS", {"ticks": 123}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}],
 		["PICK_REWARD", {"offer_index": 1}], ["PLACE_ITEM", {"instance_id": 11, "target_cell": 26}],
-		["TOGGLE_INSURE", {"cell": 26}], ["START_WAVE", {}], ["PLAY_CARD", {"card_uid": -1, "target_type": "RECYCLE"}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}],
+		["TOGGLE_INSURE", {"cell": 26}], ["START_WAVE", {}], ["STEP_TICKS", {"ticks": 20}],
+		["TRIGGER_OVERLOAD", {"cell": 19}], ["DRAFT_OPEN", {}], ["DRAFT_PICK", {"slot": 0}],
+		["DRAFT_OPEN", {}], ["DRAFT_SKIP", {}], ["PLAY_CARD", {"card_uid": -1}],
+		["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}],
 		["PICK_REWARD", {"offer_index": 0}], ["EXTRACT", {}], ["TRIGGER_OVERLOAD", {"cell": 19}],
 		["STEP_TICKS", {"ticks": 400}], ["CONFIRM_SUMMARY", {}],
 		["BUY_META_UPGRADE", {"upgrade_id": 500001}], ["START_RUN", {"run_seed": 333}],
@@ -72,7 +75,16 @@ func test_replay_every_command_and_event_schema() -> bool:
 	for pair in cmds:
 		var payload: Dictionary = pair[1].duplicate()
 		if pair[0] == "PLAY_CARD" and payload.card_uid == -1:
-			payload.card_uid = world.cards.hand[0].card_uid
+			var card: Dictionary = world.cards.hand[0]
+			var spec: Dictionary = world.cards._specs[card.card_id]
+			payload = {"card_uid": card.card_uid, "target_type": spec.target_type}
+			match spec.target_type:
+				"TURRET": payload.target_cell = world._turrets[0].cell
+				"CELL": payload.target_cell = 19
+				"GRID_ANY": payload.target_cell = 26
+				"ENEMY":
+					payload.target_enemy_uid = world.enemies[0].enemy_uid
+					payload.target_lane_milli = world.enemies[0].lane_pos_milli
 		var cmd := {"type": "CMD_" + pair[0], "seq": 0 if pair[0] == "PREVIEW_PLACEMENT" else world.last_seq + 1, "payload": payload}
 		kinds[cmd.type] = true
 		var first := world.dispatch(cmd)
@@ -262,7 +274,7 @@ func test_live_replay_hash_field_order() -> bool:
 		SimWorld.VERSION, data.rules.data_version, world.wave_tick, data.rules.wall_max_hp, world.combat_rng.state, world.loot_rng.state]
 	var tail := "|B:|E:1:%d:%d:%d:%d:%d|O:|R:" % [
 		enemy.enemy_id, enemy.hp, enemy.lane_pos_milli, module(200106).aura_slow_milli, module(200106).aura_slow_ticks - 1]
-	tail += "|M5:0:0:0:0:0:3:0:0:-1:-1:|M6:%d:0:1:1:0:0:H::D::X::F::W:" % SimRng.splitmix64(3 ^ 0x434152445F333033)
+	tail += "|M5:0:0:0:0:0:3:0:0:-1:-1:|M7:%d:1:1:0:0:0:0:0:0:0:H::O::F::W:" % SimRng.splitmix64(3 ^ 0x434152445F333033)
 	return world.compute_state_hash() == SimWorld._fnv1a64(header + "G:" + ",".join(cells) + tail)
 
 

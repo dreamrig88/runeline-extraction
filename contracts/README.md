@@ -1,36 +1,58 @@
-# Contracts v2.3.0 — Phase 2A 冻结接口契约（16模块 / 8奇物 / 8铭印策令 / 10波+无尽 / 空间扩容 / 蓝图）
+# Contracts v2.4.0 — Phase 2A 冻结接口契约（16模块 / 8奇物 / 15张3阶策令征调 / 10波+无尽 / 空间扩容 / 蓝图）
 
-> M6 · 兼容 2.2.0 / 2.1.0 SaveV3、SaveV2 局内命令日志与 SaveV1 局外进度。
-> 升级自 v2.2.0：完全保留定点数整数 `SCALE=1000`、`TICK_HZ=20`、Layered DAG 无环、SplitMix64 PRNG 隔离、严格 `seq>=1` 幂等与 ASCII FNV-1a64 哈希不变量；新增 M6「铭印策令」单池热循环卡牌系统（`data/cards.json`，Pure 8 卡全覆盖 16/16 模块，`CMD_PLAY_CARD`、7 类卡牌事件、12 项拒发码与 `|M6:` 状态哈希尾段）。
+> M7 · 兼容 2.3.0 / 2.2.0 / 2.1.0 SaveV3、SaveV2 局内命令日志与 SaveV1 局外进度。
+> 升级自 v2.3.0：完全保留定点数整数 `SCALE=1000`、`TICK_HZ=20`、Layered DAG 无环、SplitMix64 PRNG 隔离、严格 `seq>=1` 幂等与 ASCII FNV-1a64 哈希不变量；全面升级为 M7「策令征调 × 三阶稀有度」系统（`data/cards.json`，15 张 `WHITE`/`PURPLE`/`GOLD` 策令、每波 2 次三选一征调入 4 格跨波手牌轨、零静默自动塞牌、自然散热共鸣升阶、3 抽保底曜金、`APEX_3200` 终焉乘区、`CMD_DRAFT_*` 命令族、`EVT_DRAFT_*`/`EVT_CARD_SHATTER`/`EVT_CARD_KILL_PULSE` 与 `|M7:` 状态哈希尾段）。
 
-## 1. v2.3.0 核心不变量与新增规则
+## 1. v2.4.0 核心不变量与新增规则
 
-| 规则项 | v2.3.0 冻结规范 |
+| 规则项 | v2.4.0 冻结规范 |
 | :--- | :--- |
-| **版本与存档** | `contract_version = "2.3.0"`、`data_version = "2.3.0"`、`save_version = 3`（兼容迁移 `save_version = 1` 老档自动补齐 `500002=0` 与空蓝图槽；兼容 `2.0.0`/`2.1.0`/`2.2.0` 局内回放） |
+| **版本与存档** | `contract_version = "2.4.0"`、`data_version = "2.4.0"`、`save_version = 3`（兼容迁移 `save_version = 1` 老档自动补齐 `500002=0` 与空蓝图槽；兼容 `2.0.0`/`2.1.0`/`2.2.0`/`2.3.0` 局内回放与迁移） |
 | **棋盘动态解锁** | 底层固定 48 格（8×6）。局外升级 `500002 阵眼解封`（Lv.0..3）决定开局 `unlocked_cells`：`Lv.0 = 3×3 (9格)`、`Lv.1 = 5×3 (15格)`、`Lv.2 = 7×4 (28格)`、`Lv.3 = 8×6 (48格)`；具体格号列表 SSOT 定义于 `data/meta_upgrades.json` |
-| **DAG 拓扑扩展（仍 100% 天然无环）** | 严格 3 趟线性扫描：`Tier 0 (产源) -> Tier 1 (催化/精炼) -> Tier 2 (炮台) / Relic (奇物)`。`200002 星跃中继核` 支持 `power_reach = 2`（同时激活距离 1 与距离 2 的正交格，均需检查边界不跨行回绕且不越过棋盘边界）。所有催化光环对四邻炮台生效：`aura_dmg_bonus_milli`、`aura_haste_milli`、`aura_crit_rate_milli`、`aura_crit_dmg_milli`、`aura_armor_pen_milli`（封顶 `800` 即 80% 穿甲）、`aura_slow_milli`（取最大减速值不叠加超过 `600` 即 60%） |
+| **DAG 拓扑扩展（仍 100% 天然无环）** | 严格 3 趟线性扫描：`Tier 0 (产源) -> Tier 1 (催化/精炼) -> Tier 2 (炮台) / Relic (奇物)`。`200002 星跃中继核` 支持 `power_reach = 2`（同时激活距离 1 与距离 2 的正交格，均需检查边界不跨行回绕且不越过棋盘边界）。M7 `PHANTOM_LINK`（`700203 幽影跨接`）以只读 `phantom_cells` 集合注入 Pass 1（激活范围内 Tier 1）与 Pass 3（直接点亮范围内 Tier 2 炮台），仍保持严格 3 趟无环。所有催化光环对四邻炮台生效：`aura_dmg_bonus_milli`、`aura_haste_milli`、`aura_crit_rate_milli`、`aura_crit_dmg_milli`、`aura_armor_pen_milli`（常规封顶 `800` 即 80% 穿甲）、`aura_slow_milli`（取最大减速值不叠加超过 `600` 即 60%） |
 | **开波副作用钩子（按格号升序执行）** | `CMD_START_WAVE` 进入 `COMBAT` 瞬间，按格号升序 `0..47` 结算：① 已激活 `200003 血祭魔炉` 扣减 `wall_hp = max(1, wall_hp - start_wave_wall_cost)`（不直接致死，保留至少 1 HP）；② 棋盘上 `300005 青铜镇魂印` 回复 `wall_hp = min(wall_max_hp, wall_hp + start_wave_wall_heal)`；③ 已激活 `200107 猩红熔炉` 叠加敌方移速加成 `enemy_speed_bonus_milli`（封顶 `600`）；④ 棋盘上 `300004 招灾铜铃` 叠加本波敌方血量加成 `enemy_hp_bonus_milli`（按刷怪时 `max_hp * (1000 + bonus) / 1000` 计算） |
 | **奇物诅咒、碎裂、共鸣与禁止保险** | ① `300003 贪婪血玉`：对四邻炮台施加 `neighbor_turret_dmg_penalty_milli = -200`（乘入 `d2` 增伤乘区，增伤区下限钳位 `200` 即最低 20% 伤害）；② `300002 易碎琉璃盏`：每件奇物新增状态位 `cracked: bool`，本波内一旦触发任意 `EVT_WALL_DAMAGED`，棋盘上全部 `fragile == true` 奇物标记 `cracked = true`，结算估值折半（`* 500 / 1000`）；③ `300006 虚空星核`：`insurable == false`，对其发 `CMD_TOGGLE_INSURE` 返回 `EVT_COMMAND_REJECTED(code="RELIC_NOT_INSURABLE")`；④ `300007 双生灵璧`：撤离/保底结算时，若棋盘四邻存在至少 1 件任意其他奇物，估值额外乘 `(1000 + pair_bonus_milli) / 1000`（`+40%`） |
-| **炮台新机制** | ① `target_mode`: `"FRONT"`（`lane_pos_milli` 降序、uid 升序）或 `"HIGHEST_HP"`（当前 `hp` 降序、`lane_pos_milli` 降序、uid 升序）；② `armor_pen_milli`（炮台自带 + 相邻破甲仪叠加，封顶 `800`）：`eff_def = (enemy_def * (1000 - armor_pen_milli)) / 1000` 后再走双曲线防御 `def_ratio = (1000 * K) / (eff_def + K)`；③ `slow_milli` 与 `slow_ticks`（取炮台自身与相邻霜纹仪较大减速）：命中目标更新 `slow_milli = max(old, new)` 与 `slow_ticks = max(old, new)`，每 tick 移动速度为 `max(1, speed * (1000 + wave_speed_bonus - slow_milli) / 1000)`，移动后 `slow_ticks = max(0, slow_ticks - 1)`（归零清 `slow_milli = 0`）；④ `kill_ramp_dmg_milli`（`200206 噬魂重炮`）：每次击杀敌人自身 `wave_kill_stacks = min(kill_ramp_max_stacks, wave_kill_stacks + 1)`，每波重置为 0，计入 `d2` 增伤区 |
+| **炮台新机制** | ① `target_mode`: `"FRONT"`（`lane_pos_milli` 降序、uid 升序）或 `"HIGHEST_HP"`（当前 `hp` 降序、`lane_pos_milli` 降序、uid 升序）；② `armor_pen_milli`（炮台自带 + 相邻破甲仪叠加，常规封顶 `800`，仅 `ARMOR_IGNORE` 生效时取 `1000` 无视护甲）：`eff_def = (enemy_def * (1000 - armor_pen_milli)) / 1000` 后再走双曲线防御 `def_ratio = (1000 * K) / (eff_def + K)`；③ `slow_milli` 与 `slow_ticks`（取炮台自身与相邻霜纹仪较大减速）：命中目标更新 `slow_milli = max(old, new)` 与 `slow_ticks = max(old, new)`，非时停敌每 tick 移动速度为 `max(1, speed * (1000 + wave_speed_bonus - slow_milli) / 1000)`，移动后 `slow_ticks = max(0, slow_ticks - 1)`（归零清 `slow_milli = 0`）；④ `kill_ramp_dmg_milli`（`200206 噬魂重炮`）：每次击杀敌人自身 `wave_kill_stacks = min(kill_ramp_max_stacks, wave_kill_stacks + 1)`，每波重置为 0，计入 `d2` 增伤区 |
 | **10 波战役 + 无尽深渊（W11+）** | 第 1..10 波读 `data/waves.json` 静态波次；第 10 波通关后同样进入 `REWARD_PICK`（允许玩家领取第 10 波战利品 `龙渊金印` 与模块后，在 W11 `PREP` 决定以 **护航 20.0x、未护航 1.0x** 凯旋撤离，还是继续点击 `CMD_START_WAVE` 踏入无尽深渊 W11+！）。W11+ 刷怪复用第 10 波模板并按确定性整数公式递增血量/防御与撤离倍率（`mult(w) = 20000 + (w - 10) * 6500`，封顶 `100000`），波次掉落 1 件随机稀有奇物，直至玩家主动撤离或翻车 |
 | **一键蓝图（3 槽位）** | `CMD_SAVE_BLUEPRINT(slot: 0..2)`：在 `PREP` 保存当前棋盘所有 `MODULE` 的 `{cell, template_id}` 列表到 `meta.blueprints[slot]`（纯布局记忆，不存奇物）；`CMD_APPLY_BLUEPRINT(slot: 0..2)`：在 `PREP` 将棋盘现有全部 `MODULE` 先安全移回 `bench`（**保留棋盘上所有奇物与保险锁不动！**），再按蓝图逐格匹配玩家当前 `bench` 中的对应 `template_id` 摆放到空且已解锁格（若该格被奇物占用或玩家缺少该模块则静默跳过，发 `EVT_BLUEPRINT_APPLIED` + `EVT_GRID_RECOMPUTED`） |
 | **撤离倍率** | W1=1000, W2=1700, W3=3200, W4=4600, W5=6200, W6=8000, W7=10200, W8=12800, W9=15800, W10=20000。仅随阵获胜的奇物享受当期倍率。|
 | **回放哈希** | V3 前缀依次为 v3、契约版、数据版、旧命令前缀长度，再按 V2 顺序编码。阵眼奇物追加 acquired_wave:escort_waves:peak_refine，暂存奇物追加 cracked:acquired_wave:escort_waves:peak_refine。|
 
-### M6 铭印策令（卡牌 × 塔防融合 · AAA 定案）
+### M7 策令征调 × 三阶稀有度（v2.4.0 冻结规范）
 
-- **解锁与纯 8 卡全覆盖**：`card_rules`（ID `600002`，见 `data/cards.json`）定义 `unlock_wave = 2`（首局 W1 专注布阵与过载阀，老档 `stats.runs_started > 1` 或已通过波次 `>= 1` 时 W1 即解锁）。Pure 8 核心策令（`700001..700302`，无 `700301`）通过 `source_template_ids` 精确覆盖全部 16/16 模块；开波按 `cell 0..47` 升序为已通电且未离线模块生成本波牌库（单卡上限 `max_copies_per_card = 2`），起手 `opening_hand = 3` 张 + `1` 张 Next 预览。
-- **单池热循环与红区强化**：唯一资源为现有 `overload.heat`（`0..1000`）。每 tick 自然散热喂养抽牌 `cool_acc += min(heat, 2)`（冷态 `heat == 0` 兜底 `idle_cool_per_tick = 1`），常规波每满 `draw_cool_milli = 300` 抽 1 张，20 秒归航终局翻倍为 `draw_cool_milli_extraction = 150`。**泄压牌（`heat_delta_milli < 0`）需 `heat >= 150` 且倒掉的热量绝不计入 `cool_acc`**；升温牌在 `heat + delta >= 1000` 时拒发 `CARD_OVERHEAT`（卡牌永不触发熔断）。当 `heat >= 550`（`redline_heat_milli`）时触发红区「炽」强化效果。
-- **统一爆发乘区与独立随机流**：卡牌增伤与过载共享加法爆发槽 `surge = clampi(1000 + (850 if overloaded else 0) + card_d2_bonus_milli, 200, 2250)`（`surge_cap_milli = 2250`，不出牌时与 M5 `1850` 逐位一致）。`CRIT_FORCE_NEXT` 仍消耗 1 次 `combat_rng.next_milli()` 且不改 `prd_miss_count`。`WALL_COST` 要求 `wall_hp - cost >= 1`（不足返 `CARD_WALL_TOO_LOW`），扣血不触发 `EVT_WALL_DAMAGED` 且不碎 `300002 易碎琉璃盏`。`card_rng` 为独立 SplitMix64 洗牌流，零污染 `combat_rng`/`loot_rng`。
-- **操作、回炉与宿主子弹时间**：`CMD_PLAY_CARD` 仅限 `COMBAT`，带全局冷却 `card_gcd_ticks = 20`；`target_type = "RECYCLE"` 弃牌并立即补抽（`+150` 热 + `recycle_cooldown_ticks = 60`）；`target_type = "ENEMY"` 传整数 `target_enemy_uid` 与 `target_lane_milli`（目标阵亡按最近 `lane_pos_milli` 确定性回退）。宿主按住瞄准启用 `aim_time_scale_milli = 150`（`0.15x`）、单次上限 `aim_max_real_ms = 3000`（纯表现节流，零影响仿真步进）。
-- **状态哈希与 SaveV3 向后兼容**：`2.3.0` 状态哈希在 `|M5:...` 尾部追加 `|M6:` 段（含 `card_rng`、`cool_acc`、`next_uid`、`next_fx`、`gcd`、`recycle_cd` 与 `H:/D:/X:/F:/W:` 状态，无 `I:` 免疫段）。`save_version` 维持 `3`；读取 `2.2.0` SaveV3 时按 M5 哈希隔离验证，`CMD_TRIGGER_OVERLOAD` 放行 `2.2.0/2.3.0`，`CMD_PLAY_CARD` 仅放行 `2.3.0`。
+- **征调循环与零静默塞牌**：全面废除 M6 散热自动塞牌，**全部手牌唯一来源为玩家主动征调**。`card_rules`（ID `600002`，见 `data/cards.json`）冻结：`unlock_wave = 2`（首局 W1 专注布阵与过载阀，老档 `runs_started > 1` 或 `completed_waves >= 1` 自 W1 起开）、`hand_max = 4`（跨波持久化至本局结束，允许囤积曜金终结技应对 Boss！仅在 `RUN_END` 清空手牌，波末仅清 `active_fx`/`draft_offer`/`gcd`/`wave_plays`）、`draft_offers_count = 3`、`draft_charges_per_wave = 2`（每波开战与归航终局重置为 `2`）。
+- **显式征调命令与确定性暂停**：
+  - `CMD_DRAFT_OPEN`（`COMBAT`）：宿主 `Main.gd` 在进入已解锁波次或归航战斗时自动派发第 1 次征调，第 2 次由玩家按 `D` 或点击「征调」随时触发（不自动在 `CMD_START_WAVE` 内消耗 RNG，保障旧无头压测与回放 100% 确定性）。当 `draft_offer` 非空时，`CMD_STEP_TICKS`/`CMD_PLAY_CARD`/`CMD_TRIGGER_OVERLOAD`/`CMD_DRAFT_OPEN` 一律返回 `DRAFT_ACTIVE`，实现纯确定性征调暂停。
+  - `CMD_DRAFT_PICK(slot: 0..2, replace_hand_slot?: -1..3)`：将所选候选铸造为 `{card_uid, card_id}` 存入底部 4 格手牌轨并清空 `draft_offer`；手牌已满 `4/4` 时必须显式传入 `replace_hand_slot`（`0..3`，未传返 `DRAFT_HAND_FULL`）以替换指定槽位。
+  - `CMD_DRAFT_SKIP`：清空 `draft_offer`，若未锁热则立即泄压至多 `skip_vent_milli = 150` 热量，并注入 `skip_resonance_milli = 100` 共鸣充能（封顶 `300`）。
+- **三阶稀有度权重、二抽升阶、散热共鸣与曜金保底**：
+  - 基础波次千分位权重（总和恒为 `1000`）：W1–3 `620/300/80`、W4–6 `420/400/180`、W7+ `260/440/300`、归航终局 `220/460/320`。
+  - **二抽软升阶**：同波第 2 次征调（`draft_pulls_this_wave >= 1`）先从 `WHITE` 扣 `min(w, 40)` 给 `GOLD`，再从 `WHITE` 扣 `min(w, 80)` 给 `PURPLE`。
+  - **散热共鸣（`draft_resonance_milli` `0..300`）**：自然散热时每 tick 若 `heat_before > 0`（含锁热辐射）累加 `min(heat_before, overload_heat_decay_milli)`（上限 `300`，跨波保留，主动泄压牌不充能！）。打开征调时按整百步消耗 `steps = resonance / 100`（`0..3`），每步从 `WHITE` 转 `+30 GOLD` 与 `+40 PURPLE`（保总和恒为 `1000`）。
+  - **曜金保底（`gold_pity_threshold = 3`）**：连续 3 次征调未出现 `GOLD` 时，下一次征调槽位 `2` 若前两槽无金则强制产出 `GOLD`；一旦任意槽位出现 `GOLD`，`gold_pity_counter` 归零，否则 `+1`。单次征调的 3 张候选严格去重，由独立 `card_rng` 按 `id` 升序池等权抽取，零污染 `combat_rng`/`loot_rng`。
+- **15 张三阶策令与核心数值不变量**：
+  - **6 张素印（`WHITE` · `700001..700103`）**：`VENT_PURGE`、`RELAY_PULSE`、`OVERCLOCK_BURST`、`FOCUS_MARK`、`PRISM_REFRACT`、`ARMOR_BREACH`。
+  - **5 张紫曜（`PURPLE` · `700201..700205`）**：
+    - `ECHO_VOLLEY`（`ECHO_SPLIT`）：单炮瞬装 + 每次齐射追加 1 次 `60%`（红区 `85%`）确定性幻影追击（不二次掷暴击，溢出自动转火下一存活敌，派发带 `echo: true` 的 `EVT_TURRET_FIRED`）。
+    - `THERMAL_CONDUIT`（`HEAT_CONVERT` + `KEEP_REDLINE_NEXT`）：按泄压前 `heat_before` 计算 `min(param, heat_before * value_milli / 1000)` 支路增伤并安全泄 `180` 热（需 `heat >= 150`）；红区额外赋予下一张策令强制红区「炽」加成（`keep_redline_charges += 1`）。
+    - `PHANTOM_BRIDGE`（`PHANTOM_LINK`）：在任选已解封格（`GRID_ANY`）投射 `3×3` 幽影供能桥，通过只读 `phantom_cells` 在 DAG Pass 1/3 点亮全部孤立模块并派发 `EVT_GRID_RECOMPUTED`。
+    - `RESONANCE_SIGIL`（`ON_KILL_PULSE`）：单炮 `+25%`（红区 `+35%`）增伤，击杀时削减 `50%`（红区 `70%`）剩余装填冷却并向周边 `1500`（红区 `2000`）廊道内至多 3 敌释放 `d2 * value_milli / 1000` 电弧溅射（发 `EVT_CARD_KILL_PULSE`，不递归触发连环脉爆）。
+    - `FORGE_AMPLIFY`（`CRIT_RATE_ADD` + `REFINE_BOOST`，每波限 1 次）：目标格（任意通电模块或奇物）及四邻炮台 `+30%` 伤与 `+30%` 暴击率（红区 `+45%/+40%`），常规波内立即令范围内首件未满阶奇物精炼 `+1` 层（发 `EVT_RELIC_REFINED`；归航终局严格跳过精炼以守 M5 归航不精炼铁律）。
+  - **4 张曜金（`GOLD` · `700301..700304`）**：
+    - `APEX_ORBITAL`（`APEX_D2_MULT` + `CRIT_ALL` + `ARMOR_IGNORE` + `SPLASH_ADD`）：单炮 5.0 秒（红区 6.0 秒）升格，解锁 **`APEX_3200`（`apex_surge_cap_milli = 3200`）** 乘区、`+120%`（红区 `+150%`）伤、全程必暴（仍消耗 `combat_rng.next_milli()` 且不改 `prd_miss_count`）、`100%` 无视护甲、目标 `+2`（红区 `+3`，`max_splash_bonus = 3`）且瞬装。
+    - `ASTRAL_BUS`（`FUNNEL_ALL`）：汇流全场至多 `8`（红区 `10`）个其他通电模块至 1 座主炮，每格 `+18%`（红区 `+22%`）`APEX_D2_MULT`（解锁 `APEX_3200`）、瞬装与 `+45%`（红区 `+60%`）急速，并在 `EVT_CARD_PLAYED.linked_cells` 输出全部汇流格号。
+    - `STASIS_SHATTER`（`STASIS_RECORD`）：令目标周边 `5500`（红区 `6500`）廊道内敌军完全时停（移动步长 strictly `0`）`2.5` 秒（红区 `3.0` 秒），累计期间真实扣血并在到期时按 `140%`（红区 `170%`）引爆真实伤害，发 `EVT_CARD_SHATTER`（碎裂伤害不写入 `damage_by_module` 以免污染模块诊断表）。
+    - `ASH_PROTOCOL`（`HEAT_LOCK` + `DOUBLE_NEXT_CARD`，每波限 1 次）：任意热量可释放，锁热 `950` 巅峰红区 `4.0` 秒（红区 `5.0` 秒）且免疫熔断与过热、`0 GCD`、全阵 `+50%`（红区 `+65%`）急速、下张非涅槃策令零耗双重触发（`REFINE_BOOST` 仍限 1 次），到期自动泄压至 `250`（红区 `200`）。
+  - **常规与终焉双乘区铁律**：未激活曜金增伤的炮台严格沿用 `UNIFIED_2250`（`clampi(1000 + surge, 200, 2250)`），与 M5/M6 基线完全一致；仅激活 `APEX_D2_MULT` 或 `FUNNEL_ALL` 的主炮解锁 `APEX_3200`（上限 `3200`）。`card_gcd_ticks = 16`（锁热期为 `0`）；宿主瞄准子弹时间维持 `aim_time_scale_milli = 150` / `aim_max_real_ms = 3000`。
+- **`|M7:` 状态哈希与 SaveV3 向后兼容**：
+  - `2.4.0` 在 `|M5:...` 尾部追加 `|M7:<card_rng>:<next_uid>:<next_fx>:<gcd>:<charges>:<pulls>:<pity>:<resonance>:<double_cast>:<keep_redline>:H:<hand>:O:<offer>:F:<fx>:W:<wave_plays>`。
+  - `save_version` 维持 `3`；`2.2.0` 按 M5 哈希校验，`2.3.0` 按 M6 哈希（`|M6:`）隔离校验并支持 HUB/PREP/W1 无缝升级，`CMD_DRAFT_*` 仅放行 `2.4.0`。
 
 ### M5 交战操作与归航
 
 - `CMD_TRIGGER_OVERLOAD` 仅在 COMBAT（含归航）可用。传入 `{"cell":11}` 或 `{"source_cell":11}` 二选一，日志统一记 cell。按格号升序遍历产源，只跟随实际通电的有向边。取能同时到达点选格和至少一门炮的第一个产源。共享炮台不反向导通相邻产源，整条支路的格号升序输出。
 - 各场交战初始热量 0，共享 3 次。触发加 450，冷却从触发起算 80 tick。接下来 60 tick 支路炮台在杀敌成长后、暴击前将 d2 乘 1850 再整除 1000。每 tick 攻击后散热 2。触发、到期或提前离场分别派发 EVT_OVERLOAD_TRIGGERED、EVT_OVERLOAD_ENDED。基础 DPS 不计瞬时加成，炮击事件的 overloaded 标记本发状态。
-- 碰到 1000 时封顶并消耗一次，触发 EVT_OVERLOAD_BURNOUT，取消这次增伤。仅将该支路最低阶、同阶最小格号的非产源模块临时从 DAG 求值中排除，不动实物和保险。离线精炼器本波不产出。波末结算精炼后、进入奖励或结算前恢复。例为第 0、80、160 tick 连按会熔断，第三次延至第 176 tick 则安全。无火力支路、冷却中、无剩余次数均拒绝且不改变状态。
+- 碰到 1000 时封顶并消耗一次，触发 EVT_OVERLOAD_BURNOUT，取消这次增伤（M7 `HEAT_LOCK` 期间免疫熔断并锁热 950）。仅将该支路最低阶、同阶最小格号的非产源模块临时从 DAG 求值中排除，不动实物和保险。离线精炼器本波不产出。波末结算精炼后、进入奖励或结算前恢复。例为第 0、80、160 tick 连按会熔断，第三次延至第 176 tick 则安全。无火力支路、冷却中、无剩余次数均拒绝且不改变状态。
 - 战役在 W2、4、6、8、10 后、无尽每两波后，领奖进入 PREP 才有 extract_available。next_extract_wave 表示严格晚于当前已通过波数的下一窗口。未开启返回 EXTRACT_NOT_AVAILABLE。估值只反映当前或下一波阵型，无损情况下的参考值不代表信标已开启。
 - `CMD_EXTRACT` 进入 COMBAT 子状态 extraction_active，wave 指向已完成波次。EVT_EXTRACTION_STARTED 给出时长与阵眼奇物数。快照 extraction_ticks_left 从 400 递减，20 Hz 单倍速。重置炮台与过载，不重复触发开波扣血或回血，保留场上移速与血量修正。
 - 复用已完成波次的普通敌人池，无尽复用 W10 并叠加原无尽成长。每 100 tick 切换下一批，从每段首 tick 开始每隔 16、15、13、11 tick 出兵。沿用铜铃后再乘归航生命系数，W2 至 W10 依次为 500、750、1000、1250、1500 千分位。移速额外增加 250 千分位，每件阵眼奇物再加 35，负重加成封顶 210。
@@ -54,15 +76,17 @@
 - 新增写命令（全部要求 `seq >= 1`）：
   - `CMD_SAVE_BLUEPRINT`: `allowed_phases = ["PREP"]`, payload `{ "slot": int(0..2) }`
   - `CMD_APPLY_BLUEPRINT`: `allowed_phases = ["PREP"]`, payload `{ "slot": int(0..2) }`
-  - `CMD_PLAY_CARD`: `allowed_phases = ["COMBAT"]`, payload `{ "card_uid": int(>=1), "target_type": "SOURCE"|"ENEMY"|"RECYCLE", "target_cell"?: int(-1..47), "target_enemy_uid"?: int(>=0), "target_lane_milli"?: int(0..10000) }`
+  - `CMD_DRAFT_OPEN`: `allowed_phases = ["COMBAT"]`, payload `{}`
+  - `CMD_DRAFT_PICK`: `allowed_phases = ["COMBAT"]`, payload `{ "slot": int(0..2), "replace_hand_slot"?: int(-1..3) }`
+  - `CMD_DRAFT_SKIP`: `allowed_phases = ["COMBAT"]`, payload `{}`
+  - `CMD_PLAY_CARD`: `allowed_phases = ["COMBAT"]`, payload `{ "card_uid": int(>=1), "target_type": "TURRET"|"CELL"|"GRID_ANY"|"ENEMY"|"GLOBAL"|"SOURCE"|"RECYCLE", "target_cell"?: int(-1..47), "target_enemy_uid"?: int(>=0), "target_lane_milli"?: int(0..10000) }`
 - 扩展已有命令：
   - `CMD_BUY_META_UPGRADE`: `upgrade_id` 支持 `500001`（灵纹核心刻蚀）与 `500002`（阵眼解封）
 - 新增事件：
-  - `EVT_BLUEPRINT_SAVED`: `{ "slot": int, "module_count": int }`
-  - `EVT_BLUEPRINT_APPLIED`: `{ "slot": int, "placed_count": int, "skipped_count": int }`
-  - `EVT_RELIC_CRACKED`: `{ "cell": int, "instance_id": int }`
-  - `EVT_WALL_HEALED`: `{ "amount": int, "wall_hp": int, "wall_max_hp": int }`
-  - `EVT_CARD_DECK_BUILT` / `EVT_CARD_DRAWN` / `EVT_CARD_PLAYED` / `EVT_CARD_RECYCLED` / `EVT_CARD_EFFECT_ENDED` / `EVT_CARD_DECK_RESHUFFLED` / `EVT_CARD_HAND_CLEARED`
+  - `EVT_BLUEPRINT_SAVED` / `EVT_BLUEPRINT_APPLIED` / `EVT_RELIC_CRACKED` / `EVT_WALL_HEALED`
+  - `EVT_DRAFT_OFFERED` / `EVT_DRAFT_PICKED` / `EVT_DRAFT_SKIPPED`
+  - `EVT_CARD_PLAYED` / `EVT_CARD_EFFECT_ENDED` / `EVT_CARD_SHATTER` / `EVT_CARD_KILL_PULSE` / `EVT_CARD_HAND_CLEARED`
 - 新增错误码：
   - `RELIC_NOT_INSURABLE`、`INVALID_BLUEPRINT_SLOT`、`BLUEPRINT_EMPTY`、`UNKNOWN_UPGRADE_ID`
+  - `DRAFT_ACTIVE`、`DRAFT_NOT_OPEN`、`DRAFT_NO_CHARGES`、`DRAFT_BAD_SLOT`、`DRAFT_HAND_FULL`、`DRAFT_BAD_REPLACE_SLOT`
   - `CARD_LOCKED`、`CARD_NOT_IN_HAND`、`CARD_TARGET_MISMATCH`、`CARD_BAD_TARGET`、`CARD_NO_TARGET`、`CARD_SOURCE_OFFLINE`、`CARD_OVERHEAT`、`CARD_NOTHING_TO_VENT`、`CARD_WALL_TOO_LOW`、`CARD_WAVE_LIMIT`、`CARD_RECYCLE_COOLDOWN`、`CARD_GCD`

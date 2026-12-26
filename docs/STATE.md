@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M6; last_updated=2026-12-26 -->
+<!-- state-meta: current_milestone=M7; last_updated=2026-12-26 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -6,11 +6,23 @@
 
 ## 1. 当前所处位置
 
-- **当前里程碑**：**`M6` — 铭印策令（卡牌 × 塔防融合）**（暂不上架，详见 `docs/ROADMAP.md`）
-- **当前游戏基线**：Phase 2A / `contract_version = 2.3.0` / `data_version = 2.3.0` / `save_version = 3` / Godot 4.7.2
+- **当前里程碑**：**`M7` — 策令征调 × 三阶稀有度 × 鹰角重工卡面美术升级**（已验收通过 · 分支 `feat/m7-directive-draft`，详见 `docs/ROADMAP.md`）
+- **当前游戏基线**：Phase 2A / `contract_version = 2.4.0` / `data_version = 2.4.0` / `save_version = 3` / Godot 4.7.2
 - **当前阻塞项**：无（`None`）
 
 ## 2. 最近已完成事项
+
+- **2026-12-26（M7「策令征调 × 三阶稀有度 × 鹰角重工卡面美术升级」全链路交付与独立验收 · 6 人 Swarm · 分支 `feat/m7-directive-draft`）**　按制作人拍板（每波 2 次 3 选 1 征调存入 4 格手牌轨、白/紫/金三阶稀有度与大胆新机制、Blender 5.3.0 + AE 2024 军火库 × 鹰角重工美学），由 `m7-art-scout` / `m7-design` / `m7-blender` / `m7-ae-vfx` / `m7-sim` / `m7-ui` / `m7-qa` 协同完成并导出本地预览包 `build/m7-preview/`（未推 `gh-pages`、未合并 `main`、4 张锁定原画 SHA-256 零触碰）：
+  - **参考与 CC0 军火库（`m7-art-scout`）**：整理 `E:\AntigravityDownloads\runeline-m7-assets\art_direction.md` 与 6 套 ambientCG CC0 1K PBR（`Metal059A/048A/009/051A`、`Foil002`、`Ice003`）+ 512px 派生图/棱镜 LUT。
+  - **Blender 5.3.0 3D 卡面（`m7-blender`，1.82 MB）**：烘焙 22 张透明 RGBA 3D 资产至 `assets/cards/`（3 张倒角金属/紫晶/曜金卡框、`card_back.png` 鲸骨罗盘卡背、3 枚浮雕稀有度印章与 15 枚专属 3D 机械徽章），全部经 `read_file` 逐张核验零裁切。
+  - **AE 2024 16bpc 特效序列帧（`m7-ae-vfx`，6.24 MB）**：烘焙 5 套 RGBA Sprite Sheet + JSON 至 `assets/vfx/cards/`（`ae_draft_cutin_sheet`、`ae_card_flip_purple`、`ae_card_flip_gold` 融合 `pexels_6766164` 蓝金光柱、`ae_card_cast_burst`、`ae_card_buff_aura` 无缝循环 `wrap_ratio=0.969`），全 96 帧零黑点尖峰。
+  - **纯确定性征调内核（`m7-sim`，零浮点）**：新增 `sim/card_draft.gd` (189)、`card_fx.gd` (362)、`card_combat.gd` (187)、`card_legacy_m6.gd` (445)，`sim_world.gd` 降至 `932/950`；落实取消静默自动塞牌、`hand_max=4`、2 抽/波、`DRAFT_ACTIVE` 锁步、`0..300` 热谐振、3 抽曜金保底、双乘区 `UNIFIED_2250`/`APEX_3200` 及 15 张卡全部新机制（含 `ECHO_SPLIT`、`HEAT_CONVERT`、`PHANTOM_LINK`、`ON_KILL_PULSE`、`REFINE_BOOST`、`APEX_ORBITAL`、`ASTRAL_BUS`、`STASIS_SHATTER`、`ASH_PROTOCOL`），严守 `2.0.0–2.3.0` SaveV3 逐位兼容。
+  - **鹰角重工 UI 与着色器（`m7-ui`）**：新增 `assets/shaders/card_foil_rarity.gdshader`（WebGL 2 自包含 2.5D 镭射扫光 + Voronoi 消融）、`ui/DirectiveCardView.gd` / `DirectiveCardStyle.gd`、`ui/CardDraftOverlay.gd` / `CardDraftChrome.gd`、`ui/CardVfxLayer.gd`、`ui/DirectiveRailHelper.gd`；完整接入 AE 切入/翻牌/落阵/光环、`ASTRAL_BUS` 金色汇流导管、`PHANTOM_BRIDGE` 紫晶跨接、`STASIS_SHATTER` 冰带引爆、Cubic Bézier 飞入 4 格底栏与 `0.15x <= 3.0s` 子弹时间；登记全部 32 项新资产与着色器至 `assets/ASSET_MANIFEST.json`；同步修复 QA 首轮发现的 2 项阻断与 4 项细节打磨（`余%d` 避让、横屏 `振/保` 缩写、竖屏 `540px` 二上一下布局、悬停反光下文字保护、待换牌摆正、震屏矩阵恢复）。
+  - **独立验收（`m7-qa` PASS · 0 阻断 0 遗留）**：`unittest discover` **23/23 OK**；`tools/check_project.py` **9/9 PASS**（**105/105** Godot 单测 + `SMOKE_TOUCH` / `SMOKE_BUILDS` / `SMOKE_M5` / `SMOKE_DRAFT` / `SMOKE_CARDS` / `SMOKE_UI` 零警告）；`--runs 300`（1,500 局对照压测）**PASS**、`anomaly_seeds=[]`、全部优势不变量 `3/3`；RTX 5060 `gl_compatibility` PC `1280×720` / 竖屏 `390×844` & `540×1168` / 横屏 `844×390` 全状态实机终审通过。
+
+- **2026-12-26（M7-1「策令征调 × 三阶稀有度」SSOT 配表、契约与治守底座冻结 · 分支 `feat/m7-directive-draft`）**　按制作人拍板（取消静默塞牌改每波 2 次三选一征调入 4 格跨波手牌轨 + 素印/紫曜/曜金三阶稀有度 + 单目标增幅与大胆终结机制），由 `m7-design` 完成 M7 规范冻结：
+  - **配表与三阶卡池（v2.4.0）**：重写 `data/cards.json`（`card_rules` `600002`：`hand_max=4`、`draft_offers_count=3`、`draft_charges_per_wave=2`、波次概率带 W1–3 `620/300/80` / W4–6 `420/400/180` / W7+ `260/440/300` / 归航 `220/460/320`、二抽升阶、散热共鸣 `0..300`、3 抽曜金保底、`UNIFIED_2250` + `APEX_3200` 双乘区、零浮点）与 15 张三阶策令（6 白 `700001..700103` / 5 紫 `700201..700205` / 4 金 `700301..700304`，15 枚唯一 3D `emblem` 徽章，100% 覆盖 16/16 模块）；其余 6 张数据表同步升至 `data_version = "2.4.0"`。
+  - **冻结契约与强检**：升级 `contracts/commands.schema.json`（新增 `CMD_DRAFT_OPEN`/`PICK`/`SKIP` 及扩展 `CMD_PLAY_CARD`）、`contracts/events.schema.json`（新增 `EVT_DRAFT_*`/`EVT_CARD_SHATTER`/`EVT_CARD_KILL_PULSE` 与 6 项 `DRAFT_*` 拒发码）、`contracts/save_v1.schema.json`（`save_version=3`，`example.checksum=fnv1a64:e09ba1a279eaa1d3`，严守 `2.2.0`/`2.3.0` 兼容）与 `contracts/README.md`（冻结 `|M7:` 状态哈希尾段与全 22 种 `effect.kind` 定点语义）；升级 `tools/validate_data.py` 并新增 `tools/test_m7_cards.py` 回归测试，同步更新 `AGENTS.md`、`docs/ROADMAP.md` 与本账本。
 
 - **2026-12-26（M6「铭印策令 Rune Directives」全链路落地与独立验收 · 4 人 Swarm 交付 · 分支 `feat/m6-rune-directives`）**　按制作人拍板 `AAA` 方案（`1A` W2 首局解锁/老档 W1 解锁、`2A` Pure 8 卡 100% 覆盖 16/16 模块、`3A` `0.15x` 限时 `<=3.0s` 子弹时间），由 `data-contracts` / `sim-core` / `ui-directives` / `qa-verifier` 协同完成并导出本地试玩包（未推 `gh-pages`、未合并 `main`、未动 4 张锁定原画与 `assets/dive/*`/`audio/*`/`project.godot`）：
   - **配表、契约与校验底座（v2.3.0）**：新增 `data/cards.json`（`card_rules` `600002` 与 `700001..700302` 8 张核心策令，全整数千分位零浮点）；同步升级 6 张数据表与 `contracts/*.schema.json`、`contracts/README.md` 至 `2.3.0`（`save_version=3`，`example.checksum=fnv1a64:f3aace6be9c609fe`）；扩展 `tools/validate_data.py`、`AGENTS.md`（73/150）、`docs/ROADMAP.md` 与本账本。

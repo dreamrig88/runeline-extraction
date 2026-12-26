@@ -100,7 +100,7 @@ func _turret(grid: Array, cell: int, spec: Dictionary, meta_bonus: int, buffs: A
 		"armor_pen_milli": mini(_rules.max_armor_pen_milli, pen),
 		"slow_milli": mini(_rules.max_slow_milli, slow), "slow_ticks": duration,
 		"ramp": spec.kill_ramp_dmg_milli, "stack_cap": spec.kill_ramp_max_stacks,
-		"prd_c": prd_coefficient(crit), "splash": spec.splash_targets,
+		"crit_rate": crit, "prd_c": prd_coefficient(crit), "splash": spec.splash_targets,
 		"dps": dps,
 	}
 
@@ -113,7 +113,7 @@ func preview(grid: Array, item: Dictionary, from_cell: int, to_cell: int, meta_b
 	return evaluate(trial, meta_bonus, true)
 
 
-func evaluate(grid: Array, meta_bonus: int, preview_only := false) -> Dictionary:
+func evaluate(grid: Array, meta_bonus: int, preview_only := false, phantom_cells: Dictionary = {}) -> Dictionary:
 	var active := {}
 	var links := []
 	var buffs := {}
@@ -124,7 +124,7 @@ func evaluate(grid: Array, meta_bonus: int, preview_only := false) -> Dictionary
 	var value := 0
 	var gain := 0
 
-	# 1. Only sources energize tier 1.
+	# 1. Only sources (and temporary phantom bridges) energize tier 1.
 	for cell in SIZE:
 		var item = grid[cell]
 		if item == null or item.kind != "MODULE" or _modules[item.template_id].dag_tier != 0:
@@ -140,6 +140,12 @@ func evaluate(grid: Array, meta_bonus: int, preview_only := false) -> Dictionary
 				active[dest] = true
 				var kind := "POWER_CATALYST" if spec.role == "TIER_1_CATALYST" else "POWER_REFINER"
 				links.append({"from_cell": cell, "to_cell": dest, "kind": kind})
+	if not phantom_cells.is_empty():
+		for cell in SIZE:
+			if phantom_cells.has(cell) and not active.has(cell):
+				var item = grid[cell]
+				if item != null and item.kind == "MODULE" and _modules[item.template_id].dag_tier == 1:
+					active[cell] = true
 
 	# 2. A powered intermediary emits once even if powered by multiple sources.
 	for cell in SIZE:
@@ -178,9 +184,9 @@ func evaluate(grid: Array, meta_bonus: int, preview_only := false) -> Dictionary
 				active[cell] = true
 				var stacks := mini(_relics[item.template_id].max_refine_stacks, item.refine_stacks + increments[cell])
 				gain += relic_value(grid, cell, stacks) - current
-		elif buffs.has(cell):
+		elif item.kind == "MODULE" and _modules[item.template_id].dag_tier == 2 and (buffs.has(cell) or phantom_cells.has(cell)):
 			active[cell] = true
-			var gun := _turret(grid, cell, _modules[item.template_id], meta_bonus, buffs[cell], preview_only)
+			var gun := _turret(grid, cell, _modules[item.template_id], meta_bonus, buffs.get(cell, []), preview_only)
 			if not preview_only:
 				turrets.append(gun)
 			dps += gun.dps

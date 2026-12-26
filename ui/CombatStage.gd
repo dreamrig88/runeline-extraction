@@ -16,6 +16,7 @@ var _boosts := {}
 var _boss_id := 400010
 var _signal := 0.0
 var _vfx := CombatVfxSystem.new()
+var _card_vfx := CardVfxLayer.new()
 
 var _muzzle_recoil: PackedFloat32Array = [0.0, 0.0, 0.0]
 var _muzzle_angle: PackedFloat32Array = [0.0, 0.0, 0.0]
@@ -37,7 +38,7 @@ var _in_combat: bool = false
 var _lane_length_milli: int = 10000
 var _active_card_fx: Array = []
 var _aim_enemy_uid: int = 0; var _aim_lane_milli: int = -1; var _aim_band_milli: int = 0
-var _aim_gate_band: bool = false; var _aim_redline: bool = false
+var _aim_gate_band: bool = false; var _aim_redline: bool = false; var _aim_stasis: bool = false
 
 const SPAWN_X_RATIO := 0.91
 const GATE_FACE_RATIO := 0.155
@@ -91,24 +92,13 @@ func sync_header(wave_index: int, wall_hp: int, wall_max_hp: int, in_combat: boo
 	queue_redraw()
 
 func reset_stage() -> void:
-	_enemies.clear()
-	_vfx.clear()
-	_plates.clear_alerts()
-	ascent.preview_branch([])
-	_signal = 0.0
-	_muzzle_recoil = PackedFloat32Array([0.0, 0.0, 0.0])
-	_muzzle_angle = PackedFloat32Array([0.0, 0.0, 0.0])
-	_muzzle_charge = PackedFloat32Array([0.85, 1.0, 0.85])
-	_wall_trail = _wall_ratio()
-	_wall_hold = 0.0
-	_wall_flash = 0.0
-	_wall_heal_flash = 0.0
-	_hitstop_timer = 0.0
-	_hitstop_cooldown = 0.0
-	_hitstop_peak = 0.0
-	_current_shake = Vector2.ZERO
-	_active_card_fx.clear()
-	_aim_enemy_uid = 0; _aim_lane_milli = -1; _aim_band_milli = 0
+	_enemies.clear(); _vfx.clear(); _card_vfx.clear(); _plates.clear_alerts()
+	ascent.preview_branch([]); _signal = 0.0
+	_muzzle_recoil = PackedFloat32Array([0.0, 0.0, 0.0]); _muzzle_angle = PackedFloat32Array([0.0, 0.0, 0.0])
+	_muzzle_charge = PackedFloat32Array([0.85, 1.0, 0.85]); _wall_trail = _wall_ratio(); _wall_hold = 0.0
+	_wall_flash = 0.0; _wall_heal_flash = 0.0; _hitstop_timer = 0.0; _hitstop_cooldown = 0.0
+	_hitstop_peak = 0.0; _current_shake = Vector2.ZERO; _active_card_fx.clear()
+	_aim_enemy_uid = 0; _aim_lane_milli = -1; _aim_band_milli = 0; _aim_stasis = false
 	queue_redraw()
 
 func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
@@ -125,14 +115,15 @@ func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
 func sync_links(links: Array, snapshot: Dictionary) -> void:
 	ascent.sync(snapshot)
 	_active_card_fx = snapshot.get("cards_active_fx", []) as Array
+	_card_vfx.sync_snapshot(snapshot)
 	_boosts.clear()
 	for link in links:
 		if link.kind == "BUFF_TURRET":
 			_boosts[link.to_cell] = _boosts.get(link.to_cell, 0) + 1
 
-func set_card_aim(enemy_uid: int, lane_milli: int, band_milli := 0, gate_band := false, redline := false) -> void:
+func set_card_aim(enemy_uid: int, lane_milli: int, band_milli := 0, gate_band := false, redline := false, stasis := false) -> void:
 	_aim_enemy_uid = enemy_uid; _aim_lane_milli = lane_milli; _aim_band_milli = band_milli
-	_aim_gate_band = gate_band; _aim_redline = redline
+	_aim_gate_band = gate_band; _aim_redline = redline; _aim_stasis = stasis
 	queue_redraw()
 
 func pick_enemy_at(global_pos: Vector2) -> Dictionary:
@@ -238,6 +229,7 @@ func apply_events(events: Array) -> void:
 				var kuid: int = int(p.get("enemy_uid", 0))
 				if _enemies.has(kuid):
 					var kpos := _enemy_screen_pos(_enemies[kuid])
+					_card_vfx.remember_enemy_pos(kuid, kpos)
 					var boss_kill := bool(_enemies[kuid].boss)
 					_vfx.shatter(kpos, _enemy_textures[_enemies[kuid].enemy_id], Plates.extent(_enemies[kuid]) * CombatStageRenderer.stage_scale(size))
 					var elite_kill := bool(_enemies[kuid]["is_elite"]) or boss_kill
@@ -281,14 +273,8 @@ func apply_events(events: Array) -> void:
 				var new_val: int = int(p.get("new_base_value", 0))
 				var new_st: int = int(p.get("new_stacks", 1))
 				_vfx.add_popup(Vector2(size.x * 0.38, size.y * 0.32), "精炼完成 ★%d (估 %d)" % [new_st, new_val], CombatVfxSystem.RELIC, 1.3, 1.25, true)
-			"EVT_CARD_PLAYED":
-				var rl := bool(p.get("redline", false))
-				var col := CombatVfxSystem.THREAT if rl else (CombatVfxSystem.FROST if int(p.get("heat_delta_milli", 0)) < 0 else CombatVfxSystem.ALLY)
-				var pt := Vector2(_lane_x(int(p.get("target_lane_milli", 10000))), size.y * 0.58)
-				var tuid := int(p.get("target_enemy_uid", 0))
-				if tuid > 0 and _enemies.has(tuid): pt = _enemy_screen_pos(_enemies[tuid])
-				_vfx.add_ring(pt, col, 96.0 if rl else 72.0, 0.34, 2.4, rl)
-				_vfx.spawn_burst_dissipation(pt, col, 14 if rl else 9, 130.0, "diamond")
+			"EVT_CARD_PLAYED", "EVT_CARD_SHATTER", "EVT_CARD_KILL_PULSE":
+				_card_vfx.handle_stage_event(etype, p, self, _vfx, _enemies, _lane_x, _enemy_screen_pos, _turret_pivot, _trigger_hitstop)
 	queue_redraw()
 
 func _handle_turret_fired(p: Dictionary) -> void:
@@ -304,12 +290,15 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		var dvec := first_pos - _turret_pivot(slot)
 		_muzzle_angle[slot] = clampf(atan2(dvec.y, dvec.x), -0.46, 0.46)
 
-	_muzzle_recoil[slot] = 0.32 if _vfx.reduced_motion else 1.0
+	var is_echo: bool = bool(p.get("echo", false))
+	_muzzle_recoil[slot] = 0.32 if _vfx.reduced_motion else (0.55 if is_echo else 1.0)
 	var src := _turret_tip(slot)
+	if is_echo:
+		src += Vector2.from_angle(_muzzle_angle[slot]).orthogonal() * 8.0
 	_muzzle_charge[slot] = 0.15
 	var chain_pts: Array[Vector2] = [src]
 
-	var bcol := CombatVfxSystem.FROST if mid == 200204 else CombatVfxSystem.ALLY
+	var bcol := CardVfxLayer.COL_PURPLE if is_echo else (CombatVfxSystem.FROST if mid == 200204 else CombatVfxSystem.ALLY)
 	var width := 4.0 if is_crit else 3.0
 	var shape := "square"
 	match mid:
@@ -319,7 +308,7 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		200205: width = 5.4; shape = "shard"
 		200206: width = 5.6; shape = "shard"
 
-	if p.get("overloaded", false):
+	if p.get("overloaded", false) and not is_echo:
 		bcol = CombatVfxSystem.RELIC
 		width += 3.4
 	var boosted := int(_boosts.get(cell, 0))
@@ -399,6 +388,7 @@ func _process(delta: float) -> void:
 			e["hit_push"] = lerpf(float(e["hit_push"]), 0.0, 1.0 - exp(-eff_delta * 18.0))
 
 	_vfx.step(eff_delta, _anim_time, size, GATE_FACE_RATIO, _wall_ratio())
+	_card_vfx.step(eff_delta)
 	queue_redraw()
 
 func _drain(previous: float, current: float, capacity: float, delta: float) -> float:
@@ -475,10 +465,11 @@ func _draw() -> void:
 	for fx in _active_card_fx:
 		if int(fx.get("slow_milli", 0)) > 0:
 			_draw_frost_band(int(fx.get("lane_min_milli", 0)), int(fx.get("lane_max_milli", _lane_length_milli)), false, bool(fx.get("redline", false)))
-	if _aim_band_milli > 0 and _aim_lane_milli >= 0:
+	if _aim_band_milli > 0 and _aim_lane_milli >= 0 and not _aim_stasis:
 		var lo := maxi(0, _lane_length_milli - _aim_band_milli) if _aim_gate_band else maxi(0, _aim_lane_milli - int(_aim_band_milli / 2))
 		var hi := _lane_length_milli if _aim_gate_band else mini(_lane_length_milli, _aim_lane_milli + int(_aim_band_milli / 2))
 		_draw_frost_band(lo, hi, true, _aim_redline)
+	_card_vfx.draw_stage_back(self, _active_card_fx, _lane_x, _anim_time, _aim_band_milli, _aim_lane_milli, _aim_stasis, _aim_redline)
 	Plates.draw_ground_shadows(self, _enemies, _current_shake)
 	CombatStageRenderer.draw_rift_portal(self, SPAWN_X_RATIO, _anim_time)
 	CombatStageRenderer.draw_fortress_gate(self, {
@@ -499,6 +490,7 @@ func _draw() -> void:
 func _draw_foreground() -> void:
 	_plates.draw_set_transform(_current_shake, 0, Vector2.ONE)
 	_vfx.draw_fx(_plates)
+	_card_vfx.draw_stage_front(_plates, _active_card_fx, _turret_pivot, _anim_time, _vfx.reduced_motion, _current_shake)
 	for fx in _active_card_fx:
 		var muid := int(fx.get("mark_enemy_uid", 0))
 		if muid > 0 and _enemies.has(muid):

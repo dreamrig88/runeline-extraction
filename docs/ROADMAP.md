@@ -58,10 +58,20 @@
 - M5-2 桌面与手机双朝向点按、热量和次数、白金支路与归航倒计时、失守诊断。沿用 M4 经济和现有视听资产。
 - M5-3 九道门禁、[五策略各 3,000 局](../tools/balance/m5_results.md)、RTX 5060 三张实机图及 Pages 文件摘要。制作人复核快速连按、末段过载与无炮归航。本批不做付费。
 
-## M6: 铭印策令（卡牌 × 塔防融合）（当前里程碑）
+## M6: 铭印策令（卡牌 × 塔防融合）（已完成基线）
 
 - **制作人拍板 `AAA`**：① `1A` 首局 W2 解锁策令栏（老档 `runs_started > 1` 自 W1 起开）；② `2A` Pure 8 张核心策令通过 `source_template_ids` 100% 覆盖全部 16/16 模块（Phase 1 不引入 `700301 护盏铁幕`）；③ `3A` 按住瞄准触发宿主 `0.15x` 限时子弹时间（上限 `3.0s`，不设 `0.0x` 暂停开关）。
 - **M6-1 SSOT 与契约（v2.3.0 / SaveV3）**：新增 `data/cards.json`（`card_rules` `600002` + `700001..700302` Pure 8 卡池），冻结 `CMD_PLAY_CARD`、7 类卡牌事件、12 项拒发码与 `|M6:` 状态哈希尾段；`tools/validate_data.py` 增主键/外键/闭集枚举/零浮点/热费区间全量强检。
 - **M6-2 确定性单池热循环引擎**：`sim/card_hand.gd`（独立 `card_rng`、散热喂抽牌、归航 `2×` 抽牌、`UNIFIED_2250` 共享爆发乘区、红区 `>=550` 强化、泄压不喂抽牌、卡牌永不熔断、`2.2.0` SaveV3 向后兼容）+ `tests/test_cards.gd`。
 - **M6-3 编辑排印策令轨与双端适配**：`ui/DirectiveRail.gd`、克莱因蓝/红区「炽」印卡面、`OverloadRibbon` 幽灵热费轨与抽牌细条、`1px` 贝塞尔阵眼连线、`0.15x` 限时瞄准、PC `1280×720` 单行与竖屏 `540×1168` 双层零挤压布局，以及 `tools/smoke_ui.gd` `SMOKE_CARDS`。
 - **出关 DoD**：Python 治守测 + `check_project.py` 九道门禁全绿（含 `test_cards.gd` 与 `SMOKE_CARDS`）+ 蒙特卡洛回归零异常 + RTX 5060 PC/竖屏实机逐帧视觉终审通过。
+
+---
+
+## M7: 策令征调 × 三阶稀有度（当前里程碑）
+
+- **制作人核心拍板**：① 强化单目标/局部单体增幅爽感；② 彻底取消静默自动塞牌至底轨，改为**每波 2 次三选一征调（3 张/抽）**，选 1 张存入 **4 格跨波手牌轨** 并自主择机释放；③ 落地 **素印（`WHITE`）/ 紫曜（`PURPLE`）/ 曜金（`GOLD`）** 三阶稀有度与大胆爆发机制，配合 Blender 5.3 3D 金属晶石牌面与 AE 2024 三阶抽牌/释放特效。
+- **M7-1 SSOT 与契约冻结（v2.4.0 / SaveV3）**：`data/cards.json` 升级至 15 张三阶策令（6 白 / 5 紫 / 4 金，`700001..700304`，15 枚唯一 3D `emblem` 徽章，100% 覆盖 16 模块）与波次三阶权重（W1–3 `620/300/80`、W4–6 `420/400/180`、W7+ `260/440/300`、归航 `220/460/320`）、二抽软升阶、散热共鸣升阶（`0..300`）与 3 抽曜金保底；冻结 `CMD_DRAFT_OPEN`/`PICK`/`SKIP`、6 项 `DRAFT_*` 拒发码、`EVT_DRAFT_*`/`EVT_CARD_SHATTER`/`EVT_CARD_KILL_PULSE`、`APEX_3200` 曜金乘区与 `|M7:` 哈希尾段；`tools/validate_data.py` 与 `tools/test_m7_cards.py` 全量强检。
+- **M7-2 确定性征调与三阶机制内核**：`sim/` 升级征调状态机（征调期间确定性暂停 `DRAFT_ACTIVE`、跨波 4 格手牌持久化与满手替换）、实现 `ECHO_SPLIT`/`HEAT_CONVERT`/`KEEP_REDLINE_NEXT`/`PHANTOM_LINK`/`ON_KILL_PULSE`/`CRIT_RATE_ADD`/`REFINE_BOOST`/`APEX_D2_MULT`/`CRIT_ALL`/`ARMOR_IGNORE`/`FUNNEL_ALL`/`STASIS_RECORD`/`HEAT_LOCK`/`DOUBLE_NEXT_CARD` 及 `2.2.0`/`2.3.0` SaveV3 向后兼容，补全 `tests/test_cards.gd` 与蒙特卡洛回归。
+- **M7-3 Blender 3D 牌面、AE 2024 三阶动效与征调 UI**：Blender 5.3 烘焙三阶金属/水晶牌框、牌背、3 枚稀有度徽印与 15 枚 3D 徽章；AE 2024 烘焙白/紫/金三阶征调揭牌、入轨与释放视觉序列；`ui/` 落地征调三选一弹窗、4 格跨波底轨、单体拖拽瞄准高亮、`ASTRAL_BUS` 全阵金线与 `STASIS_SHATTER` 时停碎裂表现。
+- **出关 DoD**：Python 治守测全绿 + `check_project.py` 九道门禁全绿（含 M7 确定性单测与 `SMOKE_CARDS`）+ 蒙特卡洛回归零异常 + RTX 5060 PC/竖屏实机征调翻牌与三阶释放逐帧目检通过。

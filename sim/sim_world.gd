@@ -1,13 +1,18 @@
 class_name SimWorld
 extends RefCounted
 ## The host owns persistence and the clock. Only successful writes advance last_seq.
-const VERSION := "2.3.0"
+const VERSION := "2.4.0"
+const M6_DATA := "2.3.0"
 const M5_DATA := "2.2.0"
 const M4_DATA := "2.1.0"
 const Finale := preload("res://sim/extraction_finale.gd")
 const SaveValidation := preload("res://sim/save_validation.gd")
+const CardCombat := preload("res://sim/card_combat.gd")
 const OVERLOAD := "CMD_TRIGGER_OVERLOAD"
 const PLAY_CARD := "CMD_PLAY_CARD"
+const DRAFT_OPEN := "CMD_DRAFT_OPEN"
+const DRAFT_PICK := "CMD_DRAFT_PICK"
+const DRAFT_SKIP := "CMD_DRAFT_SKIP"
 const V2_DATA := "2.0.0"
 const CORE := 500001
 const GRID := 500002
@@ -18,7 +23,8 @@ const PHASES := {
 	"CMD_START_RUN": "HUB", "CMD_BUY_META_UPGRADE": "HUB",
 	"CMD_PLACE_ITEM": "PREP", "CMD_MOVE_ITEM": "PREP", "CMD_REMOVE_ITEM": "PREP",
 	"CMD_TOGGLE_INSURE": "PREP", PREVIEW: "PREP", "CMD_START_WAVE": "PREP",
-	"CMD_EXTRACT": "PREP", "CMD_STEP_TICKS": "COMBAT", OVERLOAD: "COMBAT", PLAY_CARD: "COMBAT",
+	"CMD_EXTRACT": "PREP", "CMD_STEP_TICKS": "COMBAT", OVERLOAD: "COMBAT",
+	DRAFT_OPEN: "COMBAT", DRAFT_PICK: "COMBAT", DRAFT_SKIP: "COMBAT", PLAY_CARD: "COMBAT",
 	"CMD_PICK_REWARD": "REWARD_PICK", "CMD_CONFIRM_SUMMARY": "RUN_SUMMARY",
 }
 const FIELDS := {
@@ -80,6 +86,7 @@ var _remaining := 0
 var _journal := []
 var _legacy_commands := 0
 var _instant_receipt := false
+var _m6_compat := false
 var overload := preload("res://sim/overload_valve.gd").new()
 var cards := preload("res://sim/card_hand.gd").new()
 var extraction_active := false
@@ -176,7 +183,9 @@ func _clear_run() -> void:
 	_journal.clear()
 	_legacy_commands = 0
 	_instant_receipt = false
+	_m6_compat = false
 	overload.reset()
+	cards.set_m6_mode(_rules.data_version == M6_DATA)
 	cards.reset_run()
 	extraction_active = false
 	extraction_load = 0
@@ -293,12 +302,18 @@ func _validate(kind: String, seq: int, p: Dictionary) -> String:
 			if not can_extract() and not (_instant_receipt and completed_waves > 0):
 				return "EXTRACT_NOT_AVAILABLE"
 		OVERLOAD:
+			if cards.is_draft_open():
+				return "DRAFT_ACTIVE"
 			return overload.validate(self, p.cell)
+		DRAFT_OPEN, DRAFT_PICK, DRAFT_SKIP:
+			return cards.validate_draft(kind, p)
 		PLAY_CARD:
 			return cards.validate(self, p)
 		"CMD_STEP_TICKS":
 			if p.ticks < 1 or p.ticks > 1200:
 				return "INVALID_PAYLOAD"
+			if cards.is_draft_open():
+				return "DRAFT_ACTIVE"
 		"CMD_PICK_REWARD":
 			if p.offer_index < 0 or p.offer_index >= pending_offers.size():
 				return "INVALID_OFFER_INDEX"
@@ -362,6 +377,12 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 			_start_wave(events)
 		OVERLOAD:
 			overload.trigger(self, p.cell, events)
+		DRAFT_OPEN:
+			cards.draft_open(self, events)
+		DRAFT_PICK:
+			cards.draft_pick(self, p, events)
+		DRAFT_SKIP:
+			cards.draft_skip(self, events)
 		PLAY_CARD:
 			cards.play(self, p, events)
 		"CMD_STEP_TICKS":
@@ -394,8 +415,9 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 			_clear_run()
 			_transition("HUB", events)
 	if phase != "HUB":
-		var args := cards.journal_payload(p) if kind == PLAY_CARD else {}
-		if kind != PLAY_CARD:
+		var is_card_cmd := kind in [PLAY_CARD, DRAFT_OPEN, DRAFT_PICK, DRAFT_SKIP]
+		var args := cards.journal_payload(kind, p) if is_card_cmd else {}
+		if not is_card_cmd:
 			for field in FIELDS.get(kind, []):
 				args[field] = str(p[field]) if field == "run_seed" else p[field]
 		_journal.append({"type": kind, "seq": str(seq), "payload": args})
@@ -468,7 +490,7 @@ func _recompute(events: Variant = null) -> void:
 	if overload.offline >= 0:
 		live = grid.duplicate()
 		live[overload.offline] = null
-	var result := _dag.evaluate(live, _meta_bonus())
+	var result := _dag.evaluate(live, _meta_bonus(), false, cards.phantom_cells())
 	metrics = result.metrics
 	_turrets = result.turrets
 	if events != null:
@@ -526,7 +548,7 @@ func _start_wave(events: Array) -> void:
 	for group in _groups:
 		_spawned.append(0)
 		_remaining += group.count
-	cards.build_deck(self, events)
+	cards.on_wave_start(self, events)
 
 
 func _spawn_due(events: Array) -> void:
@@ -567,46 +589,7 @@ static func _highest_hp(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _fire(gun: Dictionary, item: Dictionary, events: Array) -> void:
-	var targets := enemies.duplicate()
-	if targets.size() > 1:
-		targets.sort_custom(_highest_hp if gun.target_mode == "HIGHEST_HP" else _ahead)
-	var mod := cards.shot_mod(gun.cell, targets)
-	var roll := combat_rng.next_milli()
-	var crit := true if mod.forced_crit else roll < mini(SCALE, gun.prd_c * (item.prd_miss_count + 1))
-	if not mod.forced_crit:
-		item.prd_miss_count = 0 if crit else item.prd_miss_count + 1
-	item.cooldown = maxi(_rules.min_attack_interval_ticks, gun.interval * SCALE / (SCALE + mod.haste))
-	var jitter := combat_rng.next_range_int(_rules.damage_jitter_min_milli, _rules.damage_jitter_max_milli)
-	var d2: int = gun.d2
-	if item.wave_kill_stacks > 0:
-		d2 = gun.d1 * maxi(_rules.min_dmg_mult_milli, gun.mult + gun.ramp * item.wave_kill_stacks) / SCALE
-	var overloaded: bool = overload.remaining > 0 and gun.cell in overload.cells
-	var surge: int = (_rules.overload_dmg_mult_milli - SCALE if overloaded else 0) + mod.d2
-	if surge != 0:
-		d2 = d2 * clampi(SCALE + surge, _rules.min_dmg_mult_milli, cards.surge_cap()) / SCALE
-	var d4: int = (d2 * (SCALE + (gun.crit_damage if crit else 0)) / SCALE) * jitter / SCALE
-	var ids := []
-	var damages := []
-	var count := mini(gun.splash + mod.splash, targets.size())
-	var pen := mini(_rules.max_armor_pen_milli, gun.armor_pen_milli + mod.pen)
-	for i in count:
-		var enemy: Dictionary = targets[i]
-		var ratio: int = SCALE * _rules.defense_k / (enemy.defense * (SCALE - pen) / SCALE + _rules.defense_k)
-		var damage := maxi(1, d4 * ratio / SCALE)
-		enemy.slow_milli = maxi(enemy.slow_milli, gun.slow_milli)
-		enemy.slow_ticks = maxi(enemy.slow_ticks, gun.slow_ticks)
-		_damage_by_module[gun.module_id] = _damage_by_module.get(gun.module_id, 0) + mini(enemy.hp, damage)
-		enemy.hp -= damage
-		ids.append(enemy.enemy_uid)
-		damages.append(damage)
-	events.append(_event("EVT_TURRET_FIRED", {"cell": gun.cell, "module_id": gun.module_id,
-		"target_uids": ids, "damages": damages, "is_crit": crit, "overloaded": overloaded}))
-	for i in count:
-		var enemy: Dictionary = targets[i]
-		if enemy.hp <= 0:
-			enemies.erase(enemy)
-			item.wave_kill_stacks = mini(gun.stack_cap, item.wave_kill_stacks + 1)
-			events.append(_event("EVT_ENEMY_KILLED", {"enemy_uid": enemy.enemy_uid, "enemy_id": enemy.enemy_id}))
+	CardCombat.fire_turret(self, gun, item, events)
 
 
 func _leak(uid: int, enemy: Dictionary, events: Array) -> void:
@@ -654,6 +637,8 @@ func _tick(events: Array) -> void:
 	cards.apply_zones(self)
 	var leaked := false
 	for enemy in enemies:
+		if cards.is_in_stasis(enemy):
+			continue
 		enemy.lane_pos_milli += maxi(1, enemy.speed * (SCALE + _speed_bonus - enemy.slow_milli) / SCALE)
 		if enemy.slow_ticks > 0:
 			enemy.slow_ticks -= 1
@@ -792,7 +777,7 @@ func get_snapshot() -> Dictionary:
 	var snapshot := {"extract_available": can_extract(), "next_extract_wave": Finale.next_window(_rules, completed_waves),
 		"extraction_active": extraction_active, "extraction_load": extraction_load,
 		"extraction_duration_ticks": _rules.extraction_duration_ticks, "extraction_ticks_left": extraction_ticks_left,
-		"contract_version": VERSION, "data_version": _rules.data_version,
+		"contract_version": M6_DATA if _m6_compat else VERSION, "data_version": M6_DATA if _m6_compat else _rules.data_version,
 		"phase": phase, "wave": wave, "completed_waves": completed_waves,
 		"wave_tick": wave_tick, "wall_hp": wall_hp, "wall_max_hp": _rules.wall_max_hp,
 		"currency_essence": currency_essence, "meta_level": meta_level, "last_seq": last_seq,
@@ -803,9 +788,9 @@ func get_snapshot() -> Dictionary:
 		"next_wave_multiplier_milli": _multiplier(completed_waves + 1), "grid": cells,
 		"bench": bench.duplicate(true), "enemies": enemies.duplicate(true), "summary": summary.duplicate(true),
 		"pending_offers": pending_offers.duplicate(), "pending_relic_templates": pending_relic_templates.duplicate(),
-		"state_hash": compute_state_hash()}
+		"state_hash": compute_state_hash(false, false, false, _m6_compat)}
 	snapshot.merge(metrics.duplicate(true))
-	snapshot.merge(overload.snapshot(_rules))
+	snapshot.merge(overload.snapshot(_rules, cards.is_heat_locked()))
 	snapshot.merge(cards.snapshot(self))
 	return snapshot
 
@@ -821,7 +806,7 @@ static func _fnv1a64(input: String) -> String:
 	return "fnv1a64:" + bytes.hex_encode()
 
 
-func compute_state_hash(legacy := false, m4 := false, m5 := false) -> String:
+func compute_state_hash(legacy := false, m4 := false, m5 := false, m6 := false) -> String:
 	var cells := PackedStringArray()
 	for cell in grid.size():
 		var item = grid[cell]
@@ -844,11 +829,14 @@ func compute_state_hash(legacy := false, m4 := false, m5 := false) -> String:
 	for enemy in enemies:
 		live.append("%d:%d:%d:%d:%d:%d" % [enemy.enemy_uid, enemy.enemy_id, enemy.hp, enemy.lane_pos_milli,
 			enemy.slow_milli, enemy.slow_ticks])
+	var use_m6 := m6 or (_m6_compat and not legacy and not m4 and not m5)
 	var header := ["v2", V2_DATA, V2_DATA] if legacy else ["v3", VERSION, _rules.data_version, _legacy_commands]
 	if m4:
 		header = ["v3", M4_DATA, M4_DATA, _legacy_commands]
 	elif m5:
 		header = ["v3", M5_DATA, M5_DATA, _legacy_commands]
+	elif use_m6:
+		header = ["v3", M6_DATA, M6_DATA, _legacy_commands]
 	var canonical := "|".join(header + [phase, wave, completed_waves,
 		wave_tick, wall_hp, currency_essence, meta_level, last_seq, _next_instance_id,
 		combat_rng.state, loot_rng.state, meta_grid_level, "G:" + ",".join(cells), "B:" + ",".join(items),
@@ -858,7 +846,7 @@ func compute_state_hash(legacy := false, m4 := false, m5 := false) -> String:
 			extraction_ticks_left, overload.heat, overload.charges, overload.cooldown, overload.remaining,
 			overload.source, overload.offline, ",".join(overload.cells)])
 	if not legacy and not m4 and not m5:
-		canonical += cards.hash_tail()
+		canonical += cards.hash_tail(use_m6)
 	return _fnv1a64(canonical)
 
 
@@ -871,14 +859,16 @@ func export_save_v2(updated_unix: int) -> Dictionary:
 
 
 func export_save_v3(updated_unix: int) -> Dictionary:
-	var save := {"save_version": 3, "data_version": _rules.data_version, "updated_unix": updated_unix,
+	var use_m6 := _m6_compat and phase != "HUB"
+	var save := {"save_version": 3, "data_version": M6_DATA if use_m6 else _rules.data_version, "updated_unix": updated_unix,
 		"meta": {"currencies": {str(_currency.id): currency_essence},
 			"upgrades": {str(CORE): meta_level, str(GRID): meta_grid_level},
 			"blueprints": blueprints.duplicate(true), "stats": stats.duplicate()}, "active_run": null}
 	if phase == "HUB" and last_seq > 0:
 		save.last_seq = str(last_seq)
 	if phase != "HUB":
-		save.active_run = {"legacy_commands": _legacy_commands, "commands": _journal.duplicate(true), "state_hash": compute_state_hash(),
+		save.active_run = {"legacy_commands": _legacy_commands, "commands": _journal.duplicate(true),
+			"state_hash": compute_state_hash(false, false, false, use_m6),
 			"initial_blueprints": _initial_blueprints.duplicate(true)}
 		if _instant_receipt:
 			save.active_run.instant_receipt = true
@@ -886,7 +876,7 @@ func export_save_v3(updated_unix: int) -> Dictionary:
 	return save
 
 
-func _restore(save: Dictionary, commands: Array) -> void:
+func _restore(save: Dictionary, commands: Array, use_m6 := false) -> void:
 	var meta: Dictionary = save.meta
 	phase = "HUB"
 	currency_essence = meta.currencies[str(_currency.id)]
@@ -895,6 +885,8 @@ func _restore(save: Dictionary, commands: Array) -> void:
 	blueprints = meta.blueprints.duplicate(true)
 	last_seq = int(save.get("last_seq", "0"))
 	_clear_run()
+	_m6_compat = use_m6
+	cards.set_m6_mode(use_m6 or _rules.data_version == M6_DATA)
 	stats = meta.stats.duplicate()
 	if not commands.is_empty():
 		_legacy_commands = commands.size() if save.save_version == 2 else save.active_run.get("legacy_commands", 0)
@@ -923,15 +915,18 @@ func import_save_v1(save_dict: Dictionary) -> Dictionary:
 	if not parsed.ok:
 		return corrupt
 	var commands: Array = parsed.commands
+	var is_m6: bool = save.data_version == M6_DATA
+	var keep_m6 := false
 	if not commands.is_empty():
 		# Reject even correctly checksummed journals that cannot reproduce their state.
 		var trial := SimWorld.new()
 		trial.init_from_data(_data)
-		trial._restore(save, commands)
+		trial._restore(save, commands, is_m6)
 		if trial.blueprints != save.meta.blueprints:
 			return corrupt
-		var h := trial.compute_state_hash(save.save_version == 2, save.data_version == M4_DATA, save.data_version == M5_DATA)
+		var h := trial.compute_state_hash(save.save_version == 2, save.data_version == M4_DATA, save.data_version == M5_DATA, is_m6)
 		if trial._journal.size() != commands.size() or h != save.active_run.state_hash:
 			return corrupt
-	_restore(save, commands)
+		keep_m6 = is_m6 and (trial.cards.has_m6_activity() or commands.any(func(c): return c.type == PLAY_CARD))
+	_restore(save, commands, keep_m6)
 	return {"ok": true}

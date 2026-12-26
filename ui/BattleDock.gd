@@ -17,6 +17,7 @@ var rail_ctrl: Control
 var _inverse := []
 var _undoing := false
 var _portrait := false
+var _compact_land := false
 var _cards_unlocked := false
 
 
@@ -70,24 +71,27 @@ func build(ribbon: Control, directive_rail: Control, speed: Button) -> void:
 	live.hide()
 
 
-func apply_layout(portrait: bool, cards_unlocked: bool) -> void:
+func apply_layout(portrait: bool, cards_unlocked: bool, compact_land := false) -> void:
 	_portrait = portrait
+	_compact_land = compact_land
 	_cards_unlocked = cards_unlocked
 	var two_tier := portrait and cards_unlocked
 	live.vertical = two_tier
-	live.add_theme_constant_override("separation", 4 if two_tier else 6)
+	live.add_theme_constant_override("separation", 4 if two_tier else (4 if compact_land else 6))
 	if two_tier:
 		TechChrome.style_panel(self, "light", 6.0, Vector2(4, 4))
+	elif compact_land and cards_unlocked:
+		TechChrome.style_panel(self, "light", 6.0, Vector2(5, 4))
 	elif cards_unlocked:
 		TechChrome.style_panel(self, "light", 8.0, Vector2(8, 5))
 	else:
 		TechChrome.style_panel(self, "light", 8.0, Vector2(8, 6))
 	if ribbon_ctrl != null and ribbon_ctrl.has_method("set_layout_mode"):
-		ribbon_ctrl.set_layout_mode(portrait, cards_unlocked)
+		ribbon_ctrl.set_layout_mode(portrait, cards_unlocked, compact_land)
 	if rail_ctrl != null:
 		rail_ctrl.visible = live.visible and cards_unlocked
 		if rail_ctrl.has_method("set_portrait_mode"):
-			rail_ctrl.set_portrait_mode(portrait)
+			rail_ctrl.set_portrait_mode(portrait, compact_land)
 
 
 func sync(snapshot: Dictionary) -> void:
@@ -101,7 +105,7 @@ func sync(snapshot: Dictionary) -> void:
 	if rail_ctrl != null:
 		rail_ctrl.visible = unlocked
 	if unlocked != _cards_unlocked:
-		apply_layout(_portrait, unlocked)
+		apply_layout(_portrait, unlocked, _compact_land)
 
 
 func remember(kind: String, args: Dictionary, grid: Array, events: Array) -> void:

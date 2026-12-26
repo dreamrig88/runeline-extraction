@@ -52,6 +52,7 @@ var _juice: GridJuiceLayer
 var _geometry := {}
 var _compact := false
 var _card_src := -1; var _card_scope: Array = []; var _card_rl := false; var _mod_card_tags := {}
+var _active_card_fx: Array = []; var _heat_locked := false
 
 func bind_world(world: SimWorld) -> void:
 	_feedback.bind_world(world)
@@ -163,6 +164,7 @@ func update_from_snapshot(snapshot: Dictionary, links: Array) -> void:
 	for item in snapshot.get("grid", []):
 		_grid_map[int(item["cell"])] = item
 	_links = links.duplicate(true)
+	_active_card_fx = snapshot.get("cards_active_fx", []) as Array; _heat_locked = bool(snapshot.get("cards_heat_locked", false))
 	_feedback.sync(snapshot)
 	if _selected_cell >= 0 and not _grid_map.has(_selected_cell):
 		_selected_cell = -1
@@ -357,8 +359,8 @@ func _draw() -> void:
 
 	# 4. Crisp Klein-Blue & Archival Ink Circuit Links
 	_juice.draw_conduits(_links, _preview_links, _link_time)
-	# Print names above the bright conduits. Keep text still during the electrical jitter.
 	if _combat:
+		CardVfxLayer.draw_board_fx(self, _active_card_fx, _link_time, reduced_motion, _heat_locked)
 		for cell in _grid_map:
 			_draw_name(_cell_rect(cell), _grid_map[cell], cs, font)
 
