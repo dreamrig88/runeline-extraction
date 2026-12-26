@@ -209,6 +209,35 @@
       "assets/cards/emblem_stasis_hedron.png",
       "assets/cards/emblem_ember_halo.png"
     ],
+    "modules": [
+      "assets/modules/module_back.png",
+      "assets/modules/mod_200001.png",
+      "assets/modules/mod_200002.png",
+      "assets/modules/mod_200003.png",
+      "assets/modules/mod_200101.png",
+      "assets/modules/mod_200102.png",
+      "assets/modules/mod_200103.png",
+      "assets/modules/mod_200104.png",
+      "assets/modules/mod_200105.png",
+      "assets/modules/mod_200106.png",
+      "assets/modules/mod_200107.png",
+      "assets/modules/mod_200201.png",
+      "assets/modules/mod_200202.png",
+      "assets/modules/mod_200203.png",
+      "assets/modules/mod_200204.png",
+      "assets/modules/mod_200205.png",
+      "assets/modules/mod_200206.png"
+    ],
+    "relics": [
+      "assets/relics/relic_300001.png",
+      "assets/relics/relic_300002.png",
+      "assets/relics/relic_300003.png",
+      "assets/relics/relic_300004.png",
+      "assets/relics/relic_300005.png",
+      "assets/relics/relic_300006.png",
+      "assets/relics/relic_300007.png",
+      "assets/relics/relic_300008.png"
+    ],
     "vfx": [
       "assets/vfx/tech_beam_core.png",
       "assets/vfx/ae_laser_impact_sheet.png",
@@ -224,7 +253,11 @@
       "assets/vfx/cards/ae_card_cast_burst.png",
       "assets/vfx/cards/ae_card_cast_burst.json",
       "assets/vfx/cards/ae_card_buff_aura.png",
-      "assets/vfx/cards/ae_card_buff_aura.json"
+      "assets/vfx/cards/ae_card_buff_aura.json",
+      "assets/vfx/reward/ae_reward_armory_cutin.png",
+      "assets/vfx/reward/ae_reward_armory_cutin.json",
+      "assets/vfx/reward/ae_reward_loot_drop.png",
+      "assets/vfx/reward/ae_reward_loot_drop.json"
     ],
     "fonts": [
       "assets/fonts/DeskSansSC.ttf",

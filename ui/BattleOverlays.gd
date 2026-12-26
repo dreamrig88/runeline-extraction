@@ -4,18 +4,13 @@ extends RefCounted
 
 const Diagnosis := preload("res://ui/RunDiagnosis.gd")
 const Guide := preload("res://ui/BuildGuide.gd")
+const ArsenalOverlay := preload("res://ui/ArsenalRequisitionOverlay.gd")
 
 var reward_overlay: ColorRect
+var reward_view: ArsenalRequisitionOverlay
 var summary_overlay: ColorRect
 var help_overlay: ColorRect
 
-var _reward_panel: PanelContainer
-var _reward_scroll: ScrollContainer
-var _reward_vb: VBoxContainer
-var _reward_title := Label.new()
-var _reward_loot := HBoxContainer.new()
-var _reward_height_cap := 600.0
-var _reward_cards_box: VBoxContainer
 var _summary_panel: PanelContainer
 var _summary_title_lbl: Label
 var _summary_body_lbl: Label
@@ -40,56 +35,9 @@ func build(parent: Control, rules: Dictionary, on_confirm_summary: Callable) -> 
 	_build_help(parent, rules)
 
 func _build_reward(parent: Control) -> void:
-	reward_overlay = ColorRect.new()
-	reward_overlay.visible = false
-	TransitionDirector.setup_blur_backdrop(reward_overlay, Color(0.05, 0.08, 0.16, 0.58))
-	reward_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	parent.add_child(reward_overlay)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	reward_overlay.add_child(center)
-
-	_reward_panel = PanelContainer.new()
-	_reward_panel.custom_minimum_size = Vector2(784, 0)
-	_reward_panel.add_theme_stylebox_override("panel", ThemeFactory.make_print_box(ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_INK, 2, 16, 7))
-	center.add_child(_reward_panel)
-
-	_reward_scroll = ScrollContainer.new()
-	_reward_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_reward_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_reward_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_reward_panel.add_child(_reward_scroll)
-
-	_reward_vb = VBoxContainer.new()
-	_reward_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_reward_vb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_reward_vb.add_theme_constant_override("separation", 12)
-	_reward_vb.resized.connect(_fit_reward)
-	_reward_scroll.add_child(_reward_vb)
-	var vb := _reward_vb
-
-	_reward_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ThemeFactory.heading(_reward_title, 19)
-	_reward_title.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
-	_reward_title.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_KLEIN, ThemeFactory.COL_INK, 0, 0, 9))
-	vb.add_child(_reward_title)
-
-	var loot := PanelContainer.new()
-	loot.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_OCHRE_BG, ThemeFactory.COL_OCHRE, 0, 0, 8))
-	vb.add_child(loot)
-	_reward_loot.alignment = BoxContainer.ALIGNMENT_CENTER
-	_reward_loot.add_theme_constant_override("separation", 10)
-	loot.add_child(_reward_loot)
-	var choice := Label.new()
-	choice.text = "另选 1 件组件，一同收入暂存    /    金点为推荐位"
-	choice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	choice.add_theme_font_size_override("font_size", 16)
-	vb.add_child(choice)
-
-	_reward_cards_box = VBoxContainer.new()
-	_reward_cards_box.add_theme_constant_override("separation", 12)
-	vb.add_child(_reward_cards_box)
+	reward_view = ArsenalOverlay.new()
+	reward_overlay = reward_view
+	parent.add_child(reward_view)
 
 func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	summary_overlay = ColorRect.new()
@@ -261,22 +209,22 @@ func _show_help_page(index: int) -> void:
 func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 	_viewport_size = viewport_size
 	_insets = insets
-	if _reward_panel == null:
+	if reward_view != null:
+		reward_view.set_viewport_metrics(viewport_size, insets)
+	if _summary_panel == null:
 		return
 	var avail_w := maxf(300.0, viewport_size.x - float(insets.get("left", 0)) - float(insets.get("right", 0)) - 20.0)
 	var avail_h := maxf(360.0, viewport_size.y - float(insets.get("top", 0)) - float(insets.get("bottom", 0)) - 28.0)
-	_reward_panel.custom_minimum_size.x = minf(784.0, avail_w)
-	for card in _reward_cards_box.get_children():
-		card.custom_minimum_size.y = 142.0 if avail_w < 680.0 else 110.0
 	_summary_panel.custom_minimum_size.x = minf(580.0, avail_w)
 	_help_panel.custom_minimum_size.x = minf(720.0, avail_w)
-	var max_scroll := maxf(240.0, avail_h - 44.0)
-	_reward_height_cap = max_scroll
-	_fit_reward()
 	_help_scroll.custom_minimum_size.y = minf(374.0 if avail_w < 640.0 else 292.0, avail_h - 235.0)
-	_reward_panel.reset_size()
 	_summary_panel.reset_size()
 	_help_panel.reset_size()
+
+
+func set_reduced_motion(reduced: bool) -> void:
+	if reward_view != null:
+		reward_view.reduced_motion = reduced
 
 func open_help(combat_speed: int = 0, returning := false) -> void:
 	var context := "归航" if returning else "交战"
@@ -290,59 +238,19 @@ func close_help() -> void:
 	TransitionDirector.set_modal_open(help_overlay, false, null, null, false, true)
 
 func hide_battle_modals_instant() -> void:
+	if reward_view != null:
+		reward_view.hide_instant()
 	TransitionDirector.set_modal_open(reward_overlay, false, null, null, true)
 	TransitionDirector.set_modal_open(summary_overlay, false, null, null, true)
 
 func refresh_reward(
 		reward_event: Dictionary, snapshot: Dictionary,
 		module_map: Dictionary, relic_map: Dictionary,
-		icon_provider: Callable, on_pick_offer: Callable) -> void:
-	for child in _reward_cards_box.get_children():
-		_reward_cards_box.remove_child(child)
-		child.queue_free()
-
-	var dropped: Array = reward_event.get("dropped_relic_templates", snapshot.get("pending_relic_templates", []))
-	var offers: Array = reward_event.get("module_offers", snapshot.get("pending_offers", []))
-	for child in _reward_loot.get_children():
-		_reward_loot.remove_child(child)
-		child.queue_free()
-	var status := Label.new()
-	status.text = "已获奇物 %d 件\n上阵后才能带出" % dropped.size()
-	status.add_theme_color_override("font_color", Color("654d19"))
-	status.add_theme_font_size_override("font_size", 14)
-	_reward_loot.add_child(status)
-	for rid in dropped:
-		var icon := TextureRect.new()
-		icon.texture = icon_provider.call(rid)
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.custom_minimum_size = Vector2(38, 38)
-		_reward_loot.add_child(icon)
-		var caption := Label.new()
-		caption.text = str(relic_map[rid].name)
-		caption.add_theme_font_size_override("font_size", 16)
-		_reward_loot.add_child(caption)
+		_icon_provider: Callable, on_pick_offer: Callable) -> void:
 	Guide.record_wave(snapshot)
-	var active := Guide.active(snapshot)
-	var forecast: Dictionary = snapshot.get("forecast", {})
-	_reward_title.text = "第 %d 波守住了    /    %s" % [snapshot.completed_waves, " + ".join(active) if not active.is_empty() else "未形成连携"]
-	_reward_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_reward_scroll.scroll_vertical = 0
-
-	for i in range(offers.size()):
-		var mid := int(offers[i])
-		var btn := BenchTrayPanel.make_specimen_card({"kind": "MODULE", "template_id": mid}, i, false, module_map, relic_map, icon_provider)
-		Guide.decorate(btn, forecast.get("offers", {}).get(mid, {}), true, snapshot, module_map)
-		var offer_idx := i
-		btn.pressed.connect(func() -> void:
-			if on_pick_offer.is_valid():
-				on_pick_offer.call(offer_idx)
-		)
-		_reward_cards_box.add_child(btn)
+	if reward_view != null:
+		reward_view.present_reward(reward_event, snapshot, module_map, relic_map, on_pick_offer)
 	set_viewport_metrics(_viewport_size, _insets)
-
-func _fit_reward() -> void:
-	_reward_scroll.custom_minimum_size.y = minf(_reward_vb.get_combined_minimum_size().y + 4.0, _reward_height_cap)
 
 func show_receipt(receipt: Dictionary, reduced: bool, icons: Callable) -> void:
 	# A saved receipt never replays the arrival.

@@ -200,9 +200,8 @@ func _exercise_ui() -> bool:
 		return false
 	if not _assert_ok(audio._bgm_mode == "battle", "Reward should keep battle music"):
 		return false
-
-	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
-	await process_frame
+	if not await _exercise_reward(main):
+		return false
 	if not _assert_ok(str(main._last_snapshot.get("phase", "")) == "PREP" and not main._reward_overlay.visible, "Expected return to PREP after picking reward"):
 		return false
 
@@ -393,4 +392,51 @@ func _exercise_cards(main: Control) -> bool:
 	if not _check_rects(main, [main._combat_stage, main._grid_board, main._overload, main._directives, main._layout_refs["hud_stack"]], "LANDSCAPE_844x390"):
 		return false
 	print("[SMOKE_CARDS PASS] 4-slot rail, 0.15x<=3.0s, cast VFX, int lane pick, PC/Portrait/Landscape zero overflow.")
+	return true
+
+
+func _exercise_reward(main: Control) -> bool:
+	var rv: ColorRect = main._overlays.reward_view
+	if not _assert_ok(rv != null and rv.is_modal_active(), "ArsenalRequisitionOverlay must be active in REWARD_PICK"):
+		return false
+	var cards: Array = rv.get_cards()
+	if not _assert_ok(cards.size() == 3, "Expected 3 WeaponOfferCards"):
+		return false
+	var has_dps_hint := false
+	for wc in cards:
+		if not _assert_ok(wc.visible and wc.get_weapon_texture() != null and wc.get_diagram() != null and not wc.get_stat_text().is_empty(), "WeaponOfferCard missing 3D render/diagram/stats"):
+			return false
+		if wc.get_recommendation_text().contains("DPS") or wc.get_recommendation_text().contains("精炼") or wc.get_recommendation_text().contains("暂存"):
+			has_dps_hint = true
+	if not _assert_ok(has_dps_hint, "WeaponOfferCards missing forecast recommendation text"):
+		return false
+	var dropped: Array = rv.get_dropped_relics()
+	if not _assert_ok(not dropped.is_empty() and rv.get_relic_texture(int(dropped[0])) != null, "Expected 3D Blender relic drop texture in top banner"):
+		return false
+	for cfg in [[Vector2(1280, 720), {"portrait": false}, "REW_PC"], [Vector2(540, 1168), {"top": 62, "bottom": 42, "portrait": true}, "REW_P540"],
+			[Vector2(390, 844), {"portrait": true}, "REW_P390"], [Vector2(844, 390), {"portrait": false}, "REW_L844"]]:
+		main.size = cfg[0]; main._responsive.apply(cfg[1], cfg[0]); await process_frame
+		var lay: Dictionary = rv.get_layout(); var bounds := Rect2(Vector2.ZERO, cfg[0])
+		var boxes: Array[Rect2] = [lay["hdr_rect"], lay["foot_rect"]]
+		for sr in lay["slots"]:
+			boxes.append(sr)
+		for i in boxes.size():
+			if not _assert_ok(bounds.encloses(boxes[i]), "%s clipped %s in %s" % [cfg[2], boxes[i], bounds]):
+				return false
+			for j in range(i + 1, boxes.size()):
+				if not _assert_ok(not boxes[i].intersects(boxes[j]), "%s overlap %s vs %s" % [cfg[2], boxes[i], boxes[j]]):
+					return false
+		for wc in cards:
+			var dg: Control = wc.get_diagram()
+			if not _assert_ok(Rect2(Vector2.ZERO, wc.size).encloses(dg.get_rect()), "%s RewardDiagram overflows card %s vs %s" % [cfg[2], dg.get_rect(), wc.size]):
+				return false
+	if not _assert_ok(rv._vfx_front.z_index >= 10, "VfxFront/tooltip layer must float above WeaponOfferCards"):
+		return false
+	main.size = Vector2(1280, 720); main._responsive.apply({"portrait": false}, main.size); await process_frame
+	var seq_before := int(main._sim.last_seq)
+	rv.pick_offer(0)
+	await process_frame
+	if not _assert_ok(int(main._sim.last_seq) == seq_before + 1 and str(main._last_snapshot.get("phase", "")) == "PREP", "WeaponOfferCard claim must dispatch CMD_PICK_REWARD"):
+		return false
+	print("[SMOKE_REWARD PASS] 3 WeaponOfferCards, 3D relics, RewardDiagram+DPS hint, claim CMD_PICK_REWARD, PC/Portrait/Landscape zero overflow.")
 	return true

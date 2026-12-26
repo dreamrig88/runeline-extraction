@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M7; last_updated=2026-12-26 -->
+<!-- state-meta: current_milestone=M8; last_updated=2026-12-27 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -6,11 +6,17 @@
 
 ## 1. 当前所处位置
 
-- **当前里程碑**：**`M7` — 策令征调 × 三阶稀有度 × 鹰角重工卡面美术升级**（已验收通过 · 分支 `feat/m7-directive-draft`，详见 `docs/ROADMAP.md`）
+- **当前里程碑**：**`M8` — 战后武装征调 · Arsenal Requisition**（已验收通过 · 分支 `feat/m8-arsenal-requisition`，详见 `docs/ROADMAP.md`）
 - **当前游戏基线**：Phase 2A / `contract_version = 2.4.0` / `data_version = 2.4.0` / `save_version = 3` / Godot 4.7.2
 - **当前阻塞项**：无（`None`）
 
 ## 2. 最近已完成事项
+
+- **2026-12-27（M8「战后武装征调 · Arsenal Requisition」3D 武装/奇物 + AE 开仓动效 + 军械征调 UI 集成与终审通过 · 5 人 Swarm · 分支 `feat/m8-arsenal-requisition`）**　纯表现层升级（零侵入 `sim/`、`data/`、`contracts/`、`SaveV3` 及 4 张锁定原画），未推 `gh-pages`、未合并 `main`：
+  - **Blender 5.3.0 3D 资产（`m8-blender-mods` & `m8-blender-relics`）**：烘焙 `assets/modules/module_back.png` 与 16 枚 3D 武装模块 PNG（`mod_200001..200206.png`，1.40 MB）及 8 枚 3D 奇物 PNG（`assets/relics/relic_300001..300008.png`，351.2 KB），全部 `edge_a=0`。
+  - **AE 2024 16bpc 开仓/奇物特效（`m8-ae-reward`，1.72 MB）**：烘焙 `assets/vfx/reward/ae_reward_armory_cutin`（18f 双开激光闸门）与 `ae_reward_loot_drop`（16f 香槟金奇物铃光爆发），全帧 `crackle=0`。
+  - **武装标本卡与战后征调界面（`m8-ui`）**：新增 `ui/WeaponOfferCard.gd`、`ui/ArsenalRequisitionOverlay.gd`、`ui/ArsenalRequisitionChrome.gd`，复用 M7 三阶牌框/印章/`card_foil_rarity.gdshader`/翻牌与施放爆裂序列，重构 `ui/BattleOverlays.gd` 替换旧白底奖励弹窗，接入 `RewardDiagram` 深暗模式、顶部 3D 奇物轨与浮窗提示、可跳过开仓→发牌→3D 翻牌演出、2.5D 倾斜悬停、Cubic Bézier 飞入暂存栏与未选 Voronoi 碎裂消融、PC/竖屏二上一下/横屏全适配；登记全部 29 项新资产至 `assets/ASSET_MANIFEST.json` 并扩充 `tools/smoke_ui.gd` `SMOKE_REWARD`。
+  - **独立验收（`m8-qa` 二审 PASS · 0 阻断 0 遗留）**：修复首轮检出的 3 项阻断与 3 项细节（`RewardDiagram` 严格居中入框、`估值` 零截断与 `540×1168` 顶栏均衡、`_vfx_front.z_index=10` 奇物浮窗与激光置顶、领取爆裂增强）；通过 **23/23** Python 单测、**9/9** `check_project.py`（**105/105** Godot 单测 + `SMOKE_REWARD` 等全部 7 项冒烟零警告）、RTX 5060 `gl_compatibility` 四视口 10 帧终审，并导出本地预览 `build/m8-preview/`（`40.1 MB` `.pck`）。
 
 - **2026-12-26（M7「策令征调 × 三阶稀有度 × 鹰角重工卡面美术升级」全链路交付与独立验收 · 6 人 Swarm · 分支 `feat/m7-directive-draft`）**　按制作人拍板（每波 2 次 3 选 1 征调存入 4 格手牌轨、白/紫/金三阶稀有度与大胆新机制、Blender 5.3.0 + AE 2024 军火库 × 鹰角重工美学），由 `m7-art-scout` / `m7-design` / `m7-blender` / `m7-ae-vfx` / `m7-sim` / `m7-ui` / `m7-qa` 协同完成并导出本地预览包 `build/m7-preview/`（未推 `gh-pages`、未合并 `main`、4 张锁定原画 SHA-256 零触碰）：
   - **参考与 CC0 军火库（`m7-art-scout`）**：整理 `E:\AntigravityDownloads\runeline-m7-assets\art_direction.md` 与 6 套 ambientCG CC0 1K PBR（`Metal059A/048A/009/051A`、`Foil002`、`Ice003`）+ 512px 派生图/棱镜 LUT。

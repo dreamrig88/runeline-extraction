@@ -404,6 +404,7 @@ func _sync_preferences() -> void:
 	_title_intro.reduced_motion = _hub.reduced_motion
 	_hub_view.reduced_motion = _hub.reduced_motion
 	_draft_overlay.reduced_motion = _hub.reduced_motion
+	_overlays.set_reduced_motion(_hub.reduced_motion)
 	_hub_view.encore.visible = not _hub.reduced_motion
 	if _last_snapshot.get("phase") == "COMBAT":
 		_combat_stage.set_presentation(1 if _last_snapshot.extraction_active else _combat_speed, _hub.reduced_motion)

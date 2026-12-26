@@ -75,3 +75,13 @@
 - **M7-2 确定性征调与三阶机制内核**：`sim/` 升级征调状态机（征调期间确定性暂停 `DRAFT_ACTIVE`、跨波 4 格手牌持久化与满手替换）、实现 `ECHO_SPLIT`/`HEAT_CONVERT`/`KEEP_REDLINE_NEXT`/`PHANTOM_LINK`/`ON_KILL_PULSE`/`CRIT_RATE_ADD`/`REFINE_BOOST`/`APEX_D2_MULT`/`CRIT_ALL`/`ARMOR_IGNORE`/`FUNNEL_ALL`/`STASIS_RECORD`/`HEAT_LOCK`/`DOUBLE_NEXT_CARD` 及 `2.2.0`/`2.3.0` SaveV3 向后兼容，补全 `tests/test_cards.gd` 与蒙特卡洛回归。
 - **M7-3 Blender 3D 牌面、AE 2024 三阶动效与征调 UI**：Blender 5.3 烘焙三阶金属/水晶牌框、牌背、3 枚稀有度徽印与 15 枚 3D 徽章；AE 2024 烘焙白/紫/金三阶征调揭牌、入轨与释放视觉序列；`ui/` 落地征调三选一弹窗、4 格跨波底轨、单体拖拽瞄准高亮、`ASTRAL_BUS` 全阵金线与 `STASIS_SHATTER` 时停碎裂表现。
 - **出关 DoD**：Python 治守测全绿 + `check_project.py` 九道门禁全绿（含 M7 确定性单测与 `SMOKE_CARDS`）+ 蒙特卡洛回归零异常 + RTX 5060 PC/竖屏实机征调翻牌与三阶释放逐帧目检通过。
+
+---
+
+## M8: 战后武装征调 · Arsenal Requisition（当前里程碑）
+
+- **核心定位**：纯表现层升级（零侵入 `sim/`、`data/`、`contracts/`、`SaveV3`，保留 v2.4.0 冻结契约与确定性仿真），将战后三选一模块与奇物掉落界面重构为与 M7 策令征调美学一脉相承的 **鹰角重工黑曜石军械库武装征调（Arsenal Requisition）**。
+- **M8-1 Blender 5.3 3D 武装与奇物图鉴资产**：烘焙 `assets/modules/module_back.png` 军械库封存甲板与全部 16 枚 3D 武装模块立体模型（`mod_200001..200206.png`），以及全部 8 枚 3D 奇物立体模型（`assets/relics/relic_300001..300008.png`），统一登记 `assets/ASSET_MANIFEST.json`。
+- **M8-2 AE 2024 16bpc 开仓与奇物入库动效**：烘焙 `assets/vfx/reward/ae_reward_armory_cutin`（双开拉丝钢激光军械库闸门）与 `ae_reward_loot_drop`（香槟金八角奇物入库铃光爆发），复现 M7 紫/金翻牌与施放爆裂序列零重复烘焙。
+- **M8-3 武装标本卡与战后军械征调 UI**：新增 `ui/WeaponOfferCard.gd`（复用 M7 牌框/印章/`card_foil_rarity.gdshader`、纯表现三阶素制/精工/重器分级、整数属性条、内嵌 `RewardDiagram` 与模拟 DPS/精炼增量徽章）与 `ui/ArsenalRequisitionOverlay.gd` + `ArsenalRequisitionChrome.gd`（顶部已获奇物 3D 掉落轨与浮窗提示、可跳过开仓→发牌→3D 翻牌演出、2.5D 倾斜悬停、Cubic Bézier 飞入暂存栏与未选 Voronoi 碎裂消融、PC/竖屏二上一下/横屏全适配），同步扩充 `tools/smoke_ui.gd` 的 `SMOKE_REWARD` 冒烟门禁。
+- **出关 DoD**：Python 治守测全绿 + `check_project.py` 九道门禁全绿（含 `105/105` 单测与 `SMOKE_REWARD`）+ RTX 5060 PC/竖屏/横屏实机军械征调逐帧视觉验收通过。
