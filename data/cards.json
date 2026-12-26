@@ -1,0 +1,264 @@
+{
+  "data_version": "2.3.0",
+  "card_rules": {
+    "id": 600002,
+    "domain": "cs",
+    "unlock_wave": 2,
+    "hand_max": 3,
+    "preview_slots": 1,
+    "opening_hand": 3,
+    "draw_cool_milli": 300,
+    "draw_cool_milli_extraction": 150,
+    "idle_cool_per_tick": 1,
+    "max_copies_per_card": 2,
+    "recycle_heat_milli": 150,
+    "recycle_cooldown_ticks": 60,
+    "card_gcd_ticks": 20,
+    "surge_cap_milli": 2250,
+    "redline_heat_milli": 550,
+    "vent_min_heat_milli": 150,
+    "aim_time_scale_milli": 150,
+    "aim_max_real_ms": 3000
+  },
+  "cards": [
+    {
+      "id": 700001,
+      "code": "VENT_PURGE",
+      "name": "导流泄压",
+      "short_name": "泄压",
+      "tag": "泄280热·前排缓速",
+      "glyph": "vent",
+      "category": "HEAT_DAG",
+      "domain": "cs",
+      "deprecated": false,
+      "source_template_ids": [200001, 200103],
+      "target_type": "SOURCE",
+      "scope": "LANE_WINDOW",
+      "heat_delta_milli": -280,
+      "redline_heat_delta_milli": -360,
+      "wall_cost": 0,
+      "duration_ticks": 50,
+      "redline_duration_ticks": 60,
+      "max_plays_per_wave": 0,
+      "finale_allowed": true,
+      "effects": [
+        { "kind": "SLOW_ZONE", "value_milli": 300, "param": 2500 }
+      ],
+      "redline_effects": [
+        { "kind": "SLOW_ZONE", "value_milli": 450, "param": 2500 }
+      ],
+      "desc": "排出热量并向城门前 2500 廊道释放缓速霜雾（红区泄压与减速强化）；泄压热量不计入抽牌散热。"
+    },
+    {
+      "id": 700002,
+      "code": "RELAY_PULSE",
+      "name": "星跃脉冲",
+      "short_name": "跃迁",
+      "tag": "支路瞬装·全速+25%",
+      "glyph": "pulse",
+      "category": "HEAT_DAG",
+      "domain": "cs",
+      "deprecated": false,
+      "source_template_ids": [200002, 200203],
+      "target_type": "SOURCE",
+      "scope": "BRANCH",
+      "heat_delta_milli": 220,
+      "redline_heat_delta_milli": 220,
+      "wall_cost": 0,
+      "duration_ticks": 75,
+      "redline_duration_ticks": 75,
+      "max_plays_per_wave": 0,
+      "finale_allowed": true,
+      "effects": [
+        { "kind": "RELOAD_NOW", "value_milli": 0, "param": 0 },
+        { "kind": "HASTE", "value_milli": 250, "param": 0 }
+      ],
+      "redline_effects": [
+        { "kind": "RELOAD_NOW", "value_milli": 0, "param": 0 },
+        { "kind": "HASTE", "value_milli": 350, "param": 0 }
+      ],
+      "desc": "令源格所在通电支路的全部炮台立即装填并获得 +25% 急速（红区提升至 +35%）。"
+    },
+    {
+      "id": 700003,
+      "code": "OVERCLOCK_BURST",
+      "name": "超频连射",
+      "short_name": "超频",
+      "tag": "邻炮瞬装·攻速+35%",
+      "glyph": "overclock",
+      "category": "HEAT_DAG",
+      "domain": "cs",
+      "deprecated": false,
+      "source_template_ids": [200102],
+      "target_type": "SOURCE",
+      "scope": "ADJ",
+      "heat_delta_milli": 260,
+      "redline_heat_delta_milli": 260,
+      "wall_cost": 0,
+      "duration_ticks": 60,
+      "redline_duration_ticks": 60,
+      "max_plays_per_wave": 0,
+      "finale_allowed": true,
+      "effects": [
+        { "kind": "RELOAD_NOW", "value_milli": 0, "param": 0 },
+        { "kind": "HASTE", "value_milli": 350, "param": 0 }
+      ],
+      "redline_effects": [
+        { "kind": "RELOAD_NOW", "value_milli": 0, "param": 0 },
+        { "kind": "HASTE", "value_milli": 350, "param": 0 },
+        { "kind": "D2_MULT", "value_milli": 200, "param": 0 }
+      ],
+      "desc": "令源格及正交四邻炮台立即装填并获得 +35% 攻速（红区额外附加 +20% 爆发增伤）。"
+    },
+    {
+      "id": 700101,
+      "code": "FOCUS_MARK",
+      "name": "集火令",
+      "short_name": "集火",
+      "tag": "支路锁敌·增伤15%",
+      "glyph": "mark",
+      "category": "TURRET",
+      "domain": "cs",
+      "deprecated": false,
+      "source_template_ids": [200201, 200205],
+      "target_type": "ENEMY",
+      "scope": "BRANCH",
+      "heat_delta_milli": 180,
+      "redline_heat_delta_milli": 180,
+      "wall_cost": 0,
+      "duration_ticks": 80,
+      "redline_duration_ticks": 80,
+      "max_plays_per_wave": 0,
+      "finale_allowed": true,
+      "effects": [
+        { "kind": "RETARGET_MARK", "value_milli": 0, "param": 0 },
+        { "kind": "D2_MULT", "value_milli": 150, "param": 0 }
+      ],
+      "redline_effects": [
+        { "kind": "RETARGET_MARK", "value_milli": 0, "param": 0 },
+        { "kind": "D2_MULT", "value_milli": 150, "param": 0 },
+        { "kind": "CRIT_FORCE_NEXT", "value_milli": 0, "param": 0 }
+      ],
+      "desc": "标记选定敌人，令所在支路炮台强制集火并获得 +15% 爆发增伤（红区附加下发必暴）。"
+    },
+    {
+      "id": 700102,
+      "code": "PIERCE_VOLLEY",
+      "name": "穿甲齐射",
+      "short_name": "穿甲",
+      "tag": "邻炮穿甲+35%·必暴",
+      "glyph": "pierce",
+      "category": "TURRET",
+      "domain": "cs",
+      "deprecated": false,
+      "source_template_ids": [200104, 200105],
+      "target_type": "SOURCE",
+      "scope": "ADJ",
+      "heat_delta_milli": 220,
+      "redline_heat_delta_milli": 220,
+      "wall_cost": 0,
+      "duration_ticks": 70,
+      "redline_duration_ticks": 70,
+      "max_plays_per_wave": 0,
+      "finale_allowed": true,
+      "effects": [
+        { "kind": "ARMOR_PEN_ADD", "value_milli": 350, "param": 0 },
+        { "kind": "CRIT_FORCE_NEXT", "value_milli": 0, "param": 0 }
+      ],
+      "redline_effects": [
+        { "kind": "ARMOR_PEN_ADD", "value_milli": 450, "param": 0 },
+        { "kind": "CRIT_FORCE_NEXT", "value_milli": 0, "param": 0 },
+        { "kind": "RELOAD_NOW", "value_milli": 0, "param": 0 }
+      ],
+      "desc": "赋予源格及四邻炮台 +35% 穿甲与下发必暴（红区提升至 +45% 穿甲并立即装填）。"
+    },
+    {
+      "id": 700103,
+      "code": "PRISM_REFRACT",
+      "name": "棱镜折射",
+      "short_name": "折射",
+      "tag": "邻炮分裂目标+1",
+      "glyph": "refract",
+      "category": "TURRET",
+      "domain": "cs",
+      "deprecated": false,
+      "source_template_ids": [200101, 200202, 200206],
+      "target_type": "SOURCE",
+      "scope": "ADJ",
+      "heat_delta_milli": 220,
+      "redline_heat_delta_milli": 220,
+      "wall_cost": 0,
+      "duration_ticks": 60,
+      "redline_duration_ticks": 60,
+      "max_plays_per_wave": 0,
+      "finale_allowed": true,
+      "effects": [
+        { "kind": "SPLASH_ADD", "value_milli": 0, "param": 1 }
+      ],
+      "redline_effects": [
+        { "kind": "SPLASH_ADD", "value_milli": 0, "param": 2 },
+        { "kind": "RELOAD_NOW", "value_milli": 0, "param": 0 }
+      ],
+      "desc": "令源格及四邻炮台单次齐射目标数 +1（红区提升至 +2 并立即装填）。"
+    },
+    {
+      "id": 700201,
+      "code": "CRYO_SURGE",
+      "name": "寒潮急冻",
+      "short_name": "急冻",
+      "tag": "泄200热·强减速50%",
+      "glyph": "cryo",
+      "category": "FIELD",
+      "domain": "cs",
+      "deprecated": false,
+      "source_template_ids": [200106, 200204],
+      "target_type": "ENEMY",
+      "scope": "LANE_WINDOW",
+      "heat_delta_milli": -200,
+      "redline_heat_delta_milli": -200,
+      "wall_cost": 0,
+      "duration_ticks": 70,
+      "redline_duration_ticks": 80,
+      "max_plays_per_wave": 0,
+      "finale_allowed": true,
+      "effects": [
+        { "kind": "SLOW_ZONE", "value_milli": 500, "param": 3500 }
+      ],
+      "redline_effects": [
+        { "kind": "SLOW_ZONE", "value_milli": 600, "param": 4000 }
+      ],
+      "desc": "排出 200 热量，在目标廊道窗口 3500 内施加 50% 强减速（红区窗口 4000、减速 60% 并延长至 80 tick）。"
+    },
+    {
+      "id": 700302,
+      "code": "BLOOD_SURGE",
+      "name": "血祭增幅",
+      "short_name": "血祭",
+      "tag": "献10城血·支路+40%",
+      "glyph": "blood",
+      "category": "RELIC_GAMBIT",
+      "domain": "cs",
+      "deprecated": false,
+      "source_template_ids": [200003, 200107],
+      "target_type": "SOURCE",
+      "scope": "BRANCH",
+      "heat_delta_milli": 150,
+      "redline_heat_delta_milli": 150,
+      "wall_cost": 10,
+      "duration_ticks": 80,
+      "redline_duration_ticks": 80,
+      "max_plays_per_wave": 2,
+      "finale_allowed": true,
+      "effects": [
+        { "kind": "WALL_COST", "value_milli": 0, "param": 10 },
+        { "kind": "D2_MULT", "value_milli": 400, "param": 0 }
+      ],
+      "redline_effects": [
+        { "kind": "WALL_COST", "value_milli": 0, "param": 10 },
+        { "kind": "D2_MULT", "value_milli": 400, "param": 0 },
+        { "kind": "CRIT_FORCE_NEXT", "value_milli": 0, "param": 0 }
+      ],
+      "desc": "献祭 10 点城墙生命（需至少剩余 11 HP，不触发琉璃盏碎裂），赋予支路炮台 +40% 爆发增伤（红区附加下发必暴；每波限 2 次）。"
+    }
+  ]
+}

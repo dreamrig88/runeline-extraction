@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M5; last_updated=2026-12-25 -->
+<!-- state-meta: current_milestone=M6; last_updated=2026-12-26 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -6,11 +6,17 @@
 
 ## 1. 当前所处位置
 
-- **当前里程碑**：**`M5` — 过载阀、撤离窗口与归航战**（暂不上架，详见 `docs/ROADMAP.md`）
-- **当前游戏基线**：Phase 2A / `contract_version = 2.2.0` / `data_version = 2.2.0` / `save_version = 3` / Godot 4.7.2
+- **当前里程碑**：**`M6` — 铭印策令（卡牌 × 塔防融合）**（暂不上架，详见 `docs/ROADMAP.md`）
+- **当前游戏基线**：Phase 2A / `contract_version = 2.3.0` / `data_version = 2.3.0` / `save_version = 3` / Godot 4.7.2
 - **当前阻塞项**：无（`None`）
 
 ## 2. 最近已完成事项
+
+- **2026-12-26（M6「铭印策令 Rune Directives」全链路落地与独立验收 · 4 人 Swarm 交付 · 分支 `feat/m6-rune-directives`）**　按制作人拍板 `AAA` 方案（`1A` W2 首局解锁/老档 W1 解锁、`2A` Pure 8 卡 100% 覆盖 16/16 模块、`3A` `0.15x` 限时 `<=3.0s` 子弹时间），由 `data-contracts` / `sim-core` / `ui-directives` / `qa-verifier` 协同完成并导出本地试玩包（未推 `gh-pages`、未合并 `main`、未动 4 张锁定原画与 `assets/dive/*`/`audio/*`/`project.godot`）：
+  - **配表、契约与校验底座（v2.3.0）**：新增 `data/cards.json`（`card_rules` `600002` 与 `700001..700302` 8 张核心策令，全整数千分位零浮点）；同步升级 6 张数据表与 `contracts/*.schema.json`、`contracts/README.md` 至 `2.3.0`（`save_version=3`，`example.checksum=fnv1a64:f3aace6be9c609fe`）；扩展 `tools/validate_data.py`、`AGENTS.md`（73/150）、`docs/ROADMAP.md` 与本账本。
+  - **纯确定性单池热循环内核（`sim/` · `tests/`）**：新增 `sim/card_hand.gd`（432/450），实现 Option A+ 单池热循环（`cool_acc += min(heat, 2)` / 空转 `+1`，泄压不充能、卡牌永不熔断、`heat >= 550` 红区 `炽` 强化、`recycle_heat=150`、`recycle_cd=60t`、`gcd=20t`、`UNIFIED_2250` 封顶、独立 `card_rng`、`CRIT_FORCE_NEXT` 隔离 `prd_miss_count`、`2.2.0/2.1.0/2.0.0` 回放哈希隔离）；`sim/sim_world.gd` 维持 937/950 零膨胀；`sim/save_validation.gd`（98/450）修复 `2.2.0` SaveV3 `OVERLOAD` 向后兼容；新增 `tests/test_cards.gd`（438/450，8 组测试）。
+  - **档案卡片轨与战术交互 UI（`ui/` · `scenes/`）**：新增 `ui/DirectiveRail.gd`（444/450），采用 `#F4F1EA` 档案纸卡 + `#0E2EFF`/`#2A7FA8` 热量印章 + 朱红 `炽` 红区印 + 断电斜纹回炉 + `NEXT` 预告 + 快捷键 `1/2/3/R/Esc` + `0.15x <= 3.0s` 子弹时间 + 三次贝塞尔源格导引线 + 浮窗提示 + 拒发 Toast；`ui/OverloadRibbon.gd`（307/450）保持 W1 原样并在 W2+ 提供 PC `74px` / 竖屏 `20px` 合并热轨与幽灵热预览、抽牌细槽（归航金条 `2×`）及 `VALVE` 回炉拖放区；`ui/BattleDock.gd`（134/450）、`ui/ResponsiveLayout.gd`（223/450，竖屏战斗 `speed_btn` 移入 `hud_row2` 零压缩）、`ui/CombatStage.gd`（511/520，`pick_enemy_at`、缓速冰带、`焦`/`锁` 准星与释放 VFX，并下移 `锁`/`焦` 印章至 `box.end.y + 3` 避开敌方血条）、`ui/RuneGridBoard.gd`（447/450）、`scenes/Main.gd`（841/850）与 `tools/smoke_ui.gd`（366/450，`SMOKE_CARDS`）。
+  - **验证与本地交付**：`unittest discover` **20/20 OK**；`tools/check_project.py` **9/9 PASS**（**97/97** Godot 单测 + `SMOKE_TOUCH` / `SMOKE_BUILDS` / `SMOKE_M5` / `SMOKE_CARDS` / `SMOKE_UI`）；`--runs 300`（1,500 局对照压测）**PASS all**、`anomaly_seeds=[]`、全部优势不变量 `3/3`；RTX 5060 `gl_compatibility` 11 张实机帧目检通过；已导出本地预览包 `build/m6-preview/win/Runeline.exe` 与 `build/m6-preview/web/index.html`（`30.4 MB` `.pck`）。
 
 - **2026-12-25（M5 修复非 16:9 视口与交接期「封面→主页」割裂错位 · 分支 `feat/m5-tech-ui-vfx`）**　针对制作人在线试玩反馈「切换最后一帧与首页图没接上」，实测定位两项根因并修复：① `ui/IntroFilm.gd` 原用 `PRESET_FULL_RECT` + `expand=true` 将 `1280×720` 视频在非 16:9 浏览器视口强行拉伸（`16:10` 错开 `48px`、`4:3` 错开 `103px`），改为像素级对齐 `HomeParallaxStage._cover_metrics()`（含 `paper_center_y`）并在 `TitleIntroOverlay.gd` 开启 `clip_contents=true` 随窗口 resize 重算；② `HomeScreen.gd` / `HomeParallaxStage.gd` / `scenes/Main.gd` 新增播片叠化期视差冻结（`stage_frozen` + `lock_rest()` 归零旧鼠标偏移与呼吸），待 `IntroFilm` 完全退场后再平滑解锁。经 RTX 5060 `gl_compatibility` 四比例（`1280×720`、`1024×768`、`1440×900`、`1920×820`）验证 `delta=0.00`、`pointer=(0,0)`、`9/9` 门禁全绿，已同步刷新 `origin/feat/m5-tech-ui-vfx` 与 `origin/gh-pages`。
 

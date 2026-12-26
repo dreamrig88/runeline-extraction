@@ -1,5 +1,5 @@
 {
-  "data_version": "2.2.0",
+  "data_version": "2.3.0",
   "relics": [
     {
       "id": 300001, "code": "UNCARVED_JADE", "name": "未铭刻古玉", "domain": "cs", "currency_id": 100001,

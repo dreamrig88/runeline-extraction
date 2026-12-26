@@ -63,6 +63,7 @@ var _bp_load_btns: Array[Button] = []
 var _grid_board: RuneGridBoard
 var _dock := preload("res://ui/BattleDock.gd").new()
 var _overload := preload("res://ui/OverloadRibbon.gd").new()
+var _directives := preload("res://ui/DirectiveRail.gd").new()
 var _inspector_lbl: Label
 var _insure_btn: Button
 var _remove_btn: Button
@@ -100,6 +101,7 @@ func _load_ssot_data() -> void:
 		"relics": PlatformAdapter.load_json_resource("res://data/relics.json"),
 		"waves": PlatformAdapter.load_json_resource("res://data/waves.json"),
 		"meta_upgrades": PlatformAdapter.load_json_resource("res://data/meta_upgrades.json"),
+		"cards": PlatformAdapter.load_json_resource("res://data/cards.json"),
 	}
 	for m in _data["modules"].get("modules", []):
 		_module_map[int(m["id"])] = m
@@ -180,6 +182,7 @@ func _handle_events(events: Array) -> void:
 			break
 	_combat_stage.apply_events(events)
 	_grid_board.notify_sim_events(events)
+	_directives.handle_sim_events(events)
 	var need_persist := false
 	for evt in events:
 		var etype: String = str(evt.get("type", ""))
@@ -188,7 +191,10 @@ func _handle_events(events: Array) -> void:
 		match etype:
 			"EVT_COMMAND_REJECTED":
 				AudioManager.play_sfx("sfx_invalid")
-				if not _overload.handle_rejection(p):
+				var cmsg := _directives.handle_rejection(p)
+				if not cmsg.is_empty():
+					_show_toast(cmsg, 2.2)
+				elif not _overload.handle_rejection(p):
 					_show_toast(str(p.get("detail", p.get("code", "操作被拒绝"))), 2.2)
 			"EVT_GRID_RECOMPUTED":
 				_last_links = p.get("links", [])
@@ -249,7 +255,9 @@ func _process(delta: float) -> void:
 		return
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
 		_tutorial_ctrl.tick_combat(delta)
-		_tick_accum += delta * (1.0 if _last_snapshot.extraction_active else float(_combat_speed))
+		_directives.step_aim(delta)
+		var rate := _directives.aim_time_scale() if _directives.is_bullet_time_active() else (1.0 if _last_snapshot.extraction_active else float(_combat_speed))
+		_tick_accum += delta * rate
 		var steps := 0
 		while _tick_accum >= TICK_DURATION and steps < 4:
 			_tick_accum -= TICK_DURATION
@@ -286,6 +294,7 @@ func _build_ui_tree() -> void:
 		_battle_view.process_mode = Node.PROCESS_MODE_DISABLED if _help_overlay.visible else Node.PROCESS_MODE_INHERIT
 		if _help_overlay.visible:
 			_grid_board._pointer.cancel()
+			_directives.cancel_aim()
 	)
 
 	_toast_lbl = Label.new()
@@ -657,7 +666,9 @@ func _build_battle_view() -> void:
 	insp_row.add_child(_remove_btn)
 
 	_battle_view.add_child(_dock)
-	_dock.build(_overload, _speed_btn)
+	_directives.configure(_data["cards"], _data["rules"], _data["modules"], _grid_board, _combat_stage, _overload)
+	_directives.card_played.connect(func(p: Dictionary) -> void: _dispatch_write("CMD_PLAY_CARD", p))
+	_dock.build(_overload, _directives, _speed_btn)
 	_bench_hint_lbl = _dock.hint
 	_bench_scroll = _dock.scroll
 	_bench_box = _dock.bench
@@ -681,7 +692,7 @@ func _build_battle_view() -> void:
 		"telemetry": _telemetry_lbl, "speed_btn": _speed_btn, "mute_btn": _mute_btn, "tut_btn": tut_btn, "help_btn": hbtn,
 		"stage_split": stage_split, "combat_frame": combat_frame, "grid_panel": grid_panel, "bp_tag": bp_tag,
 		"bp_save_btns": _bp_save_btns, "bp_load_btns": _bp_load_btns, "grid_board": _grid_board, "inspector_lbl": _inspector_lbl,
-		"insure_btn": _insure_btn, "remove_btn": _remove_btn, "dock_box": _dock.prep, "act_row": _dock.actions, "inspector": insp_box,
+		"insure_btn": _insure_btn, "remove_btn": _remove_btn, "dock": _dock, "dock_box": _dock.prep, "act_row": _dock.actions, "inspector": insp_box,
 		"bench_scroll": _bench_scroll, "extract_btn": _extract_btn, "start_wave_btn": _start_wave_btn}
 
 func _refresh_all_views() -> void:
@@ -726,8 +737,9 @@ func _refresh_battle_view(phase: String) -> void:
 		_combat_stage.sync_enemies_from_snapshot(_last_snapshot.get("enemies", []))
 	_grid_board.set_editable(is_prep)
 	_grid_board.update_from_snapshot(_last_snapshot, _last_links)
+	_directives.sync(_last_snapshot)
 	_dock.sync(_last_snapshot)
-	_responsive.set_combat(phase == "COMBAT")
+	_responsive.set_combat(phase == "COMBAT", bool(_last_snapshot.get("cards_unlocked", false)))
 	_render_normal_telemetry()
 	_refresh_inspector_bar()
 	if phase != "COMBAT":
@@ -811,6 +823,9 @@ func _on_android_back() -> void:
 		_archive_overlay.dismiss()
 	elif TransitionDirector.is_modal_open(_settings_overlay):
 		_settings_overlay.dismiss()
+	elif _directives.is_aiming():
+		AudioManager.play_ui_close()
+		_directives.cancel_aim()
 	elif str(_last_snapshot.get("phase", "")) == "PREP":
 		_selected_bench_id = -1
 		_selected_grid_cell = -1

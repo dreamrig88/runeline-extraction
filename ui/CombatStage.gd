@@ -35,6 +35,9 @@ var _anim_time: float = 0.0
 var _wave_banner: String = ""
 var _in_combat: bool = false
 var _lane_length_milli: int = 10000
+var _active_card_fx: Array = []
+var _aim_enemy_uid: int = 0; var _aim_lane_milli: int = -1; var _aim_band_milli: int = 0
+var _aim_gate_band: bool = false; var _aim_redline: bool = false
 
 const SPAWN_X_RATIO := 0.91
 const GATE_FACE_RATIO := 0.155
@@ -104,6 +107,8 @@ func reset_stage() -> void:
 	_hitstop_cooldown = 0.0
 	_hitstop_peak = 0.0
 	_current_shake = Vector2.ZERO
+	_active_card_fx.clear()
+	_aim_enemy_uid = 0; _aim_lane_milli = -1; _aim_band_milli = 0
 	queue_redraw()
 
 func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
@@ -119,10 +124,26 @@ func _pick_lane_y(eid: int, uid: int, is_elite: bool) -> float:
 
 func sync_links(links: Array, snapshot: Dictionary) -> void:
 	ascent.sync(snapshot)
+	_active_card_fx = snapshot.get("cards_active_fx", []) as Array
 	_boosts.clear()
 	for link in links:
 		if link.kind == "BUFF_TURRET":
 			_boosts[link.to_cell] = _boosts.get(link.to_cell, 0) + 1
+
+func set_card_aim(enemy_uid: int, lane_milli: int, band_milli := 0, gate_band := false, redline := false) -> void:
+	_aim_enemy_uid = enemy_uid; _aim_lane_milli = lane_milli; _aim_band_milli = band_milli
+	_aim_gate_band = gate_band; _aim_redline = redline
+	queue_redraw()
+
+func pick_enemy_at(global_pos: Vector2) -> Dictionary:
+	if _enemies.is_empty(): return {}
+	var local: Vector2 = get_global_transform_with_canvas().affine_inverse() * global_pos
+	if not Rect2(Vector2.ZERO, size).grow(36.0).has_point(local): return {}
+	var best_uid := 0; var best_d2 := INF
+	for uid_v in _enemies:
+		var uid := int(uid_v); var d2 := _enemy_screen_pos(_enemies[uid]).distance_squared_to(local)
+		if d2 < best_d2 or (is_equal_approx(d2, best_d2) and uid < best_uid): best_d2 = d2; best_uid = uid
+	return {} if best_uid <= 0 else {"enemy_uid": best_uid, "lane_pos_milli": int(_enemies[best_uid]["lane_pos_milli"])}
 
 func preview_branch(cells: Array) -> void:
 	ascent.preview_branch(cells)
@@ -260,6 +281,14 @@ func apply_events(events: Array) -> void:
 				var new_val: int = int(p.get("new_base_value", 0))
 				var new_st: int = int(p.get("new_stacks", 1))
 				_vfx.add_popup(Vector2(size.x * 0.38, size.y * 0.32), "精炼完成 ★%d (估 %d)" % [new_st, new_val], CombatVfxSystem.RELIC, 1.3, 1.25, true)
+			"EVT_CARD_PLAYED":
+				var rl := bool(p.get("redline", false))
+				var col := CombatVfxSystem.THREAT if rl else (CombatVfxSystem.FROST if int(p.get("heat_delta_milli", 0)) < 0 else CombatVfxSystem.ALLY)
+				var pt := Vector2(_lane_x(int(p.get("target_lane_milli", 10000))), size.y * 0.58)
+				var tuid := int(p.get("target_enemy_uid", 0))
+				if tuid > 0 and _enemies.has(tuid): pt = _enemy_screen_pos(_enemies[tuid])
+				_vfx.add_ring(pt, col, 96.0 if rl else 72.0, 0.34, 2.4, rl)
+				_vfx.spawn_burst_dissipation(pt, col, 14 if rl else 9, 130.0, "diamond")
 	queue_redraw()
 
 func _handle_turret_fired(p: Dictionary) -> void:
@@ -401,6 +430,10 @@ func bind_hud_gauge(gauge: Control) -> void:
 		CombatStageRenderer.draw_meter(gauge, Rect2(Vector2.ZERO, gauge.size), _wall_ratio(), _wall_trail, _gate_color())
 	)
 
+func _lane_x(lane_milli: int) -> float:
+	var progress := clampf(float(lane_milli) / float(maxi(1, _lane_length_milli)), 0.0, 1.0)
+	return lerpf(size.x * SPAWN_X_RATIO, size.x * (GATE_FACE_RATIO + 0.15), progress)
+
 func _enemy_screen_pos(e: Dictionary) -> Vector2:
 	var progress := clampf(float(int(e["lane_pos_milli"])) / float(maxi(1, _lane_length_milli)), 0.0, 1.0)
 	var radius := Plates.extent(e) * CombatStageRenderer.stage_scale(size) * 0.48
@@ -409,6 +442,24 @@ func _enemy_screen_pos(e: Dictionary) -> Vector2:
 	if e.boss:
 		lane = maxf(lane, 78 + radius)
 	return Vector2(lerpf(start, size.x * (GATE_FACE_RATIO + 0.15), progress), lane)
+
+func _draw_frost_band(lo_m: int, hi_m: int, preview: bool, rl: bool) -> void:
+	var xa := _lane_x(hi_m); var xb := _lane_x(lo_m)
+	var rect := Rect2(minf(xa, xb), size.y * 0.28, maxf(16.0, absf(xb - xa)), size.y * 0.62)
+	var col := Color("ff6556") if (preview and rl) else CombatVfxSystem.FROST
+	draw_rect(rect, Color(col, 0.14 if preview else 0.19))
+	draw_line(rect.position, Vector2(rect.end.x, rect.position.y), Color(col, 0.85), 1.6)
+	draw_line(Vector2(rect.position.x, rect.end.y), rect.end, Color(col, 0.85), 1.6)
+	var step := maxf(18.0, rect.size.x * 0.14); var x := rect.position.x + fposmod(_anim_time * 22.0, step)
+	while x < rect.end.x:
+		draw_line(Vector2(x, rect.position.y), Vector2(maxf(rect.position.x, x - 14.0), rect.end.y), Color(col, 0.22), 1.0); x += step
+
+func _draw_reticle(pos: Vector2, tag: String, col: Color, r: float) -> void:
+	var box := Rect2(pos - Vector2.ONE * r, Vector2.ONE * r * 2.0)
+	GridJuiceLayer.draw_corner_brackets(_plates, box, maxf(7.0, r * 0.34), col, 2.2)
+	_plates.draw_arc(pos, r * 0.72, _anim_time * 1.6, _anim_time * 1.6 + TAU * 0.75, 24, Color(col, 0.78), 1.4, true)
+	var stamp := Rect2(pos.x - 11.0, box.end.y + 3.0, 22.0, 16.0)
+	_plates.draw_rect(stamp, col); _plates.draw_string(get_theme_default_font(), stamp.position + Vector2(0.0, 12.0), tag, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 11, Color.WHITE)
 
 func _draw() -> void:
 	draw_set_transform(_current_shake + Vector2(size.x, 0), 0.0, Vector2(-1, 1))
@@ -421,6 +472,13 @@ func _draw() -> void:
 	CombatStageRenderer.draw_causeway(self, plate, horizon, sky_frac, 1.0 - GATE_FACE_RATIO)
 	draw_set_transform(_current_shake, 0, Vector2.ONE)
 	ascent.draw_light(self, _anim_time)
+	for fx in _active_card_fx:
+		if int(fx.get("slow_milli", 0)) > 0:
+			_draw_frost_band(int(fx.get("lane_min_milli", 0)), int(fx.get("lane_max_milli", _lane_length_milli)), false, bool(fx.get("redline", false)))
+	if _aim_band_milli > 0 and _aim_lane_milli >= 0:
+		var lo := maxi(0, _lane_length_milli - _aim_band_milli) if _aim_gate_band else maxi(0, _aim_lane_milli - int(_aim_band_milli / 2))
+		var hi := _lane_length_milli if _aim_gate_band else mini(_lane_length_milli, _aim_lane_milli + int(_aim_band_milli / 2))
+		_draw_frost_band(lo, hi, true, _aim_redline)
 	Plates.draw_ground_shadows(self, _enemies, _current_shake)
 	CombatStageRenderer.draw_rift_portal(self, SPAWN_X_RATIO, _anim_time)
 	CombatStageRenderer.draw_fortress_gate(self, {
@@ -441,6 +499,13 @@ func _draw() -> void:
 func _draw_foreground() -> void:
 	_plates.draw_set_transform(_current_shake, 0, Vector2.ONE)
 	_vfx.draw_fx(_plates)
+	for fx in _active_card_fx:
+		var muid := int(fx.get("mark_enemy_uid", 0))
+		if muid > 0 and _enemies.has(muid):
+			_draw_reticle(_enemy_screen_pos(_enemies[muid]), "焦", CombatVfxSystem.THREAT, Plates.extent(_enemies[muid]) * CombatStageRenderer.stage_scale(size) * 0.42)
+	if _aim_enemy_uid > 0 and _enemies.has(_aim_enemy_uid):
+		var col := CombatVfxSystem.THREAT if _aim_redline else ThemeFactory.COL_KLEIN
+		_draw_reticle(_enemy_screen_pos(_enemies[_aim_enemy_uid]), "锁", col, Plates.extent(_enemies[_aim_enemy_uid]) * CombatStageRenderer.stage_scale(size) * 0.48)
 	_vfx.draw_dust(_plates, size, GATE_FACE_RATIO)
 	_plates.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	_plates.draw_hud(_enemy_defs, _vfx, _in_combat, _signal, GATE_FACE_RATIO, ascent, _anim_time, _wall_ratio())

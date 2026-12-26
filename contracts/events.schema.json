@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Sim Events & Snapshot v2.2.0",
-  "contract_version": "2.2.0",
+  "title": "RuneLine Sim Events & Snapshot v2.3.0",
+  "contract_version": "2.3.0",
   "type": "object",
   "required": ["type", "tick", "payload"],
   "properties": {
@@ -26,7 +26,30 @@
     "extraction_active": true, "extraction_ticks_left": 400, "extraction_duration_ticks": 400, "extraction_load": 1,
     "overload_heat_milli": 450, "overload_charges": 2, "overload_ticks_left": 60, "overload_cooldown_left": 80,
     "overload_source_cell": 19, "overload_cells": [10, 11, 12, 18, 19, 20, 27, 28],
-    "overload_offline_cell": -1, "overload_risky": false
+    "overload_offline_cell": -1, "overload_risky": false,
+    "cards_unlocked": true,
+    "cards_hand": [
+      {
+        "card_uid": 1,
+        "card_id": 700001,
+        "source_cell": 19,
+        "offline": false,
+        "plays_left": -1,
+        "heat_delta": -280,
+        "redline_heat_delta": -360,
+        "affordable": true,
+        "will_overheat": false,
+        "redline_active": false
+      }
+    ],
+    "cards_next": { "card_uid": 4, "card_id": 700101, "source_cell": 12 },
+    "cards_draw_count": 4,
+    "cards_discard_count": 0,
+    "cards_cool_acc": 120,
+    "cards_draw_quantum": 300,
+    "cards_gcd_left": 0,
+    "cards_recycle_cd_left": 0,
+    "cards_active_fx": []
   },
   "events": {
     "EVT_OVERLOAD_TRIGGERED": {
@@ -39,6 +62,58 @@
     },
     "EVT_EXTRACTION_STARTED": {
       "required_fields": ["duration_ticks", "load"], "example": { "duration_ticks": 400, "load": 1 }
+    },
+    "EVT_CARD_DECK_BUILT": {
+      "required_fields": ["wave", "extraction", "deck_size", "hand_uids"],
+      "example": { "wave": 2, "extraction": false, "deck_size": 7, "hand_uids": [1, 2, 3] }
+    },
+    "EVT_CARD_DRAWN": {
+      "required_fields": ["card_uid", "card_id", "source_cell", "hand_size"],
+      "example": { "card_uid": 4, "card_id": 700101, "source_cell": 12, "hand_size": 3 }
+    },
+    "EVT_CARD_PLAYED": {
+      "required_fields": [
+        "card_uid",
+        "card_id",
+        "source_cell",
+        "target_type",
+        "redline",
+        "heat_delta_milli",
+        "heat_after_milli",
+        "affected_cells",
+        "target_enemy_uid",
+        "target_lane_milli",
+        "duration_ticks"
+      ],
+      "example": {
+        "card_uid": 1,
+        "card_id": 700001,
+        "source_cell": 19,
+        "target_type": "SOURCE",
+        "redline": false,
+        "heat_delta_milli": -280,
+        "heat_after_milli": 170,
+        "affected_cells": [19],
+        "target_enemy_uid": 0,
+        "target_lane_milli": 10000,
+        "duration_ticks": 50
+      }
+    },
+    "EVT_CARD_RECYCLED": {
+      "required_fields": ["card_uid", "card_id", "heat_delta_milli", "heat_after_milli", "recycle_cd_ticks"],
+      "example": { "card_uid": 2, "card_id": 700103, "heat_delta_milli": 150, "heat_after_milli": 600, "recycle_cd_ticks": 60 }
+    },
+    "EVT_CARD_EFFECT_ENDED": {
+      "required_fields": ["fx_uid", "card_id", "source_cell"],
+      "example": { "fx_uid": 1, "card_id": 700001, "source_cell": 19 }
+    },
+    "EVT_CARD_DECK_RESHUFFLED": {
+      "required_fields": ["count"],
+      "example": { "count": 4 }
+    },
+    "EVT_CARD_HAND_CLEARED": {
+      "required_fields": ["reason"],
+      "example": { "reason": "WAVE_END" }
     },
     "EVT_COMMAND_REJECTED": {
       "required_fields": ["seq", "cmd_type", "code", "detail"],
@@ -62,7 +137,19 @@
         "UNKNOWN_UPGRADE_ID",
         "INVALID_OFFER_INDEX",
         "INVALID_BLUEPRINT_SLOT",
-        "BLUEPRINT_EMPTY"
+        "BLUEPRINT_EMPTY",
+        "CARD_LOCKED",
+        "CARD_NOT_IN_HAND",
+        "CARD_TARGET_MISMATCH",
+        "CARD_BAD_TARGET",
+        "CARD_NO_TARGET",
+        "CARD_SOURCE_OFFLINE",
+        "CARD_OVERHEAT",
+        "CARD_NOTHING_TO_VENT",
+        "CARD_WALL_TOO_LOW",
+        "CARD_WAVE_LIMIT",
+        "CARD_RECYCLE_COOLDOWN",
+        "CARD_GCD"
       ]
     },
     "EVT_PHASE_CHANGED": { "required_fields": ["from_phase", "to_phase", "wave"] },

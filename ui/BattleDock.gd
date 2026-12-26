@@ -11,12 +11,18 @@ var hint := Label.new()
 var extract := Button.new()
 var launch := Button.new()
 var undo := Button.new()
-var live := HBoxContainer.new()
+var live := BoxContainer.new()
+var ribbon_ctrl: Control
+var rail_ctrl: Control
 var _inverse := []
 var _undoing := false
+var _portrait := false
+var _cards_unlocked := false
 
 
-func build(ribbon: Control, speed: Button) -> void:
+func build(ribbon: Control, directive_rail: Control, speed: Button) -> void:
+	ribbon_ctrl = ribbon
+	rail_ctrl = directive_rail
 	TechChrome.style_panel(self, "light", 8.0, Vector2(8, 6))
 	add_child(prep)
 	var tray := VBoxContainer.new()
@@ -56,18 +62,46 @@ func build(ribbon: Control, speed: Button) -> void:
 	live.add_theme_constant_override("separation", 6)
 	ribbon.size_flags_horizontal = SIZE_EXPAND_FILL
 	live.add_child(ribbon)
+	directive_rail.hide()
+	live.add_child(directive_rail)
 	speed.add_theme_font_size_override("font_size", 20)
+	speed.size_flags_vertical = SIZE_SHRINK_CENTER
 	live.add_child(speed)
 	live.hide()
 
 
+func apply_layout(portrait: bool, cards_unlocked: bool) -> void:
+	_portrait = portrait
+	_cards_unlocked = cards_unlocked
+	var two_tier := portrait and cards_unlocked
+	live.vertical = two_tier
+	live.add_theme_constant_override("separation", 4 if two_tier else 6)
+	if two_tier:
+		TechChrome.style_panel(self, "light", 6.0, Vector2(4, 4))
+	elif cards_unlocked:
+		TechChrome.style_panel(self, "light", 8.0, Vector2(8, 5))
+	else:
+		TechChrome.style_panel(self, "light", 8.0, Vector2(8, 6))
+	if ribbon_ctrl != null and ribbon_ctrl.has_method("set_layout_mode"):
+		ribbon_ctrl.set_layout_mode(portrait, cards_unlocked)
+	if rail_ctrl != null:
+		rail_ctrl.visible = live.visible and cards_unlocked
+		if rail_ctrl.has_method("set_portrait_mode"):
+			rail_ctrl.set_portrait_mode(portrait)
+
+
 func sync(snapshot: Dictionary) -> void:
 	var in_combat: bool = snapshot.phase == "COMBAT"
+	var unlocked: bool = in_combat and bool(snapshot.get("cards_unlocked", false))
 	if snapshot.phase != "PREP":
 		_inverse.clear()
 		undo.hide()
 	prep.visible = not in_combat
 	live.visible = in_combat
+	if rail_ctrl != null:
+		rail_ctrl.visible = unlocked
+	if unlocked != _cards_unlocked:
+		apply_layout(_portrait, unlocked)
 
 
 func remember(kind: String, args: Dictionary, grid: Array, events: Array) -> void:
@@ -75,18 +109,18 @@ func remember(kind: String, args: Dictionary, grid: Array, events: Array) -> voi
 		return
 	_inverse.clear()
 	if kind == "CMD_MOVE_ITEM" and args.from_cell != args.to_cell:
-		_inverse.append(["CMD_MOVE_ITEM", {"from_cell":args.to_cell, "to_cell":args.from_cell}])
+		_inverse.append(["CMD_MOVE_ITEM", {"from_cell": args.to_cell, "to_cell": args.from_cell}])
 	elif kind in ["CMD_PLACE_ITEM", "CMD_REMOVE_ITEM"]:
 		var cell := int(args.get("target_cell", args.get("from_cell", -1)))
 		for item in grid:
 			if item.cell == cell:
-				_inverse.append(["CMD_PLACE_ITEM", {"instance_id":item.instance_id, "target_cell":cell}])
+				_inverse.append(["CMD_PLACE_ITEM", {"instance_id": item.instance_id, "target_cell": cell}])
 				# Moving an insured relic to the bench unlocks it.
 				if item.insured:
-					_inverse.append(["CMD_TOGGLE_INSURE", {"cell":cell}])
+					_inverse.append(["CMD_TOGGLE_INSURE", {"cell": cell}])
 				break
 		if _inverse.is_empty() and kind == "CMD_PLACE_ITEM":
-			_inverse.append(["CMD_REMOVE_ITEM", {"from_cell":cell}])
+			_inverse.append(["CMD_REMOVE_ITEM", {"from_cell": cell}])
 	undo.visible = not _inverse.is_empty()
 
 

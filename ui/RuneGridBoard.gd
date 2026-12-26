@@ -51,6 +51,7 @@ var _link_time: float = 0.0
 var _juice: GridJuiceLayer
 var _geometry := {}
 var _compact := false
+var _card_src := -1; var _card_scope: Array = []; var _card_rl := false; var _mod_card_tags := {}
 
 func bind_world(world: SimWorld) -> void:
 	_feedback.bind_world(world)
@@ -177,6 +178,10 @@ func notify_sim_events(events: Array) -> void:
 func set_preview_links(links: Array) -> void:
 	_preview_links = links.duplicate(true)
 	queue_redraw()
+
+func set_card_highlight(source_cell: int, scope_cells: Array, redline := false) -> void: _card_src = source_cell; _card_scope = scope_cells; _card_rl = redline; queue_redraw()
+func set_module_card_tags(tags: Dictionary) -> void: _mod_card_tags = tags; queue_redraw()
+func cell_global_center(cell_idx: int) -> Vector2: return get_global_transform_with_canvas() * _cell_rect(cell_idx).get_center()
 
 func get_icon_for_template(template_id: int) -> Texture2D:
 	return _icons.get(template_id, null)
@@ -357,6 +362,14 @@ func _draw() -> void:
 		for cell in _grid_map:
 			_draw_name(_cell_rect(cell), _grid_map[cell], cs, font)
 
+	if _combat and _card_src >= 0:
+		var hc := ThemeFactory.COL_CRIMSON if _card_rl else ThemeFactory.COL_KLEIN
+		var pulse := 0.16 + 0.06 * sin(_link_time * 8.0)
+		for sc in _card_scope:
+			if _unlocked_set.has(int(sc)):
+				var sr := _cell_rect(int(sc))
+				draw_rect(sr.grow(-2.0), Color(hc, pulse), true)
+				GridJuiceLayer.draw_corner_brackets(self, sr.grow(-1.0), 9.0, hc, 2.6 if int(sc) == _card_src else 1.8)
 	_pointer.draw_targets()
 
 	# 5. Combat Lock Archival Stamp
@@ -405,6 +418,9 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> vo
 		var tag := Rect2(rect.end.x - 29, rect.position.y + 1, 28, 15)
 		draw_rect(tag, ThemeFactory.COL_CRIMSON)
 		draw_string(font, tag.position + Vector2(0, 11), "断电", HORIZONTAL_ALIGNMENT_CENTER, 28, 10, Color.WHITE)
+	elif kind == "MODULE" and active and not _combat and font and _mod_card_tags.has(tid):
+		var pip := Rect2(rect.end.x - 16.0, rect.position.y + 2.0, 14.0, 14.0)
+		draw_rect(pip, Color(ThemeFactory.COL_KLEIN, 0.88)); draw_string(font, pip.position + Vector2(0.0, 11.0), str(_mod_card_tags[tid]), HORIZONTAL_ALIGNMENT_CENTER, 14.0, 9, Color.WHITE)
 
 func _draw_name(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
 	var kind: String = item.kind

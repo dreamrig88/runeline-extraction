@@ -7,6 +7,7 @@ var _refs: Dictionary = {}
 var _portrait := false
 var _initialized := false
 var _combat := false
+var _cards_unlocked := false
 
 func configure(refs: Dictionary) -> void:
 	_refs = refs
@@ -70,16 +71,27 @@ func _apply_battle_mode(portrait: bool) -> void:
 	var mute_btn: Button = _refs["mute_btn"]
 	var tut_btn: Button = _refs["tut_btn"]
 	var help_btn: Button = _refs["help_btn"]
+	var dock: Control = _refs.get("dock", null)
+	var portrait_cards := portrait and _combat and _cards_unlocked
 
 	hud_stack.add_theme_constant_override("separation", 3 if portrait else 0)
 	hud_row1.add_theme_constant_override("separation", 5 if portrait else 9)
-	hud_row2.add_theme_constant_override("separation", 8)
+	hud_row2.add_theme_constant_override("separation", 6 if portrait_cards else 8)
 	hud_row2.visible = portrait
 	hud_row3.visible = portrait
 
 	if portrait:
 		_place_children(hud_row1, [top_wave, mute_btn, tut_btn, help_btn])
-		_place_children(hud_row2, [top_hp, top_mult])
+		if portrait_cards:
+			_place_children(hud_row2, [top_hp, top_mult, speed_btn])
+			speed_btn.custom_minimum_size = Vector2(56, 30)
+			speed_btn.add_theme_font_size_override("font_size", 14)
+		else:
+			_place_children(hud_row2, [top_hp, top_mult])
+			if dock != null and speed_btn.get_parent() != dock.live:
+				_move_to_dock_live(dock, speed_btn)
+			speed_btn.custom_minimum_size = Vector2(62, 54)
+			speed_btn.add_theme_font_size_override("font_size", 20)
 		_place_children(hud_row3, [telemetry])
 		top_wave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top_wave.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -89,15 +101,18 @@ func _apply_battle_mode(portrait: bool) -> void:
 		top_hp.add_theme_font_size_override("font_size", 13)
 		top_mult.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top_mult.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		top_mult.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		top_mult.clip_text = portrait_cards
 		top_mult.add_theme_font_size_override("font_size", 13)
 		telemetry.custom_minimum_size = Vector2(0, 20)
 		telemetry.add_theme_font_size_override("normal_font_size", 12)
-		speed_btn.custom_minimum_size = Vector2(62, 54)
 		mute_btn.custom_minimum_size = Vector2(54, 30)
 		tut_btn.custom_minimum_size = Vector2(60, 30)
 		help_btn.custom_minimum_size = Vector2(54, 42)
 	else:
 		_place_children(hud_row1, [top_wave, top_hp, top_mult, telemetry, mute_btn, tut_btn, help_btn])
+		if dock != null and speed_btn.get_parent() != dock.live:
+			_move_to_dock_live(dock, speed_btn)
 		top_wave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		top_wave.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		top_wave.clip_text = false
@@ -106,10 +121,13 @@ func _apply_battle_mode(portrait: bool) -> void:
 		top_hp.add_theme_font_size_override("font_size", 14)
 		top_mult.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		top_mult.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		top_mult.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		top_mult.clip_text = false
 		top_mult.add_theme_font_size_override("font_size", 14)
 		telemetry.custom_minimum_size = Vector2(280, 0)
 		telemetry.add_theme_font_size_override("normal_font_size", 14)
 		speed_btn.custom_minimum_size = Vector2(88, 54)
+		speed_btn.add_theme_font_size_override("font_size", 20)
 		mute_btn.custom_minimum_size = Vector2(62, 28)
 		tut_btn.custom_minimum_size = Vector2(68, 28)
 		help_btn.custom_minimum_size = Vector2(56, 42)
@@ -131,7 +149,7 @@ func _apply_battle_mode(portrait: bool) -> void:
 		ThemeFactory.style_primary_button(button, ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_LINE_SUBTLE)
 	if portrait:
 		top_wave.add_theme_font_size_override("font_size", 15)
-		top_mult.add_theme_font_size_override("font_size", 15)
+		top_mult.add_theme_font_size_override("font_size", 13 if portrait_cards else 15)
 		telemetry.add_theme_font_size_override("normal_font_size", 14)
 
 	var bp_tag: Label = _refs["bp_tag"]
@@ -161,12 +179,22 @@ func _apply_battle_mode(portrait: bool) -> void:
 	extract_btn.custom_minimum_size = Vector2(0, 80) if portrait else Vector2(212, 80)
 	start_btn.custom_minimum_size = Vector2(0, 80) if portrait else Vector2(212, 80)
 	extract_btn.add_theme_font_size_override("font_size", 16)
+	if dock != null and dock.has_method("apply_layout"):
+		dock.apply_layout(portrait, _combat and _cards_unlocked)
 
-func set_combat(enabled: bool) -> void:
-	if _combat == enabled:
+func set_combat(enabled: bool, cards_unlocked := false) -> void:
+	var unlocked := enabled and cards_unlocked
+	if _combat == enabled and _cards_unlocked == unlocked:
 		return
 	_combat = enabled
+	_cards_unlocked = unlocked
 	_apply_battle_mode(_portrait)
+
+static func _move_to_dock_live(dock: Control, speed_btn: Button) -> void:
+	if speed_btn.get_parent() != null:
+		speed_btn.get_parent().remove_child(speed_btn)
+	dock.live.add_child(speed_btn)
+	dock.live.move_child(speed_btn, dock.live.get_child_count() - 1)
 
 
 func _tune_battle_proportions(portrait: bool, viewport_size: Vector2, insets: Dictionary) -> void:
