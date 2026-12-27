@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "source": "Blender 5.3.0 Cycles OPTIX orthographic",
+  "total_bytes": 673901,
+  "frame_9slice_margin_px": 56,
+  "frame_size_px": [
+    512,
+    512
+  ],
+  "socket_size_px": [
+    256,
+    256
+  ],
+  "bus_size_px": [
+    256,
+    64
+  ],
+  "collar_size_px": [
+    96,
+    128
+  ],
+  "palette": {
+    "klein_accent": "#2F5BFF",
+    "ember_overload": "#FFBF36",
+    "threat_offline": "#D12638",
+    "relic_gold": "#D4A13A",
+    "shell_top": "#E8EBF0",
+    "shell_bottom": "#DCE1E8"
+  },
+  "files": {
+    "board_frame_panel.png": {
+      "bytes": 305400,
+      "sha256": "7cc0373da97c28ec4d7759b3aa78abd9fb89bf13459abd969b246617fd316ffe"
+    },
+    "cell_socket_powered.png": {
+      "bytes": 101589,
+      "sha256": "d4fdc509f113896d377d5f1a3c7eb3a7f465c9b4353044a78b01cca478d7a8c5"
+    },
+    "cell_socket_relic.png": {
+      "bytes": 102527,
+      "sha256": "be4ee3a6d4ba2f90efdfdba0b895cda63dcab5187c2ce5eb89d4e30ec268c981"
+    },
+    "cell_socket_glow.png": {
+      "bytes": 20714,
+      "sha256": "08df7f412e4f2d2f183bb324cbbb187d21d947de026db2636fd31a20b627039e"
+    },
+    "cell_socket_empty.png": {
+      "bytes": 94215,
+      "sha256": "8e5f9532f5f3793cc7620881715b1717734d59dec734abbc51b1d2bcadd36179"
+    },
+    "power_bus_port.png": {
+      "bytes": 26094,
+      "sha256": "33d84f7f22769aff1c543253f62870a7a674ccdabeb7750fa5e7447b6a81da19"
+    },
+    "power_bus_glow.png": {
+      "bytes": 5617,
+      "sha256": "3a4df4401d9c4e8134c0600ad9c17f10637139a3e9880c0b836fdb41f66d8ddf"
+    },
+    "bus_collar.png": {
+      "bytes": 17745,
+      "sha256": "3c34569665ebfec93e589c00ce6bf67b8ff66ca915cf3bd03b74200f917c8217"
+    }
+  }
+}

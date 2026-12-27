@@ -147,6 +147,17 @@
       "assets/art/fortress_c/turret_twin.png",
       "assets/art/fortress_c/gate_c_rig.json"
     ],
+    "board_c": [
+      "assets/art/board_c/board_frame_panel.png",
+      "assets/art/board_c/cell_socket_powered.png",
+      "assets/art/board_c/cell_socket_relic.png",
+      "assets/art/board_c/cell_socket_glow.png",
+      "assets/art/board_c/cell_socket_empty.png",
+      "assets/art/board_c/power_bus_port.png",
+      "assets/art/board_c/power_bus_glow.png",
+      "assets/art/board_c/bus_collar.png",
+      "assets/art/board_c/board_rig.json"
+    ],
     "windows_dive": [
       "assets/dive/descent.ogv",
       "assets/dive/dive.wav",

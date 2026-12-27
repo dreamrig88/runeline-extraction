@@ -298,8 +298,6 @@ func draw_conduits(links: Array, preview: Array, clock: float) -> void:
 	var predicting := _board._last_hover_cell >= 0 and (_board._dragging or _board._bench_drag or \
 		_board._selected_bench_id > 0 or (_board._selected_cell >= 0 and _board._selected_cell != _board._last_hover_cell))
 	var strength := 0.45 + 0.20 * sin(clock * 4.5)
-	if _board._combat:
-		_draw_overload(clock)
 	for cell in _resonance:
 		if cell in _charges:
 			continue
@@ -356,12 +354,16 @@ func _draw_conduit(link: Dictionary, clock: float, preview: bool) -> void:
 		_board.draw_dashed_line(start, end, accent, 2.6, 4.0)
 		_board.draw_circle(end, 3.5, accent)
 		return
-	_board.draw_line(start, end, Color(accent, 0.19), 9.0, true)
-	_board.draw_line(start, end, accent, 4.5, true)
-	_board.draw_line(start, end, Color(light, 0.64), 1.0, true)
+	_board.draw_line(start, end, Color("141923"), 10.0, true)
+	_board.draw_line(start, end, Color("596578", 0.72), 8.0, true)
+	_board.draw_line(start, end, Color("141923"), 6.2, true)
+	_board.draw_line(start, end, Color(accent, 0.24), 7.5, true)
+	_board.draw_line(start, end, accent, 3.8, true)
+	_board.draw_line(start, end, Color(light, 0.78), 1.3, true)
 	for pin in [start, end]:
-		_board.draw_circle(pin, 4.1, accent)
-		_board.draw_circle(pin, 2.0, light)
+		_board.draw_circle(pin, 4.4, Color("141923"))
+		_board.draw_circle(pin, 3.4, accent)
+		_board.draw_circle(pin, 1.7, light)
 	var t := fposmod(clock * (0.95 if long_reach else 1.35) + (fc + tc) * 0.13, 1.0)
 	var pulse := start.lerp(end, t)
 	_board.draw_circle(pulse, 6.0, Color(light, 0.27))
@@ -381,6 +383,9 @@ func draw_current(a: Vector2, b: Vector2, clock: float) -> void:
 	_board.draw_circle(ball, (8.5 + pulse * 3) * factor, Color("ffcb59", 0.60))
 	_board.draw_circle(ball, 5.5 * factor, Color.WHITE)
 	CombatVfxSystem.draw_cross_flare(_board, ball, 10 * factor, 10 * factor, Color("fff1b0"))
+
+func draw_overload_overlay(clock: float) -> void:
+	_draw_overload(clock)
 
 func _draw_overload(clock: float) -> void:
 	for cell in _board._grid_map:

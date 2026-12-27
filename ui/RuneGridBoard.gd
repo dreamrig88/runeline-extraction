@@ -83,15 +83,21 @@ func configure(modules_data: Dictionary, relics_data: Dictionary) -> void:
 	for m in modules_data.get("modules", []):
 		var mid := int(m["id"])
 		_module_defs[mid] = m
-		var p := "res://assets/icons/mod_%d.svg" % mid
-		if ResourceLoader.exists(p):
-			_icons[mid] = load(p)
+		var p3d := "res://assets/modules/mod_%d.png" % mid
+		var psvg := "res://assets/icons/mod_%d.svg" % mid
+		if ResourceLoader.exists(p3d):
+			_icons[mid] = load(p3d)
+		elif ResourceLoader.exists(psvg):
+			_icons[mid] = load(psvg)
 	for r in relics_data.get("relics", []):
 		var rid := int(r["id"])
 		_relic_defs[rid] = r
-		var p := "res://assets/icons/relic_%d.svg" % rid
-		if ResourceLoader.exists(p):
-			_icons[rid] = load(p)
+		var p3d := "res://assets/relics/relic_%d.png" % rid
+		var psvg := "res://assets/icons/relic_%d.svg" % rid
+		if ResourceLoader.exists(p3d):
+			_icons[rid] = load(p3d)
+		elif ResourceLoader.exists(psvg):
+			_icons[rid] = load(psvg)
 	if ResourceLoader.exists("res://assets/icons/vault_lock.svg"):
 		_vault_lock_tex = load("res://assets/icons/vault_lock.svg")
 	_rebuild_bounds()
@@ -208,16 +214,17 @@ func _board_metrics() -> Dictionary:
 	var cols := maxi(1, _max_col - _min_col + 1)
 	var rows := maxi(1, _max_row - _min_row + 1)
 	var gap := (5.0 if cols <= 3 else (4.0 if cols <= 5 else 3.0)) if _compact else (7.0 if cols <= 3 else (5.0 if cols <= 5 else 4.0))
-	var pad_x := 11.0 if _compact else 22.0
-	var pad_y := 10.0 if _compact else 18.0
-	var avail_w := maxf(120.0, size.x - pad_x * 2.0)
+	var pad_x := 15.0 if _compact else 28.0
+	var pad_y := 15.0 if _compact else 30.0
+	var avail_w := maxf(120.0, size.x - pad_x * 2.0 - (14.0 if not _compact else 6.0))
 	var avail_h := maxf(120.0, size.y - pad_y * 2.0)
 	var cell_w := (avail_w - gap * float(cols - 1)) / float(cols)
 	var cell_h := (avail_h - gap * float(rows - 1)) / float(rows)
 	var cell_sz := floorf(clampf(minf(cell_w, cell_h), 32.0, 146.0 if _combat else 128.0))
 	var total_w := cell_sz * float(cols) + gap * float(cols - 1)
 	var total_h := cell_sz * float(rows) + gap * float(rows - 1)
-	var origin := Vector2(floorf((size.x - total_w) * 0.5 + (0.0 if _compact else 4.0)), floorf((size.y - total_h) * 0.5))
+	var shift_x := 4.0 if _compact else 11.0
+	var origin := Vector2(floorf((size.x - total_w) * 0.5 + shift_x), floorf((size.y - total_h) * 0.5))
 	_geometry = {"cols": cols, "rows": rows, "cell": cell_sz, "gap": gap, "origin": origin, "total_w": total_w, "total_h": total_h}
 	return _geometry
 
@@ -252,117 +259,61 @@ func _draw() -> void:
 	var total_h: float = m["total_h"]
 	var font := get_theme_default_font()
 
-	# 1. Archival Drafting Sheet Surface (Warm Paper + Subtle Swiss Halftone Dots)
-	draw_rect(Rect2(Vector2.ZERO, size), ThemeFactory.COL_PAPER, true)
-	# Subtle print-grid cross dots across margins
-	for gx in range(16, int(size.x), 24):
-		for gy in range(16, int(size.y), 24):
-			draw_rect(Rect2(gx, gy, 1.5, 1.5), Color("0d0f14", 0.08), true)
-
-	# Blueprint Plate Frame with Solid Carbon-Ink Offset Print Shadow!
-	var frame := Rect2(org - Vector2(9, 9), Vector2(total_w + 18, total_h + 18))
-	for edge in [frame.position.y, frame.end.y]:
-		for x in [frame.position.x - 8, frame.end.x + 8]:
-			ThemeFactory.registration(self, Vector2(x, edge), ThemeFactory.COL_MUTED, 3.0)
-	draw_rect(Rect2(frame.position + Vector2(4, 4), frame.size), ThemeFactory.COL_INK, true)
-	draw_rect(frame, Color("f6f5f0"), true)
-	draw_rect(frame, ThemeFactory.COL_INK, false, 1.5)
-	# Subtle Klein Blue architectural index strip along top edge of matrix plate
-	draw_rect(Rect2(frame.position.x, frame.position.y, 44, 3), ThemeFactory.COL_KLEIN, true)
-
-	# Group outgoing lines by physical muzzle, including turrets sharing a slot.
+	# 1. Deep-sea industrial shell, left power bus conduits, and 9-slice Blender chassis plate
+	var pad_frame := 13.0 if _compact else 18.0
+	var frame := Rect2(org - Vector2(pad_frame, pad_frame), Vector2(total_w + pad_frame * 2.0, total_h + pad_frame * 2.0))
 	var sockets := {}
 	for link in _links:
 		if link.kind == "BUFF_TURRET":
 			var target: int = link.to_cell
 			var slot := CombatStageRenderer.turret_slot(target, _grid_map[target].template_id)
 			sockets[slot] = bool(sockets.get(slot, false)) or target in _juice._charges
-	for slot in 3:
-		var cy := roundf(frame.position.y + frame.size.y * (slot + 0.5) / 3.0)
-		var powered_turrets := int(sockets.has(slot))
-		if sockets.get(slot, false):
-			_juice.draw_current(Vector2(frame.position.x, cy), Vector2(4, cy), _link_time)
-			continue
-		var line_col := ThemeFactory.COL_KLEIN if powered_turrets > 0 else Color("9ea2ab")
-		draw_line(Vector2(0.0, cy), Vector2(frame.position.x, cy), line_col, 2.0)
-		draw_rect(Rect2(0.0, cy - 3.0, 5.0, 6.0), line_col, true)
-		if powered_turrets > 0 and not reduced_motion:
-			var t := fposmod(_link_time * 0.95 + float(slot) * 0.27, 1.0)
-			var px := lerpf(frame.position.x, 4.0, t)
-			draw_rect(Rect2(px - 3.0, cy - 3.0, 6.0, 6.0), ThemeFactory.COL_KLEIN, true)
-			draw_rect(Rect2(px - 1.5, cy - 1.5, 3.0, 3.0), Color.WHITE, true)
+	var powered_count := 0
+	for item_v in _grid_map.values():
+		var item_d: Dictionary = item_v
+		if bool(item_d.get("active", false)) or str(item_d.get("kind", "")) == "RELIC":
+			powered_count += 1
+	RuneGridChrome.draw_shell_and_chassis(
+		self, frame, int(m["cols"]), int(m["rows"]), powered_count,
+		_unlocked_cells.size(), sockets, _juice, _link_time, reduced_motion, font)
 
-	# 3. Draw every unlocked cell as an Archival Editorial Folio Slot
+	# 3. Draw every unlocked cell as a Blender 3D industrial socket bay
 	for c in _unlocked_cells:
 		var rect := _cell_rect(c)
 		var is_sel := (c == _selected_cell)
 		var is_hover := (c == _last_hover_cell and (_dragging or _bench_drag or _selected_bench_id > 0 or _selected_cell >= 0))
 		var item: Variant = _grid_map.get(c, null)
+		var bd := _feedback.ink() if is_hover else (ThemeFactory.COL_KLEIN if is_sel else Color("8d919b"))
 
-		var bg := Color("ecebe5")
-		var bd := Color("8d919b")
-		var bw := 1.0
-		if item != null:
-			var kind := str(item.get("kind", ""))
-			var active := bool(item.get("active", false))
-			if kind == "RELIC":
-				var cracked := bool(item.get("cracked", false))
-				bg = ThemeFactory.COL_CRIMSON_BG if cracked else ThemeFactory.COL_OCHRE_BG
-				bd = ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_OCHRE
-				bw = 1.5
-			elif active:
-				bg = Color("fbfaf6")
-				bd = ThemeFactory.COL_INK
-				bw = 1.5
-			else:
-				bg = Color("e3e2dc")
-				bd = Color("868a94")
-		if is_hover:
-			bd = _feedback.ink()
-			bg = Color.WHITE.lerp(bd, 0.12)
-			bw = 2.0
-		if is_sel:
-			bd = ThemeFactory.COL_KLEIN
-			bw = 2.5
-
-		draw_rect(rect, bg, true)
-		# Empty cell: subtle editorial diagonal print hatching (Risograph aesthetic!)
 		if item == null:
-			var step := maxf(10.0, cs * 0.22)
-			var x_off := step
-			while x_off < cs * 1.6:
-				var p0 := Vector2(rect.position.x + maxf(0.0, x_off - cs), rect.position.y + minf(cs, x_off))
-				var p1 := Vector2(rect.position.x + minf(cs, x_off), rect.position.y + maxf(0.0, x_off - cs))
-				draw_line(p0, p1, Color("0d0f14", 0.065), 1.0)
-				x_off += step
-			ThemeFactory.registration(self, rect.get_center(), bd if is_hover else ThemeFactory.COL_LINE_SUBTLE, cs * 0.065)
-			if font and cs >= 60.0:
-				var coord := "%s%d" % [char(65 + (c % 8)), int(c / 8) + 1]
-				draw_string(font, rect.position + Vector2(5, 14), coord, HORIZONTAL_ALIGNMENT_LEFT, 28, 10, Color("8a8e98"))
-		draw_rect(rect, bd, false, bw)
-
-		if item != null and not (_dragging and c == _drag_from_cell):
+			RuneGridChrome.draw_empty_socket(self, rect, c, cs, is_hover, bd, font)
+		elif not (_dragging and c == _drag_from_cell):
 			var jv := _juice.cell_visual(c) if _juice != null else {"scale": 1.0, "offset": Vector2.ZERO}
 			var sc: float = float(jv["scale"])
 			var off: Vector2 = jv["offset"]
 			if not is_equal_approx(sc, 1.0) or off != Vector2.ZERO:
 				var ctr := rect.get_center()
 				draw_set_transform(ctr + off, 0.0, Vector2(sc, sc))
-				_draw_cell_item(Rect2(-rect.size * 0.5, rect.size), item, cs, font)
+				_draw_cell_item(Rect2(-rect.size * 0.5, rect.size), item, cs, font, is_sel, is_hover, bd)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			else:
-				_draw_cell_item(rect, item, cs, font)
+				_draw_cell_item(rect, item, cs, font, is_sel, is_hover, bd)
+		else:
+			RuneGridChrome.draw_empty_socket(self, rect, c, cs, is_hover, bd, font)
 
 		if is_sel or is_hover:
 			var pulse_grow := 1.0 + (1.4 * sin(_link_time * 7.5) if is_hover else 0.0)
 			GridJuiceLayer.draw_corner_brackets(self, rect.grow(pulse_grow), 8.5, bd, 2.0)
 
-	# 4. Crisp Klein-Blue & Archival Ink Circuit Links
+	# 4. Crisp Klein-Blue & Archival Ink Circuit Links (draw nameplates & overload stamps above wires!)
 	_juice.draw_conduits(_links, _preview_links, _link_time)
 	if _combat:
 		CardVfxLayer.draw_board_fx(self, _active_card_fx, _link_time, reduced_motion, _heat_locked)
-		for cell in _grid_map:
+	for cell in _grid_map:
+		if not (_dragging and cell == _drag_from_cell):
 			_draw_name(_cell_rect(cell), _grid_map[cell], cs, font)
+	if _combat:
+		_juice.draw_overload_overlay(_link_time)
 
 	if _combat and _card_src >= 0:
 		var hc := ThemeFactory.COL_CRIMSON if _card_rl else ThemeFactory.COL_KLEIN
@@ -380,49 +331,36 @@ func _draw() -> void:
 		draw_rect(stamp, ThemeFactory.COL_INK, true)
 		draw_string(font, Vector2(stamp.position.x + 6, stamp.end.y - 4), "L O C K   /   阵型实时供能", HORIZONTAL_ALIGNMENT_LEFT, 144, 10, ThemeFactory.COL_PAPER_CARD)
 
-func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
+func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font, is_sel := false, is_hover := false, bd := Color.WHITE) -> void:
 	var kind := str(item.get("kind", "MODULE"))
 	var tid := int(item.get("template_id", 0))
 	var active := bool(item.get("active", false))
 	var insured := bool(item.get("insured", false))
 	var cracked := bool(item.get("cracked", false))
-
-	# Editorial Left Status Stripe (Klein Blue when active, Ochre for relic, Crimson if cracked!)
-	if kind == "MODULE" and active:
-		draw_rect(Rect2(rect.position.x + 1.5, rect.position.y + 1.5, 3.5, cs - 3.0), ThemeFactory.COL_KLEIN, true)
-	elif kind == "RELIC":
-		draw_rect(Rect2(rect.position.x + 1.5, rect.position.y + 1.5, 3.5, cs - 3.0), ThemeFactory.COL_CRIMSON if cracked else ThemeFactory.COL_OCHRE, true)
-
+	var mdef: Dictionary = _module_defs.get(tid, {})
+	var role_col := RuneGridChrome.draw_occupied_socket(self, rect, item, mdef, cs, is_sel, is_hover, bd)
 	var tex: Texture2D = _icons.get(tid, null)
-	if tex != null:
-		var pad := maxf(4.0, cs * 0.09)
-		var bottom_reserve := (21.0 if _combat else 15.0) if cs >= 58.0 else 4.0
-		var icon_sz := minf(cs - pad * 2.0, cs - pad - bottom_reserve)
-		var icon_pos := Vector2(rect.position.x + (cs - icon_sz) * 0.5, rect.position.y + maxf(2.0, (cs - bottom_reserve - icon_sz) * 0.5))
-		var tint := Color.WHITE if (active or kind == "RELIC") else Color(0.75, 0.75, 0.78, 0.62)
-		if cracked:
-			tint = Color(1.0, 0.72, 0.74, 0.92)
-		draw_texture_rect(tex, Rect2(icon_pos, Vector2(icon_sz, icon_sz)), false, tint)
+	RuneGridChrome.draw_sprite_and_badge(self, rect, cs, tex, item, role_col, _combat)
 
 	if not _combat:
-		_draw_name(rect, item, cs, font)
+		pass
 
 	if kind == "RELIC" and cracked and font:
-		draw_string(font, Vector2(rect.position.x + 6, rect.position.y + 13), "裂", HORIZONTAL_ALIGNMENT_LEFT, 18, 10, ThemeFactory.COL_CRIMSON)
+		draw_string(font, Vector2(rect.position.x + maxf(22.0, cs * 0.24), rect.position.y + 15), "裂", HORIZONTAL_ALIGNMENT_LEFT, 18, 10, Color("ff808b"))
 	if insured and _vault_lock_tex != null:
 		var lsz := clampf(cs * 0.24, 13.0, 20.0)
 		draw_texture_rect(_vault_lock_tex, Rect2(Vector2(rect.end.x - lsz - 3.0, rect.position.y + 3.0), Vector2(lsz, lsz)), false)
 	elif kind == "RELIC":
 		var rdef: Dictionary = _relic_defs.get(tid, {})
 		if not bool(rdef.get("insurable", true)) and font:
-			draw_string(font, Vector2(rect.end.x - 24.0, rect.position.y + 13.0), "禁保", HORIZONTAL_ALIGNMENT_RIGHT, 22, 9, ThemeFactory.COL_CRIMSON)
+			draw_string(font, Vector2(rect.end.x - 26.0, rect.position.y + 14.0), "禁保", HORIZONTAL_ALIGNMENT_RIGHT, 22, 9, Color("ff808b"))
 	elif kind == "MODULE" and not active and font:
-		var tag := Rect2(rect.end.x - 29, rect.position.y + 1, 28, 15)
+		var tag := Rect2(rect.end.x - 30, rect.position.y + 3, 27, 15)
 		draw_rect(tag, ThemeFactory.COL_CRIMSON)
-		draw_string(font, tag.position + Vector2(0, 11), "断电", HORIZONTAL_ALIGNMENT_CENTER, 28, 10, Color.WHITE)
+		draw_string(font, tag.position + Vector2(0, 11), "断电", HORIZONTAL_ALIGNMENT_CENTER, 27, 10, Color.WHITE)
 	elif kind == "MODULE" and active and not _combat and font and _mod_card_tags.has(tid):
-		var pip := Rect2(rect.end.x - 16.0, rect.position.y + 2.0, 14.0, 14.0)
-		draw_rect(pip, Color(ThemeFactory.COL_KLEIN, 0.88)); draw_string(font, pip.position + Vector2(0.0, 11.0), str(_mod_card_tags[tid]), HORIZONTAL_ALIGNMENT_CENTER, 14.0, 9, Color.WHITE)
+		var pip := Rect2(rect.end.x - 18.0, rect.position.y + 4.0, 14.0, 14.0)
+		draw_rect(pip, Color(ThemeFactory.COL_KLEIN, 0.92)); draw_string(font, pip.position + Vector2(0.0, 11.0), str(_mod_card_tags[tid]), HORIZONTAL_ALIGNMENT_CENTER, 14.0, 9, Color.WHITE)
 
 func _draw_name(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
 	var kind: String = item.kind
@@ -430,20 +368,19 @@ func _draw_name(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
 	var active: bool = item.active
 	var cracked: bool = item.cracked
 	var stacks: int = item.refine_stacks
+	var mdef: Dictionary = _module_defs.get(tid, {})
+	var role_col := RuneGridChrome.role_color(kind, active, cracked, mdef)
 	if font and cs >= 58.0:
 		var label_txt := ""
-		var label_col := ThemeFactory.COL_INK if active else ThemeFactory.COL_MUTED
 		if kind == "RELIC":
 			var rdef: Dictionary = _relic_defs.get(tid, {})
 			var nm := str(rdef.get("name", "奇物"))
 			label_txt = ("%s★%d" % [nm, stacks]) if stacks > 0 else nm
-			label_col = ThemeFactory.COL_CRIMSON if cracked else Color("5c4b14")
 		else:
-			var mdef: Dictionary = _module_defs.get(tid, {})
 			label_txt = str(mdef.get("name", "模块"))
-		var fsz := 13 if cs >= 90.0 else (11 if cs >= 76.0 else 10)
-		if stacks > 0 and font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > cs - 4:
+		var fsz := 12 if cs >= 92.0 else (11 if cs >= 76.0 else 10)
+		if stacks > 0 and font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > cs - 16.0:
 			label_txt = "%s★%d" % [str(_relic_defs[tid].name).right(2), stacks]
-		draw_string(font, Vector2(rect.position.x + 2, rect.end.y - (9 if _combat else 4)), label_txt, HORIZONTAL_ALIGNMENT_CENTER, int(cs - 4), fsz, label_col)
+		RuneGridChrome.draw_nameplate(self, rect, cs, label_txt, role_col, cracked, active or kind == "RELIC", font)
 	elif font and kind == "RELIC" and stacks > 0:
-		draw_string(font, Vector2(rect.position.x + 5, rect.end.y - (7 if _combat else 3)), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, Color("5c4b14"))
+		draw_string(font, Vector2(rect.position.x + 5, rect.end.y - (7 if _combat else 3)), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, Color("f5cf6b"))
