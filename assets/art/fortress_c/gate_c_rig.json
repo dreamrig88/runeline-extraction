@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "reference_size": [
+    750,
+    535
+  ],
+  "coordinates": "top-left +x right +y down, clockwise radians, zero aims right. All lengths logical unless _px. Do not mirror right-facing sprites.",
+  "stage_scale": "s=clamp(min(W/750,H/535),0.56,1)",
+  "face_ratio": 0.155,
+  "mirrored_face_ratio": 0.845,
+  "face_x": "ceil(W*0.155)",
+  "gate": {
+    "size_px": [
+      540,
+      1605
+    ],
+    "face_x_px": 399,
+    "origin": "(face_x-133*s,0)",
+    "draw_size": "(180*s,H)",
+    "layers_back_to_front": [
+      {
+        "sprite": "gate_c_normal.png"
+      },
+      {
+        "sprite": "gate_c_vapour.png",
+        "opacity": 0.8
+      },
+      {
+        "sprite": "gate_c_light.png",
+        "hp_below": 0.7
+      },
+      {
+        "sprite": "gate_c_heavy.png",
+        "hp_below": 0.35
+      },
+      {
+        "sprite": "gate_c_alarm.png",
+        "hp_below": 0.35,
+        "tint": "THREAT"
+      },
+      {
+        "sprite": "gate_c_power.png",
+        "opacity": 0.85,
+        "tint": "#0E2EFF",
+        "overrides": [
+          "EMBER",
+          "THREAT"
+        ]
+      }
+    ]
+  },
+  "mount": {
+    "size_px": [
+      704,
+      272
+    ],
+    "scale": "s/4",
+    "pitch_rad": [
+      -0.46,
+      0.46
+    ],
+    "socket": "turret_socket.png",
+    "socket_pivot_px": [
+      144,
+      136
+    ],
+    "socket_angle": 0,
+    "pivot": "P=(face_x+8*s,H*y_ratio)",
+    "direction": "D=(cos(pitch),sin(pitch))",
+    "gun_pivot": "P-D*s*recoil",
+    "muzzle": "P+D*s*(length-recoil)",
+    "order": "gate layers, fixed socket at P, then rotating gun at gun_pivot",
+    "tested_min_height_over_scale": 535
+  },
+  "guns": [
+    {
+      "sprite": "turret_twin.png",
+      "y_ratio": 0.33,
+      "pivot_px": [
+        144,
+        136
+      ],
+      "length": 86,
+      "recoil_max": 10,
+      "muzzle_px": [
+        488,
+        136
+      ],
+      "muzzle_offset_px": [
+        344,
+        0
+      ],
+      "bore_offsets": [
+        [
+          86,
+          -6.45
+        ],
+        [
+          86,
+          6.45
+        ]
+      ],
+      "gate_pivot_px_at_reference": [
+        423,
+        529.65
+      ]
+    },
+    {
+      "sprite": "turret_rail.png",
+      "y_ratio": 0.56,
+      "pivot_px": [
+        144,
+        136
+      ],
+      "length": 124,
+      "recoil_max": 16,
+      "muzzle_px": [
+        640,
+        136
+      ],
+      "muzzle_offset_px": [
+        496,
+        0
+      ],
+      "bore_offsets": [
+        [
+          124,
+          0
+        ]
+      ],
+      "gate_pivot_px_at_reference": [
+        423,
+        898.8
+      ]
+    },
+    {
+      "sprite": "turret_brake.png",
+      "y_ratio": 0.79,
+      "pivot_px": [
+        144,
+        136
+      ],
+      "length": 86,
+      "recoil_max": 10,
+      "muzzle_px": [
+        488,
+        136
+      ],
+      "muzzle_offset_px": [
+        344,
+        0
+      ],
+      "bore_offsets": [
+        [
+          86,
+          0
+        ]
+      ],
+      "gate_pivot_px_at_reference": [
+        423,
+        1267.95
+      ]
+    }
+  ],
+  "files": {
+    "gate_c_alarm.png": {
+      "bytes": 20448,
+      "sha256": "5927dc4b96dcf071ffa922f935329b20fb4291d1b1af0af1cd351498fc440432"
+    },
+    "gate_c_heavy.png": {
+      "bytes": 80855,
+      "sha256": "a2c25ea7e8e59676ac05ba99860620753c044d53d15bdb8127dc428e3ed55fc8"
+    },
+    "gate_c_light.png": {
+      "bytes": 35154,
+      "sha256": "3e31936e930a8fbb1fb4705b7da5b86988bde8496fc5a3ebe6d0329dad38f66f"
+    },
+    "gate_c_normal.png": {
+      "bytes": 890329,
+      "sha256": "bd571869a813b38ba0baa8ea70b61cdb8c2ba9950cc037898415ebd8c60b1fc0"
+    },
+    "gate_c_power.png": {
+      "bytes": 35374,
+      "sha256": "c5de4d6abf40ef28db83cbef2af7bd13e38bf7a031436bbf9b004e195332264a"
+    },
+    "gate_c_vapour.png": {
+      "bytes": 36146,
+      "sha256": "cfca151f04bbe8ff9a7eed1097d948b88d22357dcca1107e0633b53355d65037"
+    },
+    "turret_brake.png": {
+      "bytes": 98630,
+      "sha256": "8021403cb6afecbcb18717a8794c015e389be5833f8690a6b9d41cc9b3a691ae"
+    },
+    "turret_rail.png": {
+      "bytes": 140182,
+      "sha256": "47d908e7d6d30dbcd9ec1c73af27afb54eb4297a66490271462b0175da76fc8e"
+    },
+    "turret_socket.png": {
+      "bytes": 50538,
+      "sha256": "a835809b50a6734f70eac20df36cd2f718af7229ba63ab6fb5442a71fc87d8f3"
+    },
+    "turret_twin.png": {
+      "bytes": 100694,
+      "sha256": "482483598514ea97b60c68b614cec60d89abd8ae2c3c25704d33e31dfb494d43"
+    }
+  }
+}

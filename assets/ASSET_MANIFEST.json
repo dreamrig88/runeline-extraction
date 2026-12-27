@@ -134,6 +134,19 @@
     }
   ],
   "active_assets": {
+    "fortress_c": [
+      "assets/art/fortress_c/gate_c_alarm.png",
+      "assets/art/fortress_c/gate_c_heavy.png",
+      "assets/art/fortress_c/gate_c_light.png",
+      "assets/art/fortress_c/gate_c_normal.png",
+      "assets/art/fortress_c/gate_c_power.png",
+      "assets/art/fortress_c/gate_c_vapour.png",
+      "assets/art/fortress_c/turret_brake.png",
+      "assets/art/fortress_c/turret_rail.png",
+      "assets/art/fortress_c/turret_socket.png",
+      "assets/art/fortress_c/turret_twin.png",
+      "assets/art/fortress_c/gate_c_rig.json"
+    ],
     "windows_dive": [
       "assets/dive/descent.ogv",
       "assets/dive/dive.wav",
