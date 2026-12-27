@@ -12,7 +12,7 @@
 
 ## 2. 最近已完成事项
 
-- **2026-12-27（M9「深渊军械库 · 局前战备配给」全链路交付与终审通过 · 4 人 Swarm · 分支 `feat/m9-predive-loadout`）**　按制作人拍板 `AAA` 方案（撤离带回/失守爆装、预算点数 `3→4→5`、进度门控 `3白/2紫/1金` 武装+策令混合货架、复用 M7/M8 全部 3D/AE/着色器零冗余资产），未推 `gh-pages`、未合并 `main`：
+- **2026-12-27（M9「深渊军械库 · 局前战备配给」全链路交付与终审通过 · 4 人 Swarm · 分支 `feat/m9-predive-loadout @ ccf17db`）**　按制作人拍板 `AAA` 方案（撤离带回/失守爆装、预算点数 `3→4→5`、进度门控 `3白/2紫/1金` 武装+策令混合货架、复用 M7/M8 全部 3D/AE/着色器零冗余资产）；**已推 `origin/feat/m9-predive-loadout` 并刷新 `origin/gh-pages @ 47407b7`（`index.pck?v=40173524`）**，`main`（`2336206`，M5/`v2.2.0` 含 `feat/m5-fortress-rig`）暂未合并：
   - **纯确定性军械库内核（`m9-sim`，零浮点）**：新增 `sim/loadout_armory.gd`（442/450）与 `tests/test_loadout.gd`（420/450，9 组单测），`sim_world.gd` 维持 `936/950`；落实 6 项 `HUB` 命令、7 类事件（含 `EVT_LOADOUT_SETTLED`）、10 项 `LOADOUT_*` 拒发码、正交 `loadout_uid`/`loadout_insured` 徽章（不侵占 2 格奇物保险槽）、携卡直开 W1、维修费 `15%` 封顶不倒贴、失守未保遗失 & 投保 `+20%` 赔 `50%`、`CONFIRM_SUMMARY` 落库与刷新货架、`SaveV3` `|M9:` 严格隔离并逐位兼容 `2.0.0–2.4.0`。
   - **鹰角重工局前军械库 UI（`m9-ui`，`.pck` 仅增 `83 KB`）**：新增 `ui/LoadoutArmoryOverlay.gd`（368）、`ui/LoadoutArmoryChrome.gd`（265）、`ui/LoadoutItemTile.gd`（385）与 `tools/smoke_loadout.gd`（258），整合主页 `军械库` 入口、开潜战备简报（含一键 `跑刀直下`）、AE 双开激光舱门、封签锁框、已售斜纹、仓存投保/出售/装备、`PREP` 与 `DirectiveRail` `战备`/`保` 徽章及 `RUN_SUMMARY` `战备结算` 明细条。
   - **终审与修复（0 阻断 0 遗留）**：修复首轮 QA 发现的 1 项阻断与 4 项细节（`BenchTrayPanel` 行内 `LoadoutBadge` 消除 5 字名遮挡、`ArrivalSeal` 显式拆分 `护航 − 维修` / `险赔` 账目、空仓暗色禁用按钮、窄卡 `…` 截断、`short_land` 预算点防撞）；通过 **27/27** Python 单测、**9/9** `check_project.py`（**114/114** Godot 单测 + `SMOKE_LOADOUT` 等全部 8 项冒烟零警告）、**1,500 局** `--runs 300` 对照压测（`anomaly_seeds=[]`、全部优势不变量 `3/3`）、4 张锁定原画 SHA-256 校验与 RTX 5060 `gl_compatibility` PC/竖屏/横屏实机复核，导出本地预览 `build/m9-preview/`（`40.17 MB` `.pck`）。
@@ -107,8 +107,8 @@
 
 ## 3. 下一步推荐开工入口（Next Up）
 
-1. 制作人试玩先验收换件撤销、W2 两种选择、第三次过载预警与帮助暂停，再看归航印章和失守救回数量。保留 M4 教学与护航经济，不引入付费。
-2. 对不同设备复核 WebGL 2 帧率和刘海屏安全区。暂不上架，待新决议再排 Android 与商店物料。
+1. 制作人线上试玩终验 M6–M9 全链路（https://dreamrig88.github.io/runeline-extraction/ · `origin/gh-pages @ 47407b7`）：M9 局前深渊军械库（配额 `3→5`、跑刀直下、维修费 `15%` 与单件战备险赔 `50%`）、M7 策令征调（白/紫/金 15 卡 + 4 格手牌轨）、M8 战后武装与 3D 奇物征调。
+2. 确认满意后拍板是否将 `feat/m9-predive-loadout` 与滞留在 M5/`v2.2.0` 的 `main`（`2336206`，含 `feat/m5-fortress-rig`）合并，以及是否推进跨设备 WebGL 2 帧率/真机安全区复测；暂不引入付费与上架物料。
 
 ## 4. 长期有效关键决议
 
