@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Sim Events & Snapshot v2.4.0",
-  "contract_version": "2.4.0",
+  "title": "RuneLine Sim Events & Snapshot v2.5.0",
+  "contract_version": "2.5.0",
   "type": "object",
   "required": ["type", "tick", "payload"],
   "properties": {
@@ -19,6 +19,35 @@
         "peak_refine": { "type": "integer", "minimum": 0 }
       },
       "example": { "acquired_wave": 1, "escort_waves": 1, "peak_refine": 1 }
+    },
+    "loadout_settlement": {
+      "type": "object",
+      "required": [
+        "outcome",
+        "carried_count",
+        "relic_payout",
+        "returned",
+        "consumed",
+        "lost",
+        "insured_refunds",
+        "raw_maintenance_fee",
+        "maintenance_fee",
+        "insured_refund_total",
+        "net_essence_delta"
+      ],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["EXTRACTED_EARLY", "EXTRACTED_FULL", "FAILED_VAULT_ONLY"] },
+        "carried_count": { "type": "integer", "minimum": 0 },
+        "relic_payout": { "type": "integer", "minimum": 0 },
+        "returned": { "type": "array" },
+        "consumed": { "type": "array" },
+        "lost": { "type": "array" },
+        "insured_refunds": { "type": "array" },
+        "raw_maintenance_fee": { "type": "integer", "minimum": 0 },
+        "maintenance_fee": { "type": "integer", "minimum": 0 },
+        "insured_refund_total": { "type": "integer", "minimum": 0 },
+        "net_essence_delta": { "type": "integer" }
+      }
     }
   },
   "snapshot_example": {
@@ -34,6 +63,8 @@
         "card_uid": 1,
         "card_id": 700301,
         "rarity": "GOLD",
+        "loadout_uid": 0,
+        "loadout_insured": false,
         "plays_left": -1,
         "heat_delta": 300,
         "redline_heat_delta": 300,
@@ -57,9 +88,206 @@
     "cards_heat_lock_ticks": 0,
     "cards_double_cast_charges": 0,
     "cards_keep_redline_charges": 0,
-    "cards_active_fx": []
+    "cards_active_fx": [],
+    "armory": {
+      "budget_used": 3,
+      "budget_max": 4,
+      "equipped_cards": 1,
+      "max_equipped_cards": 4,
+      "stash_max": 16,
+      "insured_uid": 1,
+      "max_insured": 1,
+      "reroll_cost": 60,
+      "rerolls_left": 5,
+      "max_rerolls_per_cycle": 5,
+      "shelf_cycle": 2,
+      "unlock_best_wave": { "WHITE": 0, "PURPLE": 2, "GOLD": 5 },
+      "tier_unlocked": { "WHITE": true, "PURPLE": true, "GOLD": true },
+      "shelf": [
+        {
+          "slot_index": 0,
+          "catalog_id": 800105,
+          "item_kind": "MODULE",
+          "template_id": 200201,
+          "rarity": "WHITE",
+          "price": 140,
+          "budget_cost": 1,
+          "unlock_best_wave": 0,
+          "locked": false,
+          "sold": false
+        }
+      ],
+      "stash": [
+        {
+          "stash_uid": 1,
+          "catalog_id": 800107,
+          "item_kind": "MODULE",
+          "template_id": 200002,
+          "rarity": "PURPLE",
+          "price": 600,
+          "budget_cost": 2,
+          "equipped": true,
+          "insured": true,
+          "insurance_premium": 120,
+          "insurance_refund": 300,
+          "maintenance_fee": 90,
+          "sell_value": 300
+        }
+      ],
+      "carried": [
+        {
+          "stash_uid": 1,
+          "catalog_id": 800107,
+          "item_kind": "MODULE",
+          "template_id": 200002,
+          "rarity": "PURPLE",
+          "price": 600,
+          "budget_cost": 2,
+          "insured": true,
+          "consumed": false
+        }
+      ]
+    }
   },
   "events": {
+    "EVT_LOADOUT_BOUGHT": {
+      "required_fields": [
+        "slot_index",
+        "stash_uid",
+        "catalog_id",
+        "item_kind",
+        "template_id",
+        "rarity",
+        "price_paid",
+        "budget_cost",
+        "auto_equipped",
+        "remaining_currency"
+      ],
+      "example": {
+        "slot_index": 0,
+        "stash_uid": 1,
+        "catalog_id": 800105,
+        "item_kind": "MODULE",
+        "template_id": 200201,
+        "rarity": "WHITE",
+        "price_paid": 140,
+        "budget_cost": 1,
+        "auto_equipped": true,
+        "remaining_currency": 280
+      }
+    },
+    "EVT_LOADOUT_REROLLED": {
+      "required_fields": ["cost_paid", "rerolls_left", "shelf_cycle", "shelf", "remaining_currency"],
+      "example": {
+        "cost_paid": 60,
+        "rerolls_left": 4,
+        "shelf_cycle": 1,
+        "shelf": [
+          {
+            "slot_index": 0,
+            "catalog_id": 800101,
+            "item_kind": "MODULE",
+            "template_id": 200001,
+            "rarity": "WHITE",
+            "price": 120,
+            "budget_cost": 1,
+            "unlock_best_wave": 0,
+            "locked": false,
+            "sold": false
+          }
+        ],
+        "remaining_currency": 360
+      }
+    },
+    "EVT_LOADOUT_EQUIPPED": {
+      "required_fields": ["stash_uid", "catalog_id", "item_kind", "template_id", "budget_used", "budget_max"],
+      "example": {
+        "stash_uid": 1,
+        "catalog_id": 800107,
+        "item_kind": "MODULE",
+        "template_id": 200002,
+        "budget_used": 2,
+        "budget_max": 4
+      }
+    },
+    "EVT_LOADOUT_UNEQUIPPED": {
+      "required_fields": ["stash_uid", "catalog_id", "cleared_insurance", "budget_used", "budget_max"],
+      "example": {
+        "stash_uid": 1,
+        "catalog_id": 800107,
+        "cleared_insurance": true,
+        "budget_used": 0,
+        "budget_max": 4
+      }
+    },
+    "EVT_LOADOUT_INSURED": {
+      "required_fields": ["stash_uid", "catalog_id", "insured", "premium_paid", "refund_value", "remaining_currency"],
+      "example": {
+        "stash_uid": 1,
+        "catalog_id": 800107,
+        "insured": true,
+        "premium_paid": 120,
+        "refund_value": 300,
+        "remaining_currency": 300
+      }
+    },
+    "EVT_LOADOUT_SOLD": {
+      "required_fields": ["stash_uid", "catalog_id", "was_equipped", "refund_earned", "remaining_currency"],
+      "example": {
+        "stash_uid": 2,
+        "catalog_id": 800201,
+        "was_equipped": false,
+        "refund_earned": 35,
+        "remaining_currency": 455
+      }
+    },
+    "EVT_LOADOUT_SETTLED": {
+      "required_fields": [
+        "outcome",
+        "carried_count",
+        "relic_payout",
+        "returned",
+        "consumed",
+        "lost",
+        "insured_refunds",
+        "raw_maintenance_fee",
+        "maintenance_fee",
+        "insured_refund_total",
+        "net_essence_delta"
+      ],
+      "example": {
+        "outcome": "EXTRACTED_EARLY",
+        "carried_count": 2,
+        "relic_payout": 544,
+        "returned": [
+          {
+            "stash_uid": 1,
+            "catalog_id": 800107,
+            "item_kind": "MODULE",
+            "template_id": 200002,
+            "rarity": "PURPLE",
+            "price": 600,
+            "maintenance_fee": 90
+          }
+        ],
+        "consumed": [
+          {
+            "stash_uid": 2,
+            "catalog_id": 800201,
+            "item_kind": "CARD",
+            "template_id": 700001,
+            "rarity": "WHITE",
+            "price": 70
+          }
+        ],
+        "lost": [],
+        "insured_refunds": [],
+        "raw_maintenance_fee": 90,
+        "maintenance_fee": 90,
+        "insured_refund_total": 0,
+        "net_essence_delta": -90
+      }
+    },
     "EVT_OVERLOAD_TRIGGERED": {
       "required_fields": ["source_cell", "cells"],
       "example": { "source_cell": 19, "cells": [10, 11, 12, 18, 19, 20, 27, 28] }
@@ -199,6 +427,16 @@
         "INVALID_OFFER_INDEX",
         "INVALID_BLUEPRINT_SLOT",
         "BLUEPRINT_EMPTY",
+        "LOADOUT_TIER_LOCKED",
+        "LOADOUT_SOLD_OUT",
+        "LOADOUT_NO_FUNDS",
+        "LOADOUT_STASH_FULL",
+        "LOADOUT_BUDGET_EXCEEDED",
+        "LOADOUT_BAD_ITEM",
+        "LOADOUT_ALREADY_EQUIPPED",
+        "LOADOUT_INSURE_LIMIT",
+        "LOADOUT_NOT_EQUIPPED",
+        "LOADOUT_REROLL_UNAVAILABLE",
         "DRAFT_ACTIVE",
         "DRAFT_NOT_OPEN",
         "DRAFT_NO_CHARGES",
@@ -259,7 +497,7 @@
       "example": { "wave": 1, "module_offers": [200201, 200101, 200202], "dropped_relic_templates": [300001, 300001] }
     },
     "EVT_RUN_ENDED": {
-      "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "payouts", "combat", "legacy_receipt", "state_hash"],
+      "required_fields": ["outcome", "completed_waves", "multiplier_milli", "relics_secured", "relics_lost", "earned_currency", "payouts", "combat", "loadout_settlement", "legacy_receipt", "state_hash"],
       "combat_example": { "extraction": false, "damage_by_module": { "200201": 2440, "200202": 985 }, "breach_defense": 55, "breach_max_hp": 520 },
       "payout_example": { "instance_id": 11, "template_id": 300001, "base": 160, "escort_waves": 1, "amount": 272 }
     },

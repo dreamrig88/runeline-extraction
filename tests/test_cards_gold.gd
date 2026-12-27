@@ -235,7 +235,7 @@ func test_backward_compat_2_3_0_and_2_2_0_save_v3() -> bool:
 		var reexported := loaded.export_save_v3(1797147601)
 		if with_m6_card and reexported.data_version != "2.3.0":
 			return false
-		if not with_m6_card and reexported.data_version != "2.4.0":
+		if not with_m6_card and reexported.data_version != SimWorld.VERSION:
 			return false
 		var again := SimWorld.new()
 		again.init_from_data(data)
@@ -260,6 +260,7 @@ func test_backward_compat_2_3_0_and_2_2_0_save_v3() -> bool:
 		var m5_hash := world.compute_state_hash(false, false, true)
 		var old_220 := world.export_save_v3(1797147600)
 		old_220.data_version = "2.2.0"
+		old_220.erase("armory")
 		old_220.active_run.state_hash = m5_hash
 		_sign_save(old_220)
 		var loaded := SimWorld.new()
@@ -269,7 +270,7 @@ func test_backward_compat_2_3_0_and_2_2_0_save_v3() -> bool:
 		if loaded.compute_state_hash(false, false, true) != m5_hash:
 			return false
 		var upgraded := loaded.export_save_v3(1797147601)
-		if upgraded.data_version != "2.4.0":
+		if upgraded.data_version != SimWorld.VERSION:
 			return false
 		var again := SimWorld.new()
 		again.init_from_data(data)

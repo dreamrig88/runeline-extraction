@@ -134,6 +134,9 @@ static func draw_compact_token(cv: Control, r: Rect2, def: Dictionary, entry: Di
 	var pbg: Color = REDLINE_COL if blocked else (COOL_BG if delta < 0 else pal["pill_bg"])
 	var pfg: Color = Color.WHITE if blocked else (COOL_FG if delta < 0 else pal["pill_fg"])
 	var pleft := int(entry.get("plays_left", -1))
+	var luid := int(entry.get("loadout_uid", 0))
+	var lins := bool(entry.get("loadout_insured", false))
+	var l_bw := (15.0 if (narrow or lins) else 25.0) if luid > 0 else 0.0
 	if narrow:
 		if etex != null:
 			var esz := clampf(r.size.x * 0.44, 24.0, 34.0)
@@ -160,8 +163,9 @@ static func draw_compact_token(cv: Control, r: Rect2, def: Dictionary, entry: Di
 			cv.draw_texture_rect(stex, Rect2(well.position - Vector2(2.0, 2.0), Vector2(14.0, 14.0)), false)
 		var tx := well.end.x + 4.0
 		var tw := r.end.x - tx - 4.0
+		var right_res := (17.0 if (rl and not blocked) else 0.0) + (l_bw + 3.0 if luid > 0 else 0.0)
 		cv.draw_string(font, Vector2(tx, r.position.y + 22.0), str(def.get("short_name", "策令")),
-			HORIZONTAL_ALIGNMENT_LEFT, tw - (17.0 if (rl and not blocked) else 0.0), 13 if r.size.x >= 106.0 else 12, pal["title"])
+			HORIZONTAL_ALIGNMENT_LEFT, maxf(24.0, tw - right_res), 13 if r.size.x >= 106.0 else 12, pal["title"])
 		var pw := clampf(tw - 21.0, 32.0, 42.0) if pleft >= 0 else minf(tw, 46.0)
 		var pr := Rect2(tx, r.position.y + 27.0, pw, 15.0)
 		cv.draw_rect(pr, pbg)
@@ -176,6 +180,14 @@ static func draw_compact_token(cv: Control, r: Rect2, def: Dictionary, entry: Di
 		if not hotkey.is_empty():
 			cv.draw_string(font, Vector2(r.end.x - 24.0, r.end.y - 6.0), hotkey, HORIZONTAL_ALIGNMENT_RIGHT, 20.0, 10, accent)
 
+	if luid > 0:
+		var lb_x := r.end.x - l_bw - (22.0 if (rl and not blocked) else 4.0)
+		var lb_r := Rect2(lb_x, r.position.y + 6.0, l_bw, 14.0)
+		cv.draw_rect(lb_r, Color("2b1f09") if lins else Color("0e1e48"))
+		cv.draw_rect(lb_r, Color("f5c451") if lins else Color("56d2ff"), false, 1.0)
+		var lb_txt := "保" if lins else ("备" if narrow else "战备")
+		cv.draw_string(font, Vector2(lb_r.position.x, lb_r.end.y - 3.0), lb_txt,
+			HORIZONTAL_ALIGNMENT_CENTER, lb_r.size.x, 9, Color("f5c451") if lins else Color("e6f4ff"))
 	if rl and not blocked:
 		var sr := Rect2(r.end.x - 19.0, r.position.y + 6.0, 15.0, 15.0)
 		cv.draw_rect(sr, REDLINE_COL)

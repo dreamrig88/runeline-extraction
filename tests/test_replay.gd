@@ -33,7 +33,10 @@ func test_fnv_and_canonical_board() -> bool:
 	for i in GridDag.SIZE:
 		cells.append("0:EMPTY:0:0:0:0:0:0:0:0")
 	var header := "v3|%s|%s|0|HUB|0|0|0|%d|0|0|0|1|0|0|0|" % [SimWorld.VERSION, data.rules.data_version, data.rules.wall_max_hp]
-	var tail := "|B:|E:|O:|R:|M5:0:0:0:0:0:0:0:0:-1:-1:|M7:0:1:1:0:0:0:0:0:0:0:H::O::F::W:"
+	var shelf_parts := PackedStringArray()
+	for s in world.armory.shelf:
+		shelf_parts.append("%d.%d.%d" % [s.slot_index, s.catalog_id, int(s.sold)])
+	var tail := "|B:|E:|O:|R:|M5:0:0:0:0:0:0:0:0:-1:-1:|M7:0:1:1:0:0:0:0:0:0:0:H::O::F::W:|M9:%d:1:1:0:S:%s:T::C:" % [world.armory.rng.state, ",".join(shelf_parts)]
 	if world.compute_state_hash() != SimWorld._fnv1a64(header + "G:" + ",".join(cells) + tail):
 		return false
 	send("START_RUN", {"run_seed": 42})
@@ -48,7 +51,7 @@ func test_replay_every_command_and_event_schema() -> bool:
 	var other := SimWorld.new()
 	other.init_from_data(data)
 	var schema: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://contracts/events.schema.json")).events
-	world.currency_essence = data.meta_upgrades.upgrades[0].levels[0].cost
+	world.currency_essence = data.meta_upgrades.upgrades[0].levels[0].cost + 500
 	other.currency_essence = world.currency_essence
 	var cmds := [
 		["START_RUN", {"run_seed": 2026121301}],
@@ -66,6 +69,9 @@ func test_replay_every_command_and_event_schema() -> bool:
 		["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}],
 		["PICK_REWARD", {"offer_index": 0}], ["EXTRACT", {}], ["TRIGGER_OVERLOAD", {"cell": 19}],
 		["STEP_TICKS", {"ticks": 400}], ["CONFIRM_SUMMARY", {}],
+		["LOADOUT_REROLL", {}], ["LOADOUT_BUY", {"slot_index": 0, "auto_equip": true}],
+		["LOADOUT_INSURE", {"stash_uid": 1, "insured": true}], ["LOADOUT_UNEQUIP", {"stash_uid": 1}],
+		["LOADOUT_EQUIP", {"stash_uid": 1}], ["LOADOUT_SELL", {"stash_uid": 1}],
 		["BUY_META_UPGRADE", {"upgrade_id": 500001}], ["START_RUN", {"run_seed": 333}],
 		["START_WAVE", {}], ["STEP_TICKS", {"ticks": data.rules.max_wave_ticks}], ["PICK_REWARD", {"offer_index": 2}],
 		["PLACE_ITEM", {"instance_id": 11, "target_cell": 26}], ["PLACE_ITEM", {"instance_id": 9, "target_cell": 18}],
@@ -166,6 +172,7 @@ func test_v1_checksum_migration_discards_active() -> bool:
 	old.meta.upgrades["500001"] = 1
 	old.meta.currencies["100001"] = data.meta_upgrades.upgrades[0].levels[0].cost
 	old.meta.erase("blueprints")
+	old.erase("armory")
 	old.active_run = {"commands": [], "state_hash": "v1"}
 	var before := world.get_snapshot()
 	if world.import_save_v1(old).ok or world.get_snapshot() != before:
@@ -275,6 +282,10 @@ func test_live_replay_hash_field_order() -> bool:
 	var tail := "|B:|E:1:%d:%d:%d:%d:%d|O:|R:" % [
 		enemy.enemy_id, enemy.hp, enemy.lane_pos_milli, module(200106).aura_slow_milli, module(200106).aura_slow_ticks - 1]
 	tail += "|M5:0:0:0:0:0:3:0:0:-1:-1:|M7:%d:1:1:0:0:0:0:0:0:0:H::O::F::W:" % SimRng.splitmix64(3 ^ 0x434152445F333033)
+	var m9_shelf := PackedStringArray()
+	for s in world.armory.shelf:
+		m9_shelf.append("%d.%d.%d" % [s.slot_index, s.catalog_id, int(s.sold)])
+	tail += "|M9:%d:1:1:0:S:%s:T::C:" % [world.armory.rng.state, ",".join(m9_shelf)]
 	return world.compute_state_hash() == SimWorld._fnv1a64(header + "G:" + ",".join(cells) + tail)
 
 

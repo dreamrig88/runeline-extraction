@@ -1,6 +1,6 @@
 extends SceneTree
 
-const SUITES := ["test_grid", "test_combat", "test_economy", "test_replay", "test_audio", "test_builds", "test_escort", "test_adversarial", "test_diagnosis", "test_overload", "test_extraction_finale", "test_card_draft", "test_cards", "test_cards_gold"]
+const SUITES := ["test_grid", "test_combat", "test_economy", "test_replay", "test_audio", "test_builds", "test_escort", "test_adversarial", "test_diagnosis", "test_overload", "test_extraction_finale", "test_card_draft", "test_cards", "test_cards_gold", "test_loadout"]
 const Balance := preload("res://tools/balance/monte_carlo.gd")
 
 
@@ -31,7 +31,7 @@ func _run() -> bool:
 				return false
 			runs = int(count)
 	var data := SimWorld.load_default_data()
-	if data.size() != 7:
+	if data.size() != 8:
 		return false
 	var passed := 0
 	for name in SUITES:

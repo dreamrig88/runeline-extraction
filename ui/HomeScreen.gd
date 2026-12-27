@@ -20,6 +20,7 @@ var reduced_motion := false
 var stage_frozen := false
 var tutorial := Button.new()
 var manual := Button.new()
+var armory := Button.new()
 var launch := HomeLandmark.new(1, "INITIATE DIVE", "接入深渊", "开始游戏 · LAUNCH EXPEDITION")
 var workshop := HomeLandmark.new(2, "CORE WORKSHOP", "核心改装", "")
 var archive := HomeLandmark.new(3, "ARCHIVE LOG", "档案", "档案回溯 · 战绩与蓝图")
@@ -164,6 +165,7 @@ func _build_strips() -> void:
 	currency.add_theme_font_size_override("font_size", 12)
 	currency.add_theme_color_override("font_color", BLUE)
 	var right := _strip(_right, 0.88)
+	_utility(right, armory, "军械库", 74)
 	_utility(right, tutorial, "玩法教学", 82)
 	_utility(right, manual, "档案手册", 82)
 	_utility(right, mute, "音效开", 72)
@@ -220,6 +222,7 @@ func _layout() -> void:
 		replay.custom_minimum_size = Vector2(58, bar_h)
 		encore.custom_minimum_size = Vector2(46, bar_h)
 		currency.custom_minimum_size.x = clampf(area.x - 140.0, 96.0, 140.0) if stacked else clampf(area.x - 346.0, 80.0, 106.0)
+		armory.custom_minimum_size = Vector2(58, bar_h)
 		tutorial.custom_minimum_size = Vector2(72, bar_h)
 		manual.custom_minimum_size = Vector2(72, bar_h)
 		mute.custom_minimum_size = Vector2(64, bar_h)
@@ -249,6 +252,7 @@ func _layout() -> void:
 		replay.custom_minimum_size = Vector2(68 if compact else 72, bar_h)
 		encore.custom_minimum_size = Vector2(48 if compact else 52, bar_h)
 		currency.custom_minimum_size.x = 104 if compact else 118
+		armory.custom_minimum_size = Vector2(66 if compact else 74, bar_h)
 		tutorial.custom_minimum_size = Vector2(76 if compact else 82, bar_h)
 		manual.custom_minimum_size = Vector2(76 if compact else 82, bar_h)
 		mute.custom_minimum_size = Vector2(68 if compact else 72, bar_h)

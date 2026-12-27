@@ -68,7 +68,7 @@
 
 ---
 
-## M7: 策令征调 × 三阶稀有度（当前里程碑）
+## M7: 策令征调 × 三阶稀有度（已完成 ✅）
 
 - **制作人核心拍板**：① 强化单目标/局部单体增幅爽感；② 彻底取消静默自动塞牌至底轨，改为**每波 2 次三选一征调（3 张/抽）**，选 1 张存入 **4 格跨波手牌轨** 并自主择机释放；③ 落地 **素印（`WHITE`）/ 紫曜（`PURPLE`）/ 曜金（`GOLD`）** 三阶稀有度与大胆爆发机制，配合 Blender 5.3 3D 金属晶石牌面与 AE 2024 三阶抽牌/释放特效。
 - **M7-1 SSOT 与契约冻结（v2.4.0 / SaveV3）**：`data/cards.json` 升级至 15 张三阶策令（6 白 / 5 紫 / 4 金，`700001..700304`，15 枚唯一 3D `emblem` 徽章，100% 覆盖 16 模块）与波次三阶权重（W1–3 `620/300/80`、W4–6 `420/400/180`、W7+ `260/440/300`、归航 `220/460/320`）、二抽软升阶、散热共鸣升阶（`0..300`）与 3 抽曜金保底；冻结 `CMD_DRAFT_OPEN`/`PICK`/`SKIP`、6 项 `DRAFT_*` 拒发码、`EVT_DRAFT_*`/`EVT_CARD_SHATTER`/`EVT_CARD_KILL_PULSE`、`APEX_3200` 曜金乘区与 `|M7:` 哈希尾段；`tools/validate_data.py` 与 `tools/test_m7_cards.py` 全量强检。
@@ -78,10 +78,20 @@
 
 ---
 
-## M8: 战后武装征调 · Arsenal Requisition（当前里程碑）
+## M8: 战后武装征调 · Arsenal Requisition（已完成 ✅）
 
 - **核心定位**：纯表现层升级（零侵入 `sim/`、`data/`、`contracts/`、`SaveV3`，保留 v2.4.0 冻结契约与确定性仿真），将战后三选一模块与奇物掉落界面重构为与 M7 策令征调美学一脉相承的 **鹰角重工黑曜石军械库武装征调（Arsenal Requisition）**。
 - **M8-1 Blender 5.3 3D 武装与奇物图鉴资产**：烘焙 `assets/modules/module_back.png` 军械库封存甲板与全部 16 枚 3D 武装模块立体模型（`mod_200001..200206.png`），以及全部 8 枚 3D 奇物立体模型（`assets/relics/relic_300001..300008.png`），统一登记 `assets/ASSET_MANIFEST.json`。
 - **M8-2 AE 2024 16bpc 开仓与奇物入库动效**：烘焙 `assets/vfx/reward/ae_reward_armory_cutin`（双开拉丝钢激光军械库闸门）与 `ae_reward_loot_drop`（香槟金八角奇物入库铃光爆发），复现 M7 紫/金翻牌与施放爆裂序列零重复烘焙。
 - **M8-3 武装标本卡与战后军械征调 UI**：新增 `ui/WeaponOfferCard.gd`（复用 M7 牌框/印章/`card_foil_rarity.gdshader`、纯表现三阶素制/精工/重器分级、整数属性条、内嵌 `RewardDiagram` 与模拟 DPS/精炼增量徽章）与 `ui/ArsenalRequisitionOverlay.gd` + `ArsenalRequisitionChrome.gd`（顶部已获奇物 3D 掉落轨与浮窗提示、可跳过开仓→发牌→3D 翻牌演出、2.5D 倾斜悬停、Cubic Bézier 飞入暂存栏与未选 Voronoi 碎裂消融、PC/竖屏二上一下/横屏全适配），同步扩充 `tools/smoke_ui.gd` 的 `SMOKE_REWARD` 冒烟门禁。
 - **出关 DoD**：Python 治守测全绿 + `check_project.py` 九道门禁全绿（含 `105/105` 单测与 `SMOKE_REWARD`）+ RTX 5060 PC/竖屏/横屏实机军械征调逐帧视觉验收通过。
+
+---
+
+## M9: 深渊军械库 · 局前战备配给（当前里程碑）
+
+- **制作人核心拍板（`AAA`）**：① **真撤离风险（A）**：撤离成功时携带模块完好归库（自本局奇物收益扣 15% 整数维护费，以收益封顶永不为负）、未消耗战备策令完好归库、已消耗策令永久消耗；失守时全部携带战备永久遗失，至多 1 件单局投保件（`+20%` 不可退保费）按原价 **50%** 赔付灵髓（严禁 100% 无损保装备）；9 件免费素印初始模块恒常免费反破产；② **战备预算点（A）**：白 `1` / 紫 `2` / 金 `3`，上限联动 `500002 阵眼解封`（Lv.0 `3` / Lv.1 `4` / Lv.2–3 `5`，杜绝全金碾压，并受 `4` 策令手牌上限约束）；③ **模块 + 策令进度门控轮换货架（A）**：每次 `CONFIRM_SUMMARY` 自动换新 `3白/2紫/1金`（支持 `60` 灵髓手刷，独立 `armory_rng`），按 `highest_wave_cleared` 门控（白 `>=0` / 紫 `>=2` / 金 `>=5`）。
+- **M9-1 SSOT 配表、契约与治守底座（v2.5.0 / SaveV3）**：新增 `data/loadout.json`（`loadout_rules id=600003` + 31 项 `800101..800215` 全覆盖 16 模块与 15 策令、零冗余属性、全整数定价）；其余 7 表同步升至 `2.5.0`；冻结 `CMD_LOADOUT_BUY`/`REROLL`/`EQUIP`/`UNEQUIP`/`INSURE`/`SELL`、`EVT_LOADOUT_*` 7 事件、10 项 `LOADOUT_*` 拒发码、仅限 `2.5.0` 生效的 `|M9:` 哈希尾段与 `SaveV3` 顶层 `armory`（兼容 `2.0.0–2.4.0`）；扩展 `tools/validate_data.py` 与 `tools/test_m9_loadout.py`。
+- **M9-2 确定性军械库内核与局内挂载/结算**：`sim/` 实现独立 `armory_rng`、6 项 `HUB` 命令、入局挂载（战备模块带 `loadout_uid`/`loadout_insured` 入暂存栏与奇物保险锁正交；战备策令直接入手牌轨并解锁 W1）、撤离/失守真风险结算与 `2.0.0–2.4.0` SaveV3 逐位兼容单测。
+- **M9-3 鹰角重工军械库 UI 与战备徽章表现**：`ui/` 新增 `HUB` 深渊军械库整备界面（轮换货架封印箱/购买/刷新、仓库装备/预算槽/单件投保/变卖、战备开局确认）、局内暂存栏/棋盘/策令轨 `战备`/`已保` 徽章与结算战备明细，并扩充 `tools/smoke_ui.gd` 冒烟门禁。
+- **出关 DoD**：Python 治守测全绿 + `check_project.py` 九道门禁全绿（含 M9 确定性单测、SaveV3 2.0–2.4 兼容回归与军械库 UI 冒烟）+ RTX 5060 PC/竖屏/横屏实机逐帧视觉验收通过。

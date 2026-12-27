@@ -6,6 +6,10 @@ var hub_view: HomeScreen
 var workshop_overlay: HomePanel
 var archive_overlay: ArchivePanel
 var settings_overlay: HomePanel
+var armory_overlay: LoadoutArmoryOverlay
+
+var _last_snapshot := {}
+var _start_run_cb := Callable()
 
 var _workshop_balance: Label
 var _dmg_title: Label
@@ -31,16 +35,57 @@ func build(parent: Control, cb: Dictionary) -> void:
 	archive_overlay = ArchivePanel.new()
 	parent.add_child(archive_overlay)
 	archive_overlay.reset_confirmed.connect(cb["reset_archive"] as Callable)
+	armory_overlay = LoadoutArmoryOverlay.new()
+	parent.add_child(armory_overlay)
+	_start_run_cb = cb["start_run"] as Callable
+	armory_overlay.configure(cb["modules"], cb["cards"], cb["dispatch"] as Callable, _start_run_cb, cb["toast"] as Callable)
 
 	hub_view.replay.pressed.connect(cb["return_to_title"] as Callable)
+	hub_view.armory.pressed.connect(open_armory)
 	hub_view.tutorial.pressed.connect(cb["replay_tutorial"] as Callable)
 	hub_view.manual.pressed.connect(cb["open_help"] as Callable)
 	hub_view.mute.pressed.connect(cb["toggle_mute"] as Callable)
-	hub_view.launch.pressed.connect(cb["start_run"] as Callable)
+	hub_view.launch.pressed.connect(_on_launch_pressed)
 	hub_view.workshop.pressed.connect(workshop_overlay.present)
 	hub_view.archive.pressed.connect(cb["open_archive"] as Callable)
 	hub_view.settings.pressed.connect(settings_overlay.present)
 	hub_view.leave.pressed.connect(cb["save_and_exit"] as Callable)
+
+
+func open_armory() -> void:
+	armory_overlay.open(_last_snapshot)
+
+
+func _on_launch_pressed() -> void:
+	if str(_last_snapshot.get("phase", "HUB")) != "HUB":
+		if _start_run_cb.is_valid():
+			_start_run_cb.call()
+		return
+	open_armory()
+
+
+func handle_sim_events(events: Array) -> bool:
+	return armory_overlay != null and armory_overlay.handle_sim_events(events)
+
+
+func handle_rejection(p: Dictionary) -> String:
+	return LoadoutArmoryChrome.format_reject(p)
+
+
+func handle_back() -> bool:
+	if armory_overlay != null and TransitionDirector.is_modal_open(armory_overlay):
+		armory_overlay.dismiss()
+		return true
+	if TransitionDirector.is_modal_open(workshop_overlay):
+		workshop_overlay.dismiss()
+		return true
+	if TransitionDirector.is_modal_open(archive_overlay):
+		archive_overlay.dismiss()
+		return true
+	if TransitionDirector.is_modal_open(settings_overlay):
+		settings_overlay.dismiss()
+		return true
+	return false
 
 func _build_workshop(parent: Control, on_buy_upgrade: Callable) -> void:
 	workshop_overlay = HomePanel.new("核心改装", "CORE WORKSHOP", 640)
@@ -122,6 +167,8 @@ func sync_preferences(mute_btn: Button, speed_btn: Button, combat_speed: int, wi
 	speed_btn.text = "%dx" % combat_speed
 	_settings_speed.text = speed_btn.text
 	_settings_motion.text = "开启" if reduced_motion else "关闭"
+	if armory_overlay != null:
+		armory_overlay.reduced_motion = reduced_motion
 	_settings_display.text = "全屏" if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else "窗口化"
 	if OS.has_feature("web"):
 		_settings_display.text = "由浏览器管理"
@@ -137,6 +184,9 @@ func refresh(
 		snapshot: Dictionary, sim: Variant,
 		upgrade_dmg_def: Dictionary, upgrade_grid_def: Dictionary,
 		module_map: Dictionary) -> void:
+	_last_snapshot = snapshot
+	if armory_overlay != null:
+		armory_overlay.sync(snapshot)
 	var essence := int(snapshot.get("currency_essence", 0))
 	var dmg_lv := int(snapshot.get("meta_level", 0))
 	var grid_lv := int(snapshot.get("meta_grid_level", 0))
@@ -206,7 +256,16 @@ func refresh(
 		hub_view.launch.caption = "继续第 %d 波探索 · RESUME DIVE" % int(snapshot.get("wave", 1))
 	else:
 		hub_view.launch.heading = "接入深渊"
-		hub_view.launch.caption = "开始游戏 · LAUNCH EXPEDITION"
+		var arm: Dictionary = snapshot.get("armory", {})
+		var eq_cnt := 0
+		for it in arm.get("stash", []):
+			if bool(it.get("equipped", false)):
+				eq_cnt += 1
+		hub_view.launch.caption = ("已携 %d 件 · 配额 %d/%d · LAUNCH" % [
+			eq_cnt, int(arm.get("budget_used", 0)), int(arm.get("budget_max", 3))]) if eq_cnt > 0 else "开始游戏 · LAUNCH EXPEDITION"
+		hub_view.armory.tooltip_text = "深渊军械库 · 配额 %d/%d · 仓存 %d/%d" % [
+			int(arm.get("budget_used", 0)), int(arm.get("budget_max", 3)),
+			(arm.get("stash", []) as Array).size(), int(arm.get("stash_max", 16))]
 	hub_view.launch.accessibility_name = hub_view.launch.heading
 	hub_view.launch.accessibility_description = hub_view.launch.caption
 	hub_view.launch.queue_redraw()

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RuneLine Save Schema v3 (migrates v1, v2 and 2.1/2.2/2.3)",
-  "contract_version": "2.4.0",
+  "title": "RuneLine Save Schema v3 (migrates v1, v2 and 2.1/2.2/2.3/2.4)",
+  "contract_version": "2.5.0",
   "save_version": 3,
   "type": "object",
   "required": ["save_version", "data_version", "updated_unix", "meta", "active_run", "checksum"],
@@ -9,6 +9,7 @@
     "save_version": { "type": "integer", "enum": [1, 2, 3] },
     "data_version": { "type": "string", "minLength": 1 },
     "updated_unix": { "type": "integer", "minimum": 0 },
+    "last_seq": { "type": "string", "pattern": "^[1-9][0-9]*$" },
     "meta": {
       "type": "object",
       "required": ["currencies", "upgrades", "stats", "blueprints"],
@@ -29,11 +30,63 @@
         }
       }
     },
+    "armory": {
+      "type": "object",
+      "description": "M9 (2.5.0+) 局前军械库持久态；2.0.0–2.4.0 旧档不含此字段，导入时自动以确定性初始态补齐；2.5.0 存档必含此字段",
+      "required": ["armory_rng_state", "next_stash_uid", "shelf_cycle", "rerolls_this_cycle", "shelf", "stash"],
+      "properties": {
+        "armory_rng_state": { "type": "string", "pattern": "^-?[0-9]+$", "description": "独立 SplitMix64 64-bit 有符号十进制字符串，防 JSON 53-bit 精度截断" },
+        "next_stash_uid": { "type": "integer", "minimum": 1 },
+        "shelf_cycle": { "type": "integer", "minimum": 1 },
+        "rerolls_this_cycle": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "shelf": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": ["slot_index", "catalog_id", "sold"],
+            "properties": {
+              "slot_index": { "type": "integer", "minimum": 0, "maximum": 5 },
+              "catalog_id": { "type": "integer", "minimum": 800001, "maximum": 809999 },
+              "sold": { "type": "boolean" }
+            }
+          }
+        },
+        "stash": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": ["stash_uid", "catalog_id", "equipped", "insured"],
+            "properties": {
+              "stash_uid": { "type": "integer", "minimum": 1 },
+              "catalog_id": { "type": "integer", "minimum": 800001, "maximum": 809999 },
+              "equipped": { "type": "boolean" },
+              "insured": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
     "active_run": {
       "type": ["object", "null"],
       "properties": {
         "commands": { "type": "array", "minItems": 1 },
         "initial_blueprints": { "type": "array", "minItems": 3, "maxItems": 3 },
+        "initial_loadout": {
+          "type": "array",
+          "description": "M9 (2.5.0+) 本局 CMD_START_RUN 时携带的战备清单快照；空战备或旧档省略",
+          "items": {
+            "type": "object",
+            "required": ["stash_uid", "catalog_id", "insured"],
+            "properties": {
+              "stash_uid": { "type": "integer", "minimum": 1 },
+              "catalog_id": { "type": "integer", "minimum": 800001, "maximum": 809999 },
+              "insured": { "type": "boolean" }
+            }
+          }
+        },
         "instant_receipt": { "type": "boolean", "description": "仅重存旧版已结算的撤离单，命令末尾为 CMD_EXTRACT" },
         "legacy_commands": { "type": "integer", "minimum": 0 },
         "state_hash": { "type": "string", "pattern": "^fnv1a64:[0-9a-f]{16}$" }
@@ -43,16 +96,18 @@
   },
   "validation_rules": [
     "读取时允许 save_version 为 1、2 或 3，并强制校验 checksum 与去除 checksum 字段后的规范化 JSON 字符串的 FNV-1a 64-bit 摘要一致。",
-    "save_version == 1 自动迁移：补齐 upgrades['500002'] = 0、blueprints = [[],[],[]] 并丢弃旧版不兼容 active_run。",
+    "save_version == 1 自动迁移：补齐 upgrades['500002'] = 0、blueprints = [[],[],[]]、默认 armory 并丢弃旧版不兼容 active_run。",
     "V2 (2.0.0) 在隔离世界按旧抽样与旧哈希验证，重建奇物战历。V3 的 active_run.legacy_commands 是旧日志前缀长度，后续命令使用新规则。",
     "2.1.0 SaveV3 按原版哈希隔离验证，仅已出具的旧撤离凭据保持即时结算。新日志以确定性命令重建交战及归航。",
-    "2.2.0 SaveV3 按 M5 原版哈希(|M5:无|M6:/|M7:)隔离验证；CMD_TRIGGER_OVERLOAD 放行 2.2.0/2.3.0/2.4.0，CMD_PLAY_CARD 仅放行 2.3.0/2.4.0，CMD_DRAFT_* 仅放行 2.4.0。",
-    "2.3.0 SaveV3 按 M6 原版哈希(|M5:+|M6:无|M7:)隔离验证并支持 HUB/PREP/W1 无缝升级迁移至 2.4.0；含 M7 独有 CMD_DRAFT_* 命令的 2.3.0 存档一律拒绝。",
-    "货币与各升级等级必须在各自表配置的合法闭区间内；校验失败返回 SAVE_CORRUPTED 且不污染内存。"
+    "2.2.0 SaveV3 按 M5 原版哈希(|M5:无|M6:/|M7:/|M9:)隔离验证；CMD_TRIGGER_OVERLOAD 放行 2.2.0–2.5.0，CMD_PLAY_CARD 放行 2.3.0–2.5.0，CMD_DRAFT_* 放行 2.4.0–2.5.0。",
+    "2.3.0 SaveV3 按 M6 原版哈希(|M5:+|M6:无|M7:/|M9:)隔离验证并支持 HUB/PREP/W1 无缝升级迁移；含 CMD_DRAFT_* 的 2.3.0 存档一律拒绝。",
+    "2.4.0 SaveV3 按 M7 原版哈希(|M5:+|M7:无|M9:)隔离验证，不含 armory 与 active_run.initial_loadout，导入时自动补齐确定性初始军械库并在重存时平滑升至 2.5.0（保持 meta 四键逐位一致）。",
+    "2.5.0 SaveV3 必含顶层 armory（armory_rng_state 须为 64-bit 有符号十进制字符串，shelf 须 6 格无重且符合 tier/kind 配方，stash<=16、stash_uid 唯一且 < next_stash_uid、insured 必为 equipped 且总数<=1、已装配总预算<=当前阵眼解封等级上限、已装配策令<=4）；若含 active_run.initial_loadout，须为有效携带快照并与 |M9: 哈希尾段完全一致。",
+    "货币、升级等级与军械库状态必须在各自表配置的合法闭区间内；校验失败返回 SAVE_CORRUPTED 且不污染内存。"
   ],
   "example": {
     "save_version": 3,
-    "data_version": "2.4.0",
+    "data_version": "2.5.0",
     "updated_unix": 1797147600,
     "meta": {
       "currencies": { "100001": 420 },
@@ -74,7 +129,25 @@
         "misplace_count": 0
       }
     },
+    "armory": {
+      "armory_rng_state": "4827193640152839471",
+      "next_stash_uid": 3,
+      "shelf_cycle": 2,
+      "rerolls_this_cycle": 0,
+      "shelf": [
+        { "slot_index": 0, "catalog_id": 800105, "sold": false },
+        { "slot_index": 1, "catalog_id": 800201, "sold": true },
+        { "slot_index": 2, "catalog_id": 800102, "sold": false },
+        { "slot_index": 3, "catalog_id": 800107, "sold": true },
+        { "slot_index": 4, "catalog_id": 800207, "sold": false },
+        { "slot_index": 5, "catalog_id": 800115, "sold": false }
+      ],
+      "stash": [
+        { "stash_uid": 1, "catalog_id": 800107, "equipped": true, "insured": true },
+        { "stash_uid": 2, "catalog_id": 800201, "equipped": true, "insured": false }
+      ]
+    },
     "active_run": null,
-    "checksum": "fnv1a64:e09ba1a279eaa1d3"
+    "checksum": "fnv1a64:1a56d42e83947bf2"
   }
 }

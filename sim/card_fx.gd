@@ -184,6 +184,9 @@ static func _try_refine_boost(world: RefCounted, center: int, amount: int, event
 
 static func play(cards: RefCounted, world: RefCounted, p: Dictionary, events: Array) -> void:
 	var card: Dictionary = cards.hand.pop_at(cards.hand_index(p.card_uid))
+	var luid: int = card.get("loadout_uid", 0)
+	if luid > 0:
+		world.armory.mark_consumed(luid)
 	var spec: Dictionary = cards._specs[card.card_id]
 	var locked_before: bool = cards.is_heat_locked()
 	var natural_redline: bool = world.overload.heat >= cards._rules.redline_heat_milli or locked_before

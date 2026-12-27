@@ -76,10 +76,18 @@ func start_run(seed_value: int) -> void:
 	card_rng.state = card_seed
 
 
+func add_carried_card(card_id: int, stash_uid: int, insured: bool) -> void:
+	if m6_mode or _rules.is_empty() or hand.size() >= _rules.hand_max:
+		return
+	hand.append({"card_uid": next_uid, "card_id": card_id, "loadout_uid": stash_uid, "loadout_insured": insured})
+	next_uid += 1
+
+
 func is_unlocked(world: RefCounted) -> bool:
 	if m6_mode:
 		return _m6.is_unlocked(world)
-	return not _rules.is_empty() and (world.wave >= _rules.unlock_wave or world.completed_waves >= 1 or world.stats.runs_started > 1)
+	return not _rules.is_empty() and (world.wave >= _rules.unlock_wave or world.completed_waves >= 1
+		or world.stats.runs_started > 1 or world.armory.has_carried_cards())
 
 
 func is_draft_open() -> bool:
@@ -311,6 +319,7 @@ func snapshot(world: RefCounted) -> Dictionary:
 			"GRID_ANY": target_ok = not world.unlocked_cells.is_empty()
 		hand_view.append({
 			"card_uid": card.card_uid, "card_id": card.card_id, "rarity": spec.rarity,
+			"loadout_uid": card.get("loadout_uid", 0), "loadout_insured": card.get("loadout_insured", false),
 			"plays_left": plays_left, "heat_delta": spec.heat_delta_milli,
 			"redline_heat_delta": spec.redline_heat_delta_milli,
 			"affordable": unlocked and not is_draft_open() and (gcd == 0 or heat_locked) and not will_overheat and vent_ok and wall_ok and limit_ok and target_ok,

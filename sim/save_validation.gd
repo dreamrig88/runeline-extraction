@@ -21,6 +21,96 @@ static func valid_blueprints(world: RefCounted, slots: Variant) -> bool:
 	return true
 
 
+static func valid_armory(world: RefCounted, save: Dictionary) -> bool:
+	var rules: Dictionary = world.armory._rules
+	if rules.is_empty():
+		return true
+	var armory = save.get("armory")
+	if not armory is Dictionary or not _signed_decimal(armory.get("armory_rng_state")):
+		return false
+	if not _valid_number(armory.get("next_stash_uid")) or armory.next_stash_uid < 1:
+		return false
+	if not _valid_number(armory.get("shelf_cycle")) or armory.shelf_cycle < 1:
+		return false
+	if not _valid_number(armory.get("rerolls_this_cycle"), rules.max_rerolls_per_cycle):
+		return false
+	var shelf = armory.get("shelf")
+	var slots_cfg: Array = rules.shelf_slots
+	if not shelf is Array or shelf.size() != slots_cfg.size():
+		return false
+	var catalog: Dictionary = world.armory._catalog
+	var seen_cids := {}
+	for idx in shelf.size():
+		var slot = shelf[idx]
+		var cfg: Dictionary = slots_cfg[idx]
+		if not slot is Dictionary or not slot.get("slot_index") is int or slot.slot_index != idx:
+			return false
+		if not slot.get("sold") is bool or not slot.get("catalog_id") is int or not catalog.has(slot.catalog_id):
+			return false
+		var spec: Dictionary = catalog[slot.catalog_id]
+		if spec.get("deprecated", false) or seen_cids.has(spec.id):
+			return false
+		if spec.rarity != cfg.rarity or (cfg.kind_filter != "ANY" and spec.item_kind != cfg.kind_filter):
+			return false
+		seen_cids[spec.id] = true
+	var stash = armory.get("stash")
+	if not stash is Array or stash.size() > rules.stash_max:
+		return false
+	var grid_lv: int = save.meta.upgrades[str(world.GRID)]
+	var budget_cap: int = rules.budget_by_grid_level.get(str(grid_lv), 3)
+	var seen_uids := {}
+	var budget_used := 0
+	var insured_cnt := 0
+	var card_cnt := 0
+	for item in stash:
+		if not item is Dictionary or not item.get("stash_uid") is int:
+			return false
+		var uid: int = item.stash_uid
+		if uid < 1 or uid >= armory.next_stash_uid or seen_uids.has(uid):
+			return false
+		if not item.get("catalog_id") is int or not catalog.has(item.catalog_id):
+			return false
+		if not item.get("equipped") is bool or not item.get("insured") is bool:
+			return false
+		if item.insured and not item.equipped:
+			return false
+		seen_uids[uid] = true
+		var spec: Dictionary = catalog[item.catalog_id]
+		if item.insured:
+			insured_cnt += 1
+		if item.equipped:
+			budget_used += spec.budget_cost
+			if spec.item_kind == "CARD":
+				card_cnt += 1
+	return insured_cnt <= rules.max_insured and budget_used <= budget_cap and card_cnt <= rules.max_equipped_cards
+
+
+static func valid_initial_loadout(world: RefCounted, save: Dictionary, active: Dictionary) -> bool:
+	if active.has("initial_loadout") and save.data_version != world.VERSION:
+		return false
+	if save.data_version != world.VERSION or world.armory._rules.is_empty():
+		return true
+	var equipped_map := {}
+	for item in save.armory.stash:
+		if item.equipped:
+			equipped_map[item.stash_uid] = item
+	var loadout = active.get("initial_loadout", [])
+	if not loadout is Array or loadout.size() != equipped_map.size():
+		return false
+	var seen := {}
+	for entry in loadout:
+		if not entry is Dictionary or not entry.get("stash_uid") is int or not entry.get("catalog_id") is int or not entry.get("insured") is bool:
+			return false
+		var uid: int = entry.stash_uid
+		if seen.has(uid) or not equipped_map.has(uid):
+			return false
+		var st: Dictionary = equipped_map[uid]
+		if st.catalog_id != entry.catalog_id or st.insured != entry.insured:
+			return false
+		seen[uid] = true
+	return true
+
+
 static func valid_save(world: RefCounted, save: Dictionary) -> bool:
 	if not save.get("checksum") is String or not save.get("save_version") is int or save.save_version not in [1, 2, 3]:
 		return false
@@ -28,7 +118,7 @@ static func valid_save(world: RefCounted, save: Dictionary) -> bool:
 		return false
 	if save.save_version == 2 and save.data_version != world.V2_DATA:
 		return false
-	if save.save_version == 3 and save.data_version not in [world.M4_DATA, world.M5_DATA, world.M6_DATA, world._rules.data_version]:
+	if save.save_version == 3 and save.data_version not in [world.M4_DATA, world.M5_DATA, world.M6_DATA, world.M7_DATA, world._rules.data_version]:
 		return false
 	if save.has("last_seq") and not _positive_decimal(save.last_seq):
 		return false
@@ -52,6 +142,8 @@ static func valid_save(world: RefCounted, save: Dictionary) -> bool:
 			return false
 		if not valid_blueprints(world, meta.get("blueprints")):
 			return false
+	if save.save_version == 3 and save.data_version == world.VERSION and not valid_armory(world, save):
+		return false
 	var checksum: String = save.checksum
 	save.erase("checksum")
 	return checksum == world._fnv1a64(JSON.stringify(save, "", true))
@@ -69,6 +161,8 @@ static func parse_active_commands(world: RefCounted, save: Dictionary) -> Dictio
 		return {"ok": false}
 	if not valid_blueprints(world, active.get("initial_blueprints", save.meta.blueprints)):
 		return {"ok": false}
+	if not valid_initial_loadout(world, save, active):
+		return {"ok": false}
 	var commands := []
 	for cmd in active.commands:
 		if not cmd is Dictionary or not cmd.get("type") is String or not cmd.get("payload") is Dictionary:
@@ -82,11 +176,11 @@ static func parse_active_commands(world: RefCounted, save: Dictionary) -> Dictio
 			cmd.payload.run_seed = int(cmd.payload.run_seed)
 		elif not world.PHASES.has(cmd.type) or world.PHASES[cmd.type] == "HUB" or cmd.type in [world.PREVIEW, "CMD_CONFIRM_SUMMARY"]:
 			return {"ok": false}
-		if cmd.type == world.OVERLOAD and save.data_version not in [world.M5_DATA, world.M6_DATA, world.VERSION]:
+		if cmd.type == world.OVERLOAD and save.data_version not in [world.M5_DATA, world.M6_DATA, world.M7_DATA, world.VERSION]:
 			return {"ok": false}
-		if cmd.type == world.PLAY_CARD and save.data_version not in [world.M6_DATA, world.VERSION]:
+		if cmd.type == world.PLAY_CARD and save.data_version not in [world.M6_DATA, world.M7_DATA, world.VERSION]:
 			return {"ok": false}
-		if cmd.type in [world.DRAFT_OPEN, world.DRAFT_PICK, world.DRAFT_SKIP] and save.data_version != world.VERSION:
+		if cmd.type in [world.DRAFT_OPEN, world.DRAFT_PICK, world.DRAFT_SKIP] and save.data_version not in [world.M7_DATA, world.VERSION]:
 			return {"ok": false}
 		commands.append(cmd)
 	if not active.get("instant_receipt", false) is bool:
@@ -96,5 +190,32 @@ static func parse_active_commands(world: RefCounted, save: Dictionary) -> Dictio
 	return {"ok": true, "commands": commands}
 
 
+static func export_save_v3(world: RefCounted, updated_unix: int) -> Dictionary:
+	var use_m6: bool = world._m6_compat and world.phase != "HUB"
+	var ver: String = world.M6_DATA if use_m6 else world._rules.data_version
+	var save := {"save_version": 3, "data_version": ver, "updated_unix": updated_unix,
+		"meta": {"currencies": {str(world._currency.id): world.currency_essence},
+			"upgrades": {str(world.CORE): world.meta_level, str(world.GRID): world.meta_grid_level},
+			"blueprints": world.blueprints.duplicate(true), "stats": world.stats.duplicate()}, "active_run": null}
+	if not use_m6 and ver == world.VERSION and not world.armory._rules.is_empty():
+		save.armory = world.armory.serialize()
+	if world.phase == "HUB" and world.last_seq > 0:
+		save.last_seq = str(world.last_seq)
+	if world.phase != "HUB":
+		save.active_run = {"legacy_commands": world._legacy_commands, "commands": world._journal.duplicate(true),
+			"state_hash": world.compute_state_hash(false, false, false, use_m6),
+			"initial_blueprints": world._initial_blueprints.duplicate(true)}
+		if not world.armory.initial_loadout.is_empty():
+			save.active_run.initial_loadout = world.armory.initial_loadout.duplicate(true)
+		if world._instant_receipt:
+			save.active_run.instant_receipt = true
+	save.checksum = world._fnv1a64(JSON.stringify(save, "", true))
+	return save
+
+
 static func _positive_decimal(value: Variant) -> bool:
 	return value is String and value.is_valid_int() and int(value) > 0 and str(int(value)) == value
+
+
+static func _signed_decimal(value: Variant) -> bool:
+	return value is String and value.is_valid_int() and str(int(value)) == value

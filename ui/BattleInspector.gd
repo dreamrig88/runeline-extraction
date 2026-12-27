@@ -67,7 +67,8 @@ static func refresh_inspector(
 					inspector_lbl.text = "暂存【%s ★%d】%s · %s" % [str(rdef.get("name", "奇物")), st, crack_tag, str(rdef.get("desc", ""))]
 				else:
 					var mdef: Dictionary = module_map.get(tid, {})
-					inspector_lbl.text = "暂存【%s】· %s" % [str(mdef.get("name", "模块")), str(mdef.get("desc", ""))]
+					var ltag := (" [战备·保]" if bool(b.get("loadout_insured", false)) else " [战备]") if int(b.get("loadout_uid", 0)) > 0 else ""
+					inspector_lbl.text = "暂存【%s】%s · %s" % [str(mdef.get("name", "模块")), ltag, str(mdef.get("desc", ""))]
 				var hint: Dictionary = forecast.get("bench", {}).get(selected_bench_id, {})
 				if not hint.is_empty():
 					inspector_lbl.text = "%s  /  %s\n%s" % [Guide.path(tid), Guide.preview(hint), inspector_lbl.text]
@@ -98,7 +99,8 @@ static func refresh_inspector(
 					var act := "已通电" if bool(g.get("active", false)) else "未通电"
 					if incoming > 0:
 						act = "%s · %d 路连携" % [Guide.path(tid), incoming]
-					inspector_lbl.text = "【%s】(%s) %s" % [str(mdef.get("name", "模块")), act, str(mdef.get("desc", ""))]
+					var gltag := (" [战备·保]" if bool(g.get("loadout_insured", false)) else " [战备]") if int(g.get("loadout_uid", 0)) > 0 else ""
+					inspector_lbl.text = "【%s】%s(%s) %s" % [str(mdef.get("name", "模块")), gltag, act, str(mdef.get("desc", ""))]
 					remove_btn.visible = is_prep
 				return
 

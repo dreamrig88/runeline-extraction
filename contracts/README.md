@@ -1,13 +1,13 @@
-# Contracts v2.4.0 — Phase 2A 冻结接口契约（16模块 / 8奇物 / 15张3阶策令征调 / 10波+无尽 / 空间扩容 / 蓝图）
+# Contracts v2.5.0 — Phase 2A 冻结接口契约（深渊军械库局前战备 / 16模块 / 8奇物 / 15张3阶策令征调 / 10波+无尽 / 空间扩容 / 蓝图）
 
-> M7 · 兼容 2.3.0 / 2.2.0 / 2.1.0 SaveV3、SaveV2 局内命令日志与 SaveV1 局外进度。
-> 升级自 v2.3.0：完全保留定点数整数 `SCALE=1000`、`TICK_HZ=20`、Layered DAG 无环、SplitMix64 PRNG 隔离、严格 `seq>=1` 幂等与 ASCII FNV-1a64 哈希不变量；全面升级为 M7「策令征调 × 三阶稀有度」系统（`data/cards.json`，15 张 `WHITE`/`PURPLE`/`GOLD` 策令、每波 2 次三选一征调入 4 格跨波手牌轨、零静默自动塞牌、自然散热共鸣升阶、3 抽保底曜金、`APEX_3200` 终焉乘区、`CMD_DRAFT_*` 命令族、`EVT_DRAFT_*`/`EVT_CARD_SHATTER`/`EVT_CARD_KILL_PULSE` 与 `|M7:` 状态哈希尾段）。
+> M9 · 兼容 2.4.0 / 2.3.0 / 2.2.0 / 2.1.0 SaveV3、SaveV2 局内命令日志与 SaveV1 局外进度。
+> 升级自 v2.4.0：完全保留定点数整数 `SCALE=1000`、`TICK_HZ=20`、Layered DAG 无环、SplitMix64 PRNG 隔离、严格 `seq>=1` 幂等与 ASCII FNV-1a64 哈希不变量；新增 M9「深渊军械库 · 局前战备配给」系统（`data/loadout.json`，`loadout_rules id=600003` + 31 项 `800101..800215` 战备目录、真撤离风险结算、阵眼解封联动的战备预算点、`3白/2紫/1金` 进度门控轮换货架、单件单局 20%/50% 战备保险、独立 `armory_rng`、`CMD_LOADOUT_*` 6 项命令、`EVT_LOADOUT_*` 7 项事件、10 项 `LOADOUT_*` 拒发码，以及仅限 `2.5.0` 生效的 `|M9:` 状态哈希尾段）。
 
-## 1. v2.4.0 核心不变量与新增规则
+## 1. v2.5.0 核心不变量与新增规则
 
-| 规则项 | v2.4.0 冻结规范 |
+| 规则项 | v2.5.0 冻结规范 |
 | :--- | :--- |
-| **版本与存档** | `contract_version = "2.4.0"`、`data_version = "2.4.0"`、`save_version = 3`（兼容迁移 `save_version = 1` 老档自动补齐 `500002=0` 与空蓝图槽；兼容 `2.0.0`/`2.1.0`/`2.2.0`/`2.3.0` 局内回放与迁移） |
+| **版本与存档** | `contract_version = "2.5.0"`、`data_version = "2.5.0"`、`save_version = 3`（兼容迁移 `save_version = 1` 老档自动补齐 `500002=0`、空蓝图槽与默认 `armory`；兼容 `2.0.0`/`2.1.0`/`2.2.0`/`2.3.0`/`2.4.0` 局内回放与无缝升级，保留 `meta` 四键结构逐位一致） |
 | **棋盘动态解锁** | 底层固定 48 格（8×6）。局外升级 `500002 阵眼解封`（Lv.0..3）决定开局 `unlocked_cells`：`Lv.0 = 3×3 (9格)`、`Lv.1 = 5×3 (15格)`、`Lv.2 = 7×4 (28格)`、`Lv.3 = 8×6 (48格)`；具体格号列表 SSOT 定义于 `data/meta_upgrades.json` |
 | **DAG 拓扑扩展（仍 100% 天然无环）** | 严格 3 趟线性扫描：`Tier 0 (产源) -> Tier 1 (催化/精炼) -> Tier 2 (炮台) / Relic (奇物)`。`200002 星跃中继核` 支持 `power_reach = 2`（同时激活距离 1 与距离 2 的正交格，均需检查边界不跨行回绕且不越过棋盘边界）。M7 `PHANTOM_LINK`（`700203 幽影跨接`）以只读 `phantom_cells` 集合注入 Pass 1（激活范围内 Tier 1）与 Pass 3（直接点亮范围内 Tier 2 炮台），仍保持严格 3 趟无环。所有催化光环对四邻炮台生效：`aura_dmg_bonus_milli`、`aura_haste_milli`、`aura_crit_rate_milli`、`aura_crit_dmg_milli`、`aura_armor_pen_milli`（常规封顶 `800` 即 80% 穿甲）、`aura_slow_milli`（取最大减速值不叠加超过 `600` 即 60%） |
 | **开波副作用钩子（按格号升序执行）** | `CMD_START_WAVE` 进入 `COMBAT` 瞬间，按格号升序 `0..47` 结算：① 已激活 `200003 血祭魔炉` 扣减 `wall_hp = max(1, wall_hp - start_wave_wall_cost)`（不直接致死，保留至少 1 HP）；② 棋盘上 `300005 青铜镇魂印` 回复 `wall_hp = min(wall_max_hp, wall_hp + start_wave_wall_heal)`；③ 已激活 `200107 猩红熔炉` 叠加敌方移速加成 `enemy_speed_bonus_milli`（封顶 `600`）；④ 棋盘上 `300004 招灾铜铃` 叠加本波敌方血量加成 `enemy_hp_bonus_milli`（按刷怪时 `max_hp * (1000 + bonus) / 1000` 计算） |
@@ -16,20 +16,64 @@
 | **10 波战役 + 无尽深渊（W11+）** | 第 1..10 波读 `data/waves.json` 静态波次；第 10 波通关后同样进入 `REWARD_PICK`（允许玩家领取第 10 波战利品 `龙渊金印` 与模块后，在 W11 `PREP` 决定以 **护航 20.0x、未护航 1.0x** 凯旋撤离，还是继续点击 `CMD_START_WAVE` 踏入无尽深渊 W11+！）。W11+ 刷怪复用第 10 波模板并按确定性整数公式递增血量/防御与撤离倍率（`mult(w) = 20000 + (w - 10) * 6500`，封顶 `100000`），波次掉落 1 件随机稀有奇物，直至玩家主动撤离或翻车 |
 | **一键蓝图（3 槽位）** | `CMD_SAVE_BLUEPRINT(slot: 0..2)`：在 `PREP` 保存当前棋盘所有 `MODULE` 的 `{cell, template_id}` 列表到 `meta.blueprints[slot]`（纯布局记忆，不存奇物）；`CMD_APPLY_BLUEPRINT(slot: 0..2)`：在 `PREP` 将棋盘现有全部 `MODULE` 先安全移回 `bench`（**保留棋盘上所有奇物与保险锁不动！**），再按蓝图逐格匹配玩家当前 `bench` 中的对应 `template_id` 摆放到空且已解锁格（若该格被奇物占用或玩家缺少该模块则静默跳过，发 `EVT_BLUEPRINT_APPLIED` + `EVT_GRID_RECOMPUTED`） |
 | **撤离倍率** | W1=1000, W2=1700, W3=3200, W4=4600, W5=6200, W6=8000, W7=10200, W8=12800, W9=15800, W10=20000。仅随阵获胜的奇物享受当期倍率。|
-| **回放哈希** | V3 前缀依次为 v3、契约版、数据版、旧命令前缀长度，再按 V2 顺序编码。阵眼奇物追加 acquired_wave:escort_waves:peak_refine，暂存奇物追加 cracked:acquired_wave:escort_waves:peak_refine。|
+| **回放哈希** | V3 前缀依次为 v3、契约版、数据版、旧命令前缀长度，再按 V2 顺序编码。阵眼奇物追加 acquired_wave:escort_waves:peak_refine，暂存奇物追加 cracked:acquired_wave:escort_waves:peak_refine。2.5.0 在 `|M7:...` 尾部追加隔离段 `|M9:...`。|
+
+### M9 深渊军械库 · 局前战备配给（v2.5.0 冻结规范 · `AAA`）
+
+- **核心定位与反破产底线**：全部军械库整备命令（`CMD_LOADOUT_*`）仅在 `HUB` 阶段执行并直接写入局外持久态（不污染 `active_run.commands` 日志）。`rules.json` 的 9 件免费素印初始模块（`starter_module_ids`）在每一局 `CMD_START_RUN` 时恒常免费配发，即便玩家 `0` 灵髓且军械库空仓也可正常开局，永无死锁破产。
+- **战备目录与数值零冗余（`data/loadout.json`）**：
+  - `loadout_rules`（ID `600003`，`currency_id = 100001`）与 31 项战备目录（`800101..800116` 覆盖全部 16/16 模块、稀有度与 M8 `WeaponOfferCard` 严格一致；`800201..800215` 覆盖全部 15/15 策令、稀有度与 `data/cards.json` 严格一致）。条目仅声明 `{id, item_kind, template_id, rarity, budget_cost, price, unlock_best_wave, deprecated}`，**严禁复制属性/描述/效果**，全整数零浮点。
+  - **定价锚定（100% 整数 灵髓）**：
+    - `WHITE`（`budget_cost = 1`）：模块 `80–140`（`80–150` 档），策令 `70–110`；
+    - `PURPLE`（`budget_cost = 2`）：模块 `480–800`（`450–820` 档），策令 `380–600`（`360–600` 档）；
+    - `GOLD`（`budget_cost = 3`）：模块 `2200–3800`，策令 `1800–2400`（`1600–2400` 档）。
+- **战备预算点与阵眼解封联动（防全金碾压）**：
+  - `WHITE = 1 pt`、`PURPLE = 2 pts`、`GOLD = 3 pts`。
+  - 预算上限随 `meta_upgrades.json` `500002`（`GRID_SEAL_UNBIND`）等级扩展：**Lv.0 (`3×3`) = `3 pts`**、**Lv.1 (`5×3`) = `4 pts`**、**Lv.2 (`7×4`) = `5 pts`**、**Lv.3 (`8×6`) = `5 pts`**（满级最多携带 1 金 + 1 紫，杜绝全金流碾压！）。
+  - 同时受 `max_equipped_cards = 4`（与 `cards.json card_rules.hand_max` 锁定相等）约束，防止 5 预算格塞入 5 张白卡溢出 4 格手牌轨；超出预算或超 4 张策令时 `CMD_LOADOUT_EQUIP` 返回 `LOADOUT_BUDGET_EXCEEDED`。
+- **进度门控与 `3白/2紫/1金` 轮换货架（独立 `armory_rng`）**：
+  - 进度门控绑定 `meta.stats.highest_wave_cleared`：**`WHITE >= 0`**（常驻解锁）、**`PURPLE >= 2`**（通关第 2 波解封）、**`GOLD >= 5`**（击破 W5 炼炉巨像解封）。
+  - 6 格货架配方由 `loadout_rules.shelf_slots` 驱动：`slot 0` 白模块、`slot 1` 白策令、`slot 2` 白混合、`slot 3` 紫模块、`slot 4` 紫策令、`slot 5` 金混合，保证每次刷新恒为 **`3 WHITE / 2 PURPLE / 1 GOLD`** 且必含模块与策令、同货架 6 格 `catalog_id` 严格去重。
+  - 未解锁槽位仍按确定性顺序生成并标注 `locked = true`（UI 显示封印军械箱）；对其发 `CMD_LOADOUT_BUY` 拒发 `LOADOUT_TIER_LOCKED`。
+  - **独立 PRNG 流**：`armory_rng` 在 `init_from_data` 初始化自 `SimRng.splitmix64(0x41524D4F52595F39)` 并立即生成首轮货架（`shelf_cycle = 1`）；仅在初始生成、`CMD_LOADOUT_REROLL`（消耗 `reroll_cost = 60` 灵髓，每轮上限 `max_rerolls_per_cycle = 5`，超限拒发 `LOADOUT_REROLL_UNAVAILABLE`）与 `CMD_CONFIRM_SUMMARY` 自动换新货架（`shelf_cycle += 1`、`rerolls_this_cycle = 0`）时推进，**零干扰 `combat_rng`/`loot_rng`/`card_rng`**。
+- **军械库操作、单件单局战备保险与回购**：
+  - `stash_max = 16`；`CMD_LOADOUT_BUY {slot_index, auto_equip?: true}` 扣款并铸造 `stash_uid`（从 `1` 单调递增），默认 `auto_equip = true` 若预算与策令槽允许则自动装配。
+  - `CMD_LOADOUT_INSURE {stash_uid, insured}`：单局至多投保 **`max_insured = 1`** 件**已装配**战备（未装配拒发 `LOADOUT_NOT_EQUIPPED`；已有投保件拒发 `LOADOUT_INSURE_LIMIT`）。开启投保即刻预扣 `price * 200 / 1000`（`20%` 不可退还保费）；取消投保或 `CMD_LOADOUT_UNEQUIP` 清除 `insured = false` 且不退保费。保单为**单局有效（Single-Dive Policy）**，每次撤离或失守结算后自动失效，下局如需投保须重新投保。
+  - `CMD_LOADOUT_SELL {stash_uid}`：在 `HUB` 以 `price * 500 / 1000`（`50%`）折价变卖任意仓库战备（若已装配同步释放预算与保单槽，不退保费）。
+- **入局挂载不变量（`CMD_START_RUN`）**：
+  - 所有 `equipped == true` 的战备按 `stash_uid` 升序快照至 `carried`：
+    - `MODULE` 类战备紧随免费初始模块与核心升级赠品之后直接进入 `PREP` 暂存栏 `bench`，携带独立字段 `loadout_uid = stash_uid` 与 `loadout_insured = item.insured`（与奇物保险锁字段 `insured` 物理正交！在 `PREP` 中自由落格、移位、卸回暂存栏或应用蓝图均保留 `loadout_uid`/`loadout_insured` 不变，绝不占用 2 个奇物安全箱槽位！）。
+    - `CARD` 类战备在 `CMD_START_RUN` 瞬间直接注入 4 格策令手牌轨 `cards.hand`（同样携带 `loadout_uid = stash_uid` 与 `loadout_insured = item.insured`），且**只要本局携带至少 1 张战备策令，策令系统自 W1 起即刻解锁**（扩展 `cards.is_unlocked`: `wave >= unlock_wave or completed_waves >= 1 or stats.runs_started > 1 or has_carried_cards`），确保玩家在 `PREP` 与 W1 首波即可见、可用所购战备策令！
+  - 局中追踪：携带的战备策令在释放（`CMD_PLAY_CARD`）或满手征调替换（`CMD_DRAFT_PICK(replace_hand_slot)`）时标记 `carried[i].consumed = true`。
+- **真撤离风险结算（`_finish` 预览与 `CMD_CONFIRM_SUMMARY` 落盘）**：
+  - 在 `_finish(outcome)` 计算 `loadout_settlement`（并派发 `EVT_LOADOUT_SETTLED` 及写入 `summary.loadout_settlement`），但不提前篡改 `HUB` 仓库，确保 `RUN_SUMMARY` 存档回放 100% 幂等：
+    - **撤离成功（`EXTRACTED_EARLY` / `EXTRACTED_FULL`）**：
+      - 携带的 `MODULE` 全部完好归库，计算整备维护费 `raw_maintenance_fee = sum(item.price * 150 / 1000)`，实际扣除 `maintenance_fee = mini(relic_payout, raw_maintenance_fee)`（以本局奇物收益封顶，确保单局净收益永不为负！）；
+      - 携带的 `CARD` 若未消耗（`consumed == false`，即既未施放亦未被征调替换）则完好归库且维护费为 `0`；若已消耗（`consumed == true`）则计入 `consumed` 并永久消耗；
+      - `insured_refund_total = 0`、`net_essence_delta = -maintenance_fee`、`summary.earned_currency = relic_payout - maintenance_fee`。
+    - **防线失守（`FAILED_VAULT_ONLY`）**：
+      - **全部携带战备（无论模块或已用/未用策令，亦无论是否投保）均永久遗失**（绝无 100% 无损保装备！）；
+      - 至多 1 件投保战备（`insured == true`）赔付 `refund = item.price * 500 / 1000`（`50%` 原价灵髓）并记入 `insured_refunds`；
+      - `maintenance_fee = 0`、`net_essence_delta = insured_refund_total`、`summary.earned_currency = relic_payout + insured_refund_total`。
+  - 在 `CMD_CONFIRM_SUMMARY` 落盘：`currency_essence = mini(max_cap, currency_essence + summary.earned_currency)`；将 `consumed` 与 `lost` 从 `armory.stash` 永久移除，将 `returned` 留存在 `armory.stash` 并清除单局保单 `insured = false`（保持 `equipped = true` 便于连战整备）；更新 `stats`（含 `highest_wave_cleared`）；随后用 `armory_rng` 自动换新下一轮 `HUB` 货架（`shelf_cycle += 1`、`rerolls_this_cycle = 0`）。
+- **`|M9:` 状态哈希尾段与 SaveV3 严格兼容**：
+  - 仅在 `data_version == "2.5.0"` 时，于 `|M7:...` 尾部追加：
+    `|M9:<armory_rng_state>:<next_stash_uid>:<shelf_cycle>:<rerolls_this_cycle>:S:<slot.catalog_id.sold,...>:T:<stash_uid.catalog_id.equipped.insured,...>:C:<stash_uid.catalog_id.insured.consumed,...>`
+    （其中 `S` 按 `slot_index` 升序，`T` 与 `C` 按 `stash_uid` 升序，布尔编码 `0`/`1`）。
+  - `2.4.0` SaveV3 校验严格省略 `|M9:`（与 `2.3.0`/`2.2.0`/`2.1.0`/`2.0.0` 同级隔离）；`save.armory` 置于顶层与 `meta` 同级，`armory_rng_state` 强制以 64-bit 有符号十进制字符串序列化，局中携带非空战备时额外记录 `active_run.initial_loadout` 以支持精准重放。
 
 ### M7 策令征调 × 三阶稀有度（v2.4.0 冻结规范）
 
-- **征调循环与零静默塞牌**：全面废除 M6 散热自动塞牌，**全部手牌唯一来源为玩家主动征调**。`card_rules`（ID `600002`，见 `data/cards.json`）冻结：`unlock_wave = 2`（首局 W1 专注布阵与过载阀，老档 `runs_started > 1` 或 `completed_waves >= 1` 自 W1 起开）、`hand_max = 4`（跨波持久化至本局结束，允许囤积曜金终结技应对 Boss！仅在 `RUN_END` 清空手牌，波末仅清 `active_fx`/`draft_offer`/`gcd`/`wave_plays`）、`draft_offers_count = 3`、`draft_charges_per_wave = 2`（每波开战与归航终局重置为 `2`）。
+- **征调循环与零静默塞牌**：全面废除 M6 散热自动塞牌，**全部局内新增手牌唯一来源为玩家主动征调**（M9 局前携带的战备策令在 `CMD_START_RUN` 预置入手牌轨）。`card_rules`（ID `600002`，见 `data/cards.json`）冻结：`unlock_wave = 2`（首局 W1 无战备策令时专注布阵与过载阀，老档 `runs_started > 1` 或 `completed_waves >= 1` 或携带 M9 战备策令时自 W1 起开）、`hand_max = 4`（跨波持久化至本局结束，允许囤积曜金终结技应对 Boss！仅在 `RUN_END` 清空手牌，波末仅清 `active_fx`/`draft_offer`/`gcd`/`wave_plays`）、`draft_offers_count = 3`、`draft_charges_per_wave = 2`（每波开战与归航终局重置为 `2`）。
 - **显式征调命令与确定性暂停**：
   - `CMD_DRAFT_OPEN`（`COMBAT`）：宿主 `Main.gd` 在进入已解锁波次或归航战斗时自动派发第 1 次征调，第 2 次由玩家按 `D` 或点击「征调」随时触发（不自动在 `CMD_START_WAVE` 内消耗 RNG，保障旧无头压测与回放 100% 确定性）。当 `draft_offer` 非空时，`CMD_STEP_TICKS`/`CMD_PLAY_CARD`/`CMD_TRIGGER_OVERLOAD`/`CMD_DRAFT_OPEN` 一律返回 `DRAFT_ACTIVE`，实现纯确定性征调暂停。
-  - `CMD_DRAFT_PICK(slot: 0..2, replace_hand_slot?: -1..3)`：将所选候选铸造为 `{card_uid, card_id}` 存入底部 4 格手牌轨并清空 `draft_offer`；手牌已满 `4/4` 时必须显式传入 `replace_hand_slot`（`0..3`，未传返 `DRAFT_HAND_FULL`）以替换指定槽位。
+  - `CMD_DRAFT_PICK(slot: 0..2, replace_hand_slot?: -1..3)`：将所选候选铸造为 `{card_uid, card_id, loadout_uid: 0, loadout_insured: false}` 存入底部 4 格手牌轨并清空 `draft_offer`；手牌已满 `4/4` 时必须显式传入 `replace_hand_slot`（`0..3`，未传返 `DRAFT_HAND_FULL`）以替换指定槽位（若被替换槽位为 M9 战备策令，标记其为已消耗）。
   - `CMD_DRAFT_SKIP`：清空 `draft_offer`，若未锁热则立即泄压至多 `skip_vent_milli = 150` 热量，并注入 `skip_resonance_milli = 100` 共鸣充能（封顶 `300`）。
 - **三阶稀有度权重、二抽升阶、散热共鸣与曜金保底**：
   - 基础波次千分位权重（总和恒为 `1000`）：W1–3 `620/300/80`、W4–6 `420/400/180`、W7+ `260/440/300`、归航终局 `220/460/320`。
   - **二抽软升阶**：同波第 2 次征调（`draft_pulls_this_wave >= 1`）先从 `WHITE` 扣 `min(w, 40)` 给 `GOLD`，再从 `WHITE` 扣 `min(w, 80)` 给 `PURPLE`。
   - **散热共鸣（`draft_resonance_milli` `0..300`）**：自然散热时每 tick 若 `heat_before > 0`（含锁热辐射）累加 `min(heat_before, overload_heat_decay_milli)`（上限 `300`，跨波保留，主动泄压牌不充能！）。打开征调时按整百步消耗 `steps = resonance / 100`（`0..3`），每步从 `WHITE` 转 `+30 GOLD` 与 `+40 PURPLE`（保总和恒为 `1000`）。
-  - **曜金保底（`gold_pity_threshold = 3`）**：连续 3 次征调未出现 `GOLD` 时，下一次征调槽位 `2` 若前两槽无金则强制产出 `GOLD`；一旦任意槽位出现 `GOLD`，`gold_pity_counter` 归零，否则 `+1`。单次征调的 3 张候选严格去重，由独立 `card_rng` 按 `id` 升序池等权抽取，零污染 `combat_rng`/`loot_rng`。
+  - **曜金保底（`gold_pity_threshold = 3`）**：连续 3 次征调未出现 `GOLD` 时，下一次征调槽位 `2` 若前两槽无金则强制产出 `GOLD`；一旦任意槽位出现 `GOLD`，`gold_pity_counter` 归零，否则 `+1`。单次征调的 3 张候选严格去重，由独立 `card_rng` 按 `id` 升序池等权抽取，零污染 `combat_rng`/`loot_rng`/`armory_rng`。
 - **15 张三阶策令与核心数值不变量**：
   - **6 张素印（`WHITE` · `700001..700103`）**：`VENT_PURGE`、`RELAY_PULSE`、`OVERCLOCK_BURST`、`FOCUS_MARK`、`PRISM_REFRACT`、`ARMOR_BREACH`。
   - **5 张紫曜（`PURPLE` · `700201..700205`）**：
@@ -45,8 +89,8 @@
     - `ASH_PROTOCOL`（`HEAT_LOCK` + `DOUBLE_NEXT_CARD`，每波限 1 次）：任意热量可释放，锁热 `950` 巅峰红区 `4.0` 秒（红区 `5.0` 秒）且免疫熔断与过热、`0 GCD`、全阵 `+50%`（红区 `+65%`）急速、下张非涅槃策令零耗双重触发（`REFINE_BOOST` 仍限 1 次），到期自动泄压至 `250`（红区 `200`）。
   - **常规与终焉双乘区铁律**：未激活曜金增伤的炮台严格沿用 `UNIFIED_2250`（`clampi(1000 + surge, 200, 2250)`），与 M5/M6 基线完全一致；仅激活 `APEX_D2_MULT` 或 `FUNNEL_ALL` 的主炮解锁 `APEX_3200`（上限 `3200`）。`card_gcd_ticks = 16`（锁热期为 `0`）；宿主瞄准子弹时间维持 `aim_time_scale_milli = 150` / `aim_max_real_ms = 3000`。
 - **`|M7:` 状态哈希与 SaveV3 向后兼容**：
-  - `2.4.0` 在 `|M5:...` 尾部追加 `|M7:<card_rng>:<next_uid>:<next_fx>:<gcd>:<charges>:<pulls>:<pity>:<resonance>:<double_cast>:<keep_redline>:H:<hand>:O:<offer>:F:<fx>:W:<wave_plays>`。
-  - `save_version` 维持 `3`；`2.2.0` 按 M5 哈希校验，`2.3.0` 按 M6 哈希（`|M6:`）隔离校验并支持 HUB/PREP/W1 无缝升级，`CMD_DRAFT_*` 仅放行 `2.4.0`。
+  - `2.4.0`/`2.5.0` 在 `|M5:...` 尾部追加 `|M7:<card_rng>:<next_uid>:<next_fx>:<gcd>:<charges>:<pulls>:<pity>:<resonance>:<double_cast>:<keep_redline>:H:<hand>:O:<offer>:F:<fx>:W:<wave_plays>`。
+  - `save_version` 维持 `3`；`2.2.0` 按 M5 哈希校验，`2.3.0` 按 M6 哈希（`|M6:`）隔离校验并支持 HUB/PREP/W1 无缝升级，`2.4.0` 按 M7 哈希（无 `|M9:`）隔离校验并无缝升至 `2.5.0`，`CMD_DRAFT_*` 放行 `2.4.0`/`2.5.0`。
 
 ### M5 交战操作与归航
 
@@ -73,7 +117,13 @@
 
 - EVT_REWARD_OFFERED 对未弃用的正权重模块按表序无放回抽取，抽中即将该候选权重置零，下波重置。奇物池独立沿用原规则。V2 已展示的旧选项按原序保留。
 
-- 新增写命令（全部要求 `seq >= 1`）：
+- 写命令（全部要求 `seq >= 1`）：
+  - `CMD_LOADOUT_BUY`: `allowed_phases = ["HUB"]`, payload `{ "slot_index": int(0..5), "auto_equip"?: bool }`
+  - `CMD_LOADOUT_REROLL`: `allowed_phases = ["HUB"]`, payload `{}`
+  - `CMD_LOADOUT_EQUIP`: `allowed_phases = ["HUB"]`, payload `{ "stash_uid": int(>=1) }`
+  - `CMD_LOADOUT_UNEQUIP`: `allowed_phases = ["HUB"]`, payload `{ "stash_uid": int(>=1) }`
+  - `CMD_LOADOUT_INSURE`: `allowed_phases = ["HUB"]`, payload `{ "stash_uid": int(>=1), "insured": bool }`
+  - `CMD_LOADOUT_SELL`: `allowed_phases = ["HUB"]`, payload `{ "stash_uid": int(>=1) }`
   - `CMD_SAVE_BLUEPRINT`: `allowed_phases = ["PREP"]`, payload `{ "slot": int(0..2) }`
   - `CMD_APPLY_BLUEPRINT`: `allowed_phases = ["PREP"]`, payload `{ "slot": int(0..2) }`
   - `CMD_DRAFT_OPEN`: `allowed_phases = ["COMBAT"]`, payload `{}`
@@ -82,11 +132,13 @@
   - `CMD_PLAY_CARD`: `allowed_phases = ["COMBAT"]`, payload `{ "card_uid": int(>=1), "target_type": "TURRET"|"CELL"|"GRID_ANY"|"ENEMY"|"GLOBAL"|"SOURCE"|"RECYCLE", "target_cell"?: int(-1..47), "target_enemy_uid"?: int(>=0), "target_lane_milli"?: int(0..10000) }`
 - 扩展已有命令：
   - `CMD_BUY_META_UPGRADE`: `upgrade_id` 支持 `500001`（灵纹核心刻蚀）与 `500002`（阵眼解封）
-- 新增事件：
+- 事件摘要：
+  - `EVT_LOADOUT_BOUGHT` / `EVT_LOADOUT_REROLLED` / `EVT_LOADOUT_EQUIPPED` / `EVT_LOADOUT_UNEQUIPPED` / `EVT_LOADOUT_INSURED` / `EVT_LOADOUT_SOLD` / `EVT_LOADOUT_SETTLED`
   - `EVT_BLUEPRINT_SAVED` / `EVT_BLUEPRINT_APPLIED` / `EVT_RELIC_CRACKED` / `EVT_WALL_HEALED`
   - `EVT_DRAFT_OFFERED` / `EVT_DRAFT_PICKED` / `EVT_DRAFT_SKIPPED`
   - `EVT_CARD_PLAYED` / `EVT_CARD_EFFECT_ENDED` / `EVT_CARD_SHATTER` / `EVT_CARD_KILL_PULSE` / `EVT_CARD_HAND_CLEARED`
-- 新增错误码：
+- 错误码摘要：
+  - `LOADOUT_TIER_LOCKED`、`LOADOUT_SOLD_OUT`、`LOADOUT_NO_FUNDS`、`LOADOUT_STASH_FULL`、`LOADOUT_BUDGET_EXCEEDED`、`LOADOUT_BAD_ITEM`、`LOADOUT_ALREADY_EQUIPPED`、`LOADOUT_INSURE_LIMIT`、`LOADOUT_NOT_EQUIPPED`、`LOADOUT_REROLL_UNAVAILABLE`
   - `RELIC_NOT_INSURABLE`、`INVALID_BLUEPRINT_SLOT`、`BLUEPRINT_EMPTY`、`UNKNOWN_UPGRADE_ID`
   - `DRAFT_ACTIVE`、`DRAFT_NOT_OPEN`、`DRAFT_NO_CHARGES`、`DRAFT_BAD_SLOT`、`DRAFT_HAND_FULL`、`DRAFT_BAD_REPLACE_SLOT`
   - `CARD_LOCKED`、`CARD_NOT_IN_HAND`、`CARD_TARGET_MISMATCH`、`CARD_BAD_TARGET`、`CARD_NO_TARGET`、`CARD_SOURCE_OFFLINE`、`CARD_OVERHEAT`、`CARD_NOTHING_TO_VENT`、`CARD_WALL_TOO_LOW`、`CARD_WAVE_LIMIT`、`CARD_RECYCLE_COOLDOWN`、`CARD_GCD`

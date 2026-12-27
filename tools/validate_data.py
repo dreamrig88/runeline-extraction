@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-SSOT 配置表与契约自动化检验脚本（v2.4.0 — Phase 2A 全量强检，含 M7 策令征调 × 三阶稀有度）
+SSOT 配置表与契约自动化检验脚本（v2.5.0 — Phase 2A 全量强检，含 M7 策令征调与 M9 深渊军械库局前战备）
 检查项：
 1. JSON 语法与 data_version / contract_version 一致性
-2. 6 位分段 ID 合规与全局主键唯一（永不冲突，含 70xxxx 策令卡池与 600002 卡牌规则）
+2. 6 位分段 ID 合规与全局主键唯一（永不冲突，含 70xxxx 策令、80xxxx 军械库战备目录与 600001..600003 规则表）
 3. 严禁在仿真数值字段中出现浮点数（强制整数/千分位定点数）
-4. 主外键存在性校验（模块/货币/奇物/奇物池/敌人/波次/双升级线/15张3阶策令全覆盖16模块）
-5. 契约结构强约束校验（命令枚举与定义对齐、allOf 写命令 seq>=1、事件与拒发码、SaveV3 兼容 V1/V2/2.1/2.2/2.3）
-6. 空间扩容严格超集单调性（3x3 ⊂ 5x3 ⊂ 7x4 ⊂ 8x6）与波次/无尽/M5/M7 规则不变量
+4. 主外键存在性校验（模块/货币/奇物/奇物池/敌人/波次/双升级线/15张3阶策令全覆盖16模块/31项战备全覆盖16模块+15策令零冗余属性）
+5. 契约结构强约束校验（命令枚举与定义对齐、allOf 写命令 seq>=1、事件与拒发码、SaveV3 兼容 V1/V2/2.1/2.2/2.3/2.4 与 example FNV-1a64 校验和）
+6. 空间扩容严格超集单调性（3x3 ⊂ 5x3 ⊂ 7x4 ⊂ 8x6）与波次/无尽/M5/M7/M9 规则不变量
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ ID_RANGES = {
     "upgrade": (500001, 509999),
     "rule": (600001, 609999),
     "card": (700001, 709999),
+    "loadout_item": (800001, 809999),
 }
 
 CARD_RARITIES = ("WHITE", "PURPLE", "GOLD")
@@ -115,6 +116,64 @@ CARD_EVENTS = (
     "EVT_CARD_KILL_PULSE",
     "EVT_CARD_HAND_CLEARED",
 )
+M9_COMMANDS = (
+    "CMD_LOADOUT_BUY",
+    "CMD_LOADOUT_REROLL",
+    "CMD_LOADOUT_EQUIP",
+    "CMD_LOADOUT_UNEQUIP",
+    "CMD_LOADOUT_INSURE",
+    "CMD_LOADOUT_SELL",
+)
+LOADOUT_EVENTS = (
+    "EVT_LOADOUT_BOUGHT",
+    "EVT_LOADOUT_REROLLED",
+    "EVT_LOADOUT_EQUIPPED",
+    "EVT_LOADOUT_UNEQUIPPED",
+    "EVT_LOADOUT_INSURED",
+    "EVT_LOADOUT_SOLD",
+    "EVT_LOADOUT_SETTLED",
+)
+LOADOUT_REJECT_CODES = (
+    "LOADOUT_TIER_LOCKED",
+    "LOADOUT_SOLD_OUT",
+    "LOADOUT_NO_FUNDS",
+    "LOADOUT_STASH_FULL",
+    "LOADOUT_BUDGET_EXCEEDED",
+    "LOADOUT_BAD_ITEM",
+    "LOADOUT_ALREADY_EQUIPPED",
+    "LOADOUT_INSURE_LIMIT",
+    "LOADOUT_NOT_EQUIPPED",
+    "LOADOUT_REROLL_UNAVAILABLE",
+)
+LOADOUT_ITEM_KINDS = frozenset({"MODULE", "CARD"})
+LOADOUT_SHELF_FILTERS = frozenset({"MODULE", "CARD", "ANY"})
+LOADOUT_CATALOG_KEYS = frozenset({
+    "id",
+    "item_kind",
+    "template_id",
+    "rarity",
+    "budget_cost",
+    "price",
+    "unlock_best_wave",
+    "deprecated",
+})
+LOADOUT_PRICE_BOUNDS: dict[tuple[str, str], tuple[int, int]] = {
+    ("WHITE", "MODULE"): (80, 150),
+    ("WHITE", "CARD"): (70, 110),
+    ("PURPLE", "MODULE"): (450, 820),
+    ("PURPLE", "CARD"): (360, 600),
+    ("GOLD", "MODULE"): (2200, 3800),
+    ("GOLD", "CARD"): (1600, 2400),
+}
+
+
+def fnv1a64_json(obj: dict[str, Any]) -> str:
+    canonical = json.dumps(obj, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+    h = 0xCBF29CE484222325
+    mask = (1 << 64) - 1
+    for b in canonical.encode("utf-8"):
+        h = ((h ^ b) * 0x100000001B3) & mask
+    return f"fnv1a64:{h:016x}"
 
 
 def fail(errors: list[str], msg: str) -> None:
@@ -189,15 +248,26 @@ def validate_contracts(contracts: dict[str, dict[str, Any]], errors: list[str]) 
                 fail(errors, f"命令 {cname} example.payload 缺少必选字段 {req_f}")
 
     rejected = evt_doc.get("events", {}).get("EVT_COMMAND_REJECTED", {})
-    for code in ("DUPLICATE_SEQ", "CELL_LOCKED", "INVALID_PHASE", "VAULT_FULL", "RELIC_NOT_INSURABLE", "BLUEPRINT_EMPTY") + CARD_REJECT_CODES:
+    for code in (
+        ("DUPLICATE_SEQ", "CELL_LOCKED", "INVALID_PHASE", "VAULT_FULL", "RELIC_NOT_INSURABLE", "BLUEPRINT_EMPTY")
+        + CARD_REJECT_CODES
+        + LOADOUT_REJECT_CODES
+    ):
         if code not in rejected.get("codes", []):
             fail(errors, f"EVT_COMMAND_REJECTED 缺少必选错误码 {code}")
-    for evt_name in CARD_EVENTS:
+    for evt_name in CARD_EVENTS + LOADOUT_EVENTS:
         if evt_name not in evt_doc.get("events", {}):
-            fail(errors, f"events.schema.json 缺少 M7 必选事件 {evt_name}")
-    for cmd_name in M7_COMMANDS:
+            fail(errors, f"events.schema.json 缺少必选事件 {evt_name}")
+    run_ended_fields = evt_doc.get("events", {}).get("EVT_RUN_ENDED", {}).get("required_fields", [])
+    if "loadout_settlement" not in run_ended_fields:
+        fail(errors, "EVT_RUN_ENDED 缺少必选字段 loadout_settlement")
+    for cmd_name in M7_COMMANDS + M9_COMMANDS:
         if cmd_name not in defined_cmds:
-            fail(errors, f"commands.schema.json 缺少 M7 必选命令 {cmd_name}")
+            fail(errors, f"commands.schema.json 缺少必选命令 {cmd_name}")
+    for cmd_name in M9_COMMANDS:
+        cdef = cmd_doc.get("commands", {}).get(cmd_name, {})
+        if cdef and cdef.get("allowed_phases") != ["HUB"]:
+            fail(errors, f"M9 军械库命令 {cmd_name} 的 allowed_phases 必须为 ['HUB']")
 
     if save_doc.get("save_version") != 3 or save_doc.get("properties", {}).get("save_version", {}).get("enum") != [1, 2, 3]:
         fail(errors, "save_v1.schema.json save_version 必须为 3，并支持 V1/V2 迁移")
@@ -207,6 +277,11 @@ def validate_contracts(contracts: dict[str, dict[str, Any]], errors: list[str]) 
     for req_k in save_doc.get("required", []):
         if req_k not in save_ex:
             fail(errors, f"save example 缺少必选顶层字段 {req_k}")
+    if isinstance(save_ex, dict) and isinstance(save_ex.get("checksum"), str):
+        body = {k: v for k, v in save_ex.items() if k != "checksum"}
+        expected_ck = fnv1a64_json(body)
+        if save_ex["checksum"] != expected_ck:
+            fail(errors, f"save_v1.schema.json example.checksum 不匹配: 实际={save_ex['checksum']}, 期望={expected_ck}")
 
 
 def validate_m5_rules(rules: dict[str, Any], errors: list[str]) -> None:
@@ -506,6 +581,276 @@ def validate_m7_cards(
     return len(cards)
 
 
+def validate_m9_loadout(
+    loadout_doc: dict[str, Any],
+    modules: list[dict[str, Any]],
+    cards_doc: dict[str, Any],
+    upgrades: list[dict[str, Any]],
+    currency_ids: set[int],
+    seen_ids: dict[int, str],
+    errors: list[str],
+) -> int:
+    lr = loadout_doc.get("loadout_rules")
+    if not isinstance(lr, dict):
+        fail(errors, "loadout.json 缺少 loadout_rules 对象")
+        return 0
+    if lr.get("id") != 600003:
+        fail(errors, f"loadout.json loadout_rules.id 必须为 600003，实际={lr.get('id')!r}")
+    else:
+        register_id(seen_ids, lr["id"], "rule", "loadout.json:loadout_rules", errors)
+    if lr.get("domain") not in CARD_DOMAINS:
+        fail(errors, f"loadout.json loadout_rules.domain 非法: {lr.get('domain')!r}")
+    if lr.get("currency_id") not in currency_ids:
+        fail(errors, f"loadout.json loadout_rules.currency_id 不存在: {lr.get('currency_id')!r}")
+
+    pos_keys = (
+        "stash_max",
+        "shelf_size",
+        "max_insured",
+        "max_equipped_cards",
+        "reroll_cost",
+        "max_rerolls_per_cycle",
+        "maintenance_fee_milli",
+        "insurance_premium_milli",
+        "insurance_refund_milli",
+        "sellback_milli",
+    )
+    lr_ok = True
+    for k in pos_keys:
+        if not _is_int(lr.get(k)) or lr[k] <= 0:
+            fail(errors, f"loadout_rules.{k} 须为正整数")
+            lr_ok = False
+
+    hand_max = cards_doc.get("card_rules", {}).get("hand_max", 4)
+    if lr_ok:
+        if lr["stash_max"] != 16:
+            fail(errors, f"loadout_rules.stash_max 须为 16，实际={lr['stash_max']}")
+        if lr["shelf_size"] != 6:
+            fail(errors, f"loadout_rules.shelf_size 须为 6，实际={lr['shelf_size']}")
+        if lr["max_insured"] != 1:
+            fail(errors, f"loadout_rules.max_insured 须为 1（单局至多投保 1 件），实际={lr['max_insured']}")
+        if lr["max_equipped_cards"] != hand_max:
+            fail(errors, f"loadout_rules.max_equipped_cards({lr['max_equipped_cards']}) 须等于 card_rules.hand_max({hand_max})")
+        if lr["reroll_cost"] != 60:
+            fail(errors, f"loadout_rules.reroll_cost 须为 60，实际={lr['reroll_cost']}")
+        if lr["maintenance_fee_milli"] != 150:
+            fail(errors, f"loadout_rules.maintenance_fee_milli 须为 150 (15%)，实际={lr['maintenance_fee_milli']}")
+        if lr["insurance_premium_milli"] != 200:
+            fail(errors, f"loadout_rules.insurance_premium_milli 须为 200 (20%)，实际={lr['insurance_premium_milli']}")
+        if not (0 < lr["insurance_refund_milli"] < 1000) or lr["insurance_refund_milli"] != 500:
+            fail(errors, f"loadout_rules.insurance_refund_milli 须为 500 (50%，严禁 100% 无损保装备)，实际={lr['insurance_refund_milli']}")
+        if lr["sellback_milli"] != 500:
+            fail(errors, f"loadout_rules.sellback_milli 须为 500 (50%)，实际={lr['sellback_milli']}")
+
+    if lr.get("rarity_tiers") != list(CARD_RARITIES):
+        fail(errors, f"loadout_rules.rarity_tiers 须为 {list(CARD_RARITIES)}")
+
+    budget_by_rarity = lr.get("budget_cost_by_rarity")
+    expected_budget_cost = {"WHITE": 1, "PURPLE": 2, "GOLD": 3}
+    if budget_by_rarity != expected_budget_cost:
+        fail(errors, f"loadout_rules.budget_cost_by_rarity 须为 {expected_budget_cost}，实际={budget_by_rarity!r}")
+
+    unlock_by_rarity = lr.get("unlock_best_wave_by_rarity")
+    expected_unlock = {"WHITE": 0, "PURPLE": 2, "GOLD": 5}
+    if unlock_by_rarity != expected_unlock:
+        fail(errors, f"loadout_rules.unlock_best_wave_by_rarity 须为 {expected_unlock}，实际={unlock_by_rarity!r}")
+
+    grid_upgrade = next((u for u in upgrades if u.get("id") == 500002), None)
+    max_grid_lv = grid_upgrade["max_level"] if isinstance(grid_upgrade, dict) else 3
+    budget_by_grid = lr.get("budget_by_grid_level")
+    expected_grid_budget = {"0": 3, "1": 4, "2": 5, "3": 5}
+    if not isinstance(budget_by_grid, dict):
+        fail(errors, "loadout_rules.budget_by_grid_level 须为对象")
+    else:
+        prev_b = 0
+        for lv in range(0, max_grid_lv + 1):
+            val = budget_by_grid.get(str(lv))
+            if not _is_int(val) or val < prev_b:
+                fail(errors, f"loadout_rules.budget_by_grid_level['{lv}'] 非法或非单调递增: {val!r}")
+            else:
+                prev_b = val
+        if budget_by_grid != expected_grid_budget:
+            fail(errors, f"loadout_rules.budget_by_grid_level 须为 {expected_grid_budget}，实际={budget_by_grid!r}")
+        if isinstance(budget_by_rarity, dict) and _is_int(budget_by_rarity.get("GOLD")):
+            if prev_b >= 2 * budget_by_rarity["GOLD"]:
+                fail(errors, "最高预算上限不可允许双曜金（须 < 2 * GOLD budget_cost 以防全金碾压）")
+
+    shelf_slots = lr.get("shelf_slots")
+    if not isinstance(shelf_slots, list) or len(shelf_slots) != lr.get("shelf_size", 6):
+        fail(errors, "loadout_rules.shelf_slots 长度必须等于 shelf_size (6)")
+    else:
+        tier_counts = {"WHITE": 0, "PURPLE": 0, "GOLD": 0}
+        kind_filters: set[str] = set()
+        for idx, slot in enumerate(shelf_slots):
+            slabel = f"loadout_rules.shelf_slots[{idx}]"
+            if not isinstance(slot, dict) or set(slot.keys()) != {"slot_index", "rarity", "kind_filter"}:
+                fail(errors, f"{slabel} 须严格包含 {{slot_index, rarity, kind_filter}}")
+                continue
+            if slot["slot_index"] != idx:
+                fail(errors, f"{slabel} slot_index 必须连续递增: 期望 {idx} 实际 {slot['slot_index']!r}")
+            if slot["rarity"] not in CARD_RARITY_SET:
+                fail(errors, f"{slabel} rarity 非法: {slot['rarity']!r}")
+            else:
+                tier_counts[slot["rarity"]] += 1
+            if slot["kind_filter"] not in LOADOUT_SHELF_FILTERS:
+                fail(errors, f"{slabel} kind_filter 非法: {slot['kind_filter']!r}")
+            else:
+                kind_filters.add(slot["kind_filter"])
+        if tier_counts != {"WHITE": 3, "PURPLE": 2, "GOLD": 1}:
+            fail(errors, f"loadout_rules.shelf_slots 稀有度配比必须为 3W/2P/1G，实际={tier_counts}")
+        if "MODULE" not in kind_filters or "CARD" not in kind_filters:
+            fail(errors, "loadout_rules.shelf_slots 须同时包含 MODULE 与 CARD 保底槽位")
+
+    catalog = loadout_doc.get("catalog")
+    if not isinstance(catalog, list) or not catalog:
+        fail(errors, "loadout.json 缺少非空 catalog 列表")
+        return 0
+
+    active_module_ids = {m["id"] for m in modules if not m.get("deprecated", False)}
+    active_cards = {c["id"]: c for c in cards_doc.get("cards", []) if not c.get("deprecated", False)}
+    seen_targets: dict[tuple[str, int], int] = {}
+    covered_modules: set[int] = set()
+    covered_cards: set[int] = set()
+    pool_counts: dict[tuple[str, str], int] = {}
+
+    for entry in catalog:
+        if not isinstance(entry, dict):
+            fail(errors, "loadout.json catalog 元素必须为对象")
+            continue
+        cid = entry.get("id")
+        label = f"loadout.json:catalog:{cid}"
+        register_id(seen_ids, cid, "loadout_item", label, errors)
+        extra_keys = sorted(set(entry.keys()) - LOADOUT_CATALOG_KEYS)
+        missing_keys = sorted(LOADOUT_CATALOG_KEYS - set(entry.keys()))
+        if extra_keys:
+            fail(errors, f"{label}: 禁止冗余或重复属性字段 {extra_keys}")
+        if missing_keys:
+            fail(errors, f"{label}: 缺少必选字段 {missing_keys}")
+            continue
+        kind = entry["item_kind"]
+        tid = entry["template_id"]
+        rarity = entry["rarity"]
+        bcost = entry["budget_cost"]
+        price = entry["price"]
+        uwave = entry["unlock_best_wave"]
+        if not isinstance(entry["deprecated"], bool):
+            fail(errors, f"{label}: deprecated 须为布尔值")
+        if kind not in LOADOUT_ITEM_KINDS:
+            fail(errors, f"{label}: item_kind 非法 ({kind!r})")
+            continue
+        if not _is_int(tid):
+            fail(errors, f"{label}: template_id 须为整数")
+            continue
+        if rarity not in CARD_RARITY_SET:
+            fail(errors, f"{label}: rarity 非法 ({rarity!r})")
+            continue
+        if kind == "MODULE":
+            if tid not in active_module_ids:
+                fail(errors, f"{label}: 引用不存在或已弃用 module_id={tid}")
+            elif not entry["deprecated"]:
+                covered_modules.add(tid)
+        else:
+            if tid not in active_cards:
+                fail(errors, f"{label}: 引用不存在或已弃用 card_id={tid}")
+            else:
+                if active_cards[tid]["rarity"] != rarity:
+                    fail(errors, f"{label}: 策令 {tid} rarity({rarity}) 与 cards.json({active_cards[tid]['rarity']}) 不一致")
+                if not entry["deprecated"]:
+                    covered_cards.add(tid)
+
+        tkey = (kind, tid)
+        if tkey in seen_targets:
+            fail(errors, f"{label}: 重复映射 {kind}:{tid}（已存在于 {seen_targets[tkey]}）")
+        elif _is_int(cid):
+            seen_targets[tkey] = cid
+
+        if isinstance(budget_by_rarity, dict) and bcost != budget_by_rarity.get(rarity):
+            fail(errors, f"{label}: budget_cost({bcost!r}) 与 rarity({rarity}) 规则不符")
+        if isinstance(unlock_by_rarity, dict) and uwave != unlock_by_rarity.get(rarity):
+            fail(errors, f"{label}: unlock_best_wave({uwave!r}) 与 rarity({rarity}) 规则不符")
+        lo, hi = LOADOUT_PRICE_BOUNDS[(rarity, kind)]
+        if not _is_int(price) or not (lo <= price <= hi):
+            fail(errors, f"{label}: price({price!r}) 超出 {rarity} {kind} 合法区间 [{lo}, {hi}]")
+        if not entry["deprecated"]:
+            pool_counts[(rarity, kind)] = pool_counts.get((rarity, kind), 0) + 1
+
+    missing_mods = sorted(active_module_ids - covered_modules)
+    if missing_mods:
+        fail(errors, f"loadout.json 未覆盖全部未弃用模块: 缺失 {missing_mods}")
+    missing_cards = sorted(set(active_cards.keys()) - covered_cards)
+    if missing_cards:
+        fail(errors, f"loadout.json 未覆盖全部未弃用策令: 缺失 {missing_cards}")
+    for tier in CARD_RARITIES:
+        for kind in ("MODULE", "CARD"):
+            if pool_counts.get((tier, kind), 0) < 1:
+                fail(errors, f"loadout.json 缺少 {tier}/{kind} 可售条目")
+    return len(catalog)
+
+
+def validate_save_example_armory(
+    save_doc: dict[str, Any],
+    loadout_doc: dict[str, Any],
+    errors: list[str],
+) -> None:
+    ex = save_doc.get("example", {})
+    armory = ex.get("armory")
+    if not isinstance(armory, dict):
+        fail(errors, "save_v1.schema.json example 缺少 M9 armory 字段")
+        return
+    lr = loadout_doc.get("loadout_rules", {})
+    catalog_map = {e["id"]: e for e in loadout_doc.get("catalog", []) if isinstance(e, dict) and "id" in e}
+    rng_str = armory.get("armory_rng_state")
+    if not isinstance(rng_str, str) or not rng_str.lstrip("-").isdigit() or rng_str in ("", "-"):
+        fail(errors, f"save example armory.armory_rng_state 须为有符号十进制字符串: {rng_str!r}")
+    shelf = armory.get("shelf")
+    slots_cfg = lr.get("shelf_slots", [])
+    if not isinstance(shelf, list) or len(shelf) != len(slots_cfg):
+        fail(errors, "save example armory.shelf 长度与 loadout_rules.shelf_slots 不一致")
+    else:
+        seen_cids: set[int] = set()
+        for idx, slot in enumerate(shelf):
+            cfg = slots_cfg[idx]
+            cid = slot.get("catalog_id")
+            spec = catalog_map.get(cid)
+            if slot.get("slot_index") != idx or spec is None or cid in seen_cids:
+                fail(errors, f"save example armory.shelf[{idx}] 无效或重复 catalog_id={cid!r}")
+                continue
+            seen_cids.add(cid)
+            if spec["rarity"] != cfg["rarity"] or (cfg["kind_filter"] != "ANY" and spec["item_kind"] != cfg["kind_filter"]):
+                fail(errors, f"save example armory.shelf[{idx}] 不符合槽位配方 {cfg}")
+    stash = armory.get("stash", [])
+    next_uid = armory.get("next_stash_uid", 0)
+    grid_lv = str(ex.get("meta", {}).get("upgrades", {}).get("500002", 0))
+    budget_max = lr.get("budget_by_grid_level", {}).get(grid_lv, 3)
+    budget_used = 0
+    insured_cnt = 0
+    card_cnt = 0
+    seen_uids: set[int] = set()
+    for item in stash:
+        uid = item.get("stash_uid")
+        spec = catalog_map.get(item.get("catalog_id"))
+        if not _is_int(uid) or uid < 1 or uid >= next_uid or uid in seen_uids or spec is None:
+            fail(errors, f"save example armory.stash 条目无效: {item!r}")
+            continue
+        seen_uids.add(uid)
+        if item.get("insured") and not item.get("equipped"):
+            fail(errors, f"save example armory.stash uid={uid} 未装配不可投保")
+        if item.get("insured"):
+            insured_cnt += 1
+        if item.get("equipped"):
+            budget_used += spec["budget_cost"]
+            if spec["item_kind"] == "CARD":
+                card_cnt += 1
+    if len(stash) > lr.get("stash_max", 16):
+        fail(errors, "save example armory.stash 超出 stash_max")
+    if insured_cnt > lr.get("max_insured", 1):
+        fail(errors, "save example armory.stash 投保件数超出 max_insured")
+    if budget_used > budget_max:
+        fail(errors, f"save example armory.stash 已装配预算({budget_used}) 超出 budget_max({budget_max})")
+    if card_cnt > lr.get("max_equipped_cards", 4):
+        fail(errors, "save example armory.stash 已装配策令数超出 max_equipped_cards")
+
+
 def main() -> int:
     errors: list[str] = []
     seen_ids: dict[int, str] = {}
@@ -518,6 +863,7 @@ def main() -> int:
         "waves.json",
         "meta_upgrades.json",
         "cards.json",
+        "loadout.json",
     ]
     loaded: dict[str, dict[str, Any]] = {}
     versions: set[str] = set()
@@ -692,6 +1038,10 @@ def main() -> int:
 
     validate_m5_rules(rules, errors)
     card_count = validate_m7_cards(loaded["cards.json"], modules, rules, seen_ids, errors)
+    loadout_count = validate_m9_loadout(
+        loaded["loadout.json"], modules, loaded["cards.json"], upgrades, currency_ids, seen_ids, errors
+    )
+    validate_save_example_armory(contracts["save_v1.schema.json"], loaded["loadout.json"], errors)
     rates = [rules["extract_multipliers_milli"].get(str(i), 0) for i in range(1, len(waves) + 1)]
     if not rates or rates[0] != 1000 or rules.get("unescorted_multiplier_milli") != 1000 or not (
         all(a < b for a, b in zip(rates, rates[1:]))
@@ -713,7 +1063,7 @@ def main() -> int:
     return report(errors, summary=(
         f"PASS: data_version={next(iter(versions))}, contract_version={contracts['commands.schema.json']['contract_version']}, "
         f"IDs={len(seen_ids)}, modules={len(modules)}, relics={len(relics)}, cards={card_count}, "
-        f"enemies={len(enemies)}, waves={len(waves)}(+endless), upgrades={len(upgrades)}"
+        f"loadout={loadout_count}, enemies={len(enemies)}, waves={len(waves)}(+endless), upgrades={len(upgrades)}"
     ))
 
 

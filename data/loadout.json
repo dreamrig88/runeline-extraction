@@ -1,0 +1,76 @@
+{
+  "data_version": "2.5.0",
+  "loadout_rules": {
+    "id": 600003,
+    "domain": "cs",
+    "currency_id": 100001,
+    "stash_max": 16,
+    "shelf_size": 6,
+    "max_insured": 1,
+    "max_equipped_cards": 4,
+    "reroll_cost": 60,
+    "max_rerolls_per_cycle": 5,
+    "maintenance_fee_milli": 150,
+    "insurance_premium_milli": 200,
+    "insurance_refund_milli": 500,
+    "sellback_milli": 500,
+    "rarity_tiers": ["WHITE", "PURPLE", "GOLD"],
+    "budget_cost_by_rarity": {
+      "WHITE": 1,
+      "PURPLE": 2,
+      "GOLD": 3
+    },
+    "unlock_best_wave_by_rarity": {
+      "WHITE": 0,
+      "PURPLE": 2,
+      "GOLD": 5
+    },
+    "budget_by_grid_level": {
+      "0": 3,
+      "1": 4,
+      "2": 5,
+      "3": 5
+    },
+    "shelf_slots": [
+      { "slot_index": 0, "rarity": "WHITE", "kind_filter": "MODULE" },
+      { "slot_index": 1, "rarity": "WHITE", "kind_filter": "CARD" },
+      { "slot_index": 2, "rarity": "WHITE", "kind_filter": "ANY" },
+      { "slot_index": 3, "rarity": "PURPLE", "kind_filter": "MODULE" },
+      { "slot_index": 4, "rarity": "PURPLE", "kind_filter": "CARD" },
+      { "slot_index": 5, "rarity": "GOLD", "kind_filter": "ANY" }
+    ]
+  },
+  "catalog": [
+    { "id": 800101, "item_kind": "MODULE", "template_id": 200001, "rarity": "WHITE", "budget_cost": 1, "price": 120, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800102, "item_kind": "MODULE", "template_id": 200101, "rarity": "WHITE", "budget_cost": 1, "price": 100, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800103, "item_kind": "MODULE", "template_id": 200102, "rarity": "WHITE", "budget_cost": 1, "price": 120, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800104, "item_kind": "MODULE", "template_id": 200103, "rarity": "WHITE", "budget_cost": 1, "price": 80, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800105, "item_kind": "MODULE", "template_id": 200201, "rarity": "WHITE", "budget_cost": 1, "price": 140, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800106, "item_kind": "MODULE", "template_id": 200202, "rarity": "WHITE", "budget_cost": 1, "price": 140, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800107, "item_kind": "MODULE", "template_id": 200002, "rarity": "PURPLE", "budget_cost": 2, "price": 600, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800108, "item_kind": "MODULE", "template_id": 200104, "rarity": "PURPLE", "budget_cost": 2, "price": 520, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800109, "item_kind": "MODULE", "template_id": 200105, "rarity": "PURPLE", "budget_cost": 2, "price": 560, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800110, "item_kind": "MODULE", "template_id": 200106, "rarity": "PURPLE", "budget_cost": 2, "price": 480, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800111, "item_kind": "MODULE", "template_id": 200203, "rarity": "PURPLE", "budget_cost": 2, "price": 800, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800112, "item_kind": "MODULE", "template_id": 200204, "rarity": "PURPLE", "budget_cost": 2, "price": 680, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800113, "item_kind": "MODULE", "template_id": 200003, "rarity": "GOLD", "budget_cost": 3, "price": 2600, "unlock_best_wave": 5, "deprecated": false },
+    { "id": 800114, "item_kind": "MODULE", "template_id": 200107, "rarity": "GOLD", "budget_cost": 3, "price": 2200, "unlock_best_wave": 5, "deprecated": false },
+    { "id": 800115, "item_kind": "MODULE", "template_id": 200205, "rarity": "GOLD", "budget_cost": 3, "price": 3800, "unlock_best_wave": 5, "deprecated": false },
+    { "id": 800116, "item_kind": "MODULE", "template_id": 200206, "rarity": "GOLD", "budget_cost": 3, "price": 3200, "unlock_best_wave": 5, "deprecated": false },
+    { "id": 800201, "item_kind": "CARD", "template_id": 700001, "rarity": "WHITE", "budget_cost": 1, "price": 70, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800202, "item_kind": "CARD", "template_id": 700002, "rarity": "WHITE", "budget_cost": 1, "price": 90, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800203, "item_kind": "CARD", "template_id": 700003, "rarity": "WHITE", "budget_cost": 1, "price": 100, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800204, "item_kind": "CARD", "template_id": 700101, "rarity": "WHITE", "budget_cost": 1, "price": 110, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800205, "item_kind": "CARD", "template_id": 700102, "rarity": "WHITE", "budget_cost": 1, "price": 90, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800206, "item_kind": "CARD", "template_id": 700103, "rarity": "WHITE", "budget_cost": 1, "price": 80, "unlock_best_wave": 0, "deprecated": false },
+    { "id": 800207, "item_kind": "CARD", "template_id": 700201, "rarity": "PURPLE", "budget_cost": 2, "price": 540, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800208, "item_kind": "CARD", "template_id": 700202, "rarity": "PURPLE", "budget_cost": 2, "price": 460, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800209, "item_kind": "CARD", "template_id": 700203, "rarity": "PURPLE", "budget_cost": 2, "price": 380, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800210, "item_kind": "CARD", "template_id": 700204, "rarity": "PURPLE", "budget_cost": 2, "price": 500, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800211, "item_kind": "CARD", "template_id": 700205, "rarity": "PURPLE", "budget_cost": 2, "price": 600, "unlock_best_wave": 2, "deprecated": false },
+    { "id": 800212, "item_kind": "CARD", "template_id": 700301, "rarity": "GOLD", "budget_cost": 3, "price": 2400, "unlock_best_wave": 5, "deprecated": false },
+    { "id": 800213, "item_kind": "CARD", "template_id": 700302, "rarity": "GOLD", "budget_cost": 3, "price": 2200, "unlock_best_wave": 5, "deprecated": false },
+    { "id": 800214, "item_kind": "CARD", "template_id": 700303, "rarity": "GOLD", "budget_cost": 3, "price": 1800, "unlock_best_wave": 5, "deprecated": false },
+    { "id": 800215, "item_kind": "CARD", "template_id": 700304, "rarity": "GOLD", "budget_cost": 3, "price": 2000, "unlock_best_wave": 5, "deprecated": false }
+  ]
+}

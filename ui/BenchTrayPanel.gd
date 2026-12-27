@@ -26,9 +26,10 @@ func invalidate() -> void:
 func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Callable) -> void:
 	var key_parts := PackedStringArray([str(is_prep), str(_grid_board._combat), str(selected_bench_id), str(_grid_board.build_hints.hash())])
 	for b in bench:
-		key_parts.append("%d:%d:%d:%d" % [
+		key_parts.append("%d:%d:%d:%d:%d:%d" % [
 			int(b["instance_id"]), int(b["template_id"]),
-			int(b.get("refine_stacks", 0)), int(bool(b.get("cracked", false)))])
+			int(b.get("refine_stacks", 0)), int(bool(b.get("cracked", false))),
+			int(b.get("loadout_uid", 0)), int(bool(b.get("loadout_insured", false)))])
 	var new_key := "|".join(key_parts)
 	if new_key == _render_key:
 		return
@@ -207,6 +208,28 @@ static func make_specimen_card(
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_card_label(row, "0%d → " % (offer + 1), 15, blue)
 	else:
-		ThemeFactory.heading(_card_label(column, spec.name, 14, ink), 14)
+		var luid := int(item.get("loadout_uid", 0))
+		if not relic and luid > 0:
+			var lins := bool(item.get("loadout_insured", false))
+			btn.custom_minimum_size.x = 186.0 if lins else 174.0
+			var title_row := HBoxContainer.new()
+			title_row.add_theme_constant_override("separation", 4)
+			column.add_child(title_row)
+			ThemeFactory.heading(_card_label(title_row, spec.name, 14, ink), 14)
+			var badge := Label.new()
+			badge.name = "LoadoutBadge"
+			badge.text = "战备·保" if lins else "战备"
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.add_theme_font_size_override("font_size", 9)
+			badge.add_theme_color_override("font_color", Color("f5c451") if lins else Color("e0f2ff"))
+			badge.add_theme_stylebox_override("normal", ThemeFactory.make_box(
+				Color("2a1d08") if lins else Color("10245c"),
+				Color("d4982a") if lins else Color("38b6ff"), 0, 1, 2))
+			title_row.add_child(badge)
+			btn.tooltip_text += "\n[局前战备 · 已投保（失守赔50% · 仍遗失）]" if lins else "\n[局前战备 · 撤离15%维修 · 失守遗失]"
+		else:
+			ThemeFactory.heading(_card_label(column, spec.name, 14, ink), 14)
 		_card_label(column, "%s·%s" % [role, stat], 11, Color.WHITE, badge_ink)
 	return btn

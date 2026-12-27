@@ -151,7 +151,7 @@ static func open(cards: RefCounted, world: RefCounted, events: Array) -> void:
 static func pick(cards: RefCounted, world: RefCounted, p: Dictionary, events: Array) -> void:
 	var slot: int = p.slot
 	var offer: Dictionary = cards.draft_offer[slot]
-	var card := {"card_uid": cards.next_uid, "card_id": offer.card_id}
+	var card := {"card_uid": cards.next_uid, "card_id": offer.card_id, "loadout_uid": 0, "loadout_insured": false}
 	cards.next_uid += 1
 	var rep: int = p.get("replace_hand_slot", -1)
 	var hand_index: int
@@ -161,6 +161,9 @@ static func pick(cards: RefCounted, world: RefCounted, p: Dictionary, events: Ar
 		var old: Dictionary = cards.hand[rep]
 		replaced_uid = old.card_uid
 		replaced_id = old.card_id
+		var luid: int = old.get("loadout_uid", 0)
+		if luid > 0:
+			world.armory.mark_consumed(luid)
 		cards.hand[rep] = card
 		hand_index = rep
 	else:

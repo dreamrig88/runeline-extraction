@@ -240,6 +240,8 @@ func _exercise_ui() -> bool:
 
 	if not await _exercise_cards(main):
 		return false
+	if not await load("res://tools/smoke_loadout.gd").new().exercise(main):
+		return false
 
 	main.queue_free()
 	await process_frame

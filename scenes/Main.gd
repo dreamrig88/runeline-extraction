@@ -100,7 +100,7 @@ func _load_ssot_data() -> void:
 		"rules": PlatformAdapter.load_json_resource("res://data/rules.json"), "currencies": PlatformAdapter.load_json_resource("res://data/currencies.json"),
 		"modules": PlatformAdapter.load_json_resource("res://data/modules.json"), "relics": PlatformAdapter.load_json_resource("res://data/relics.json"),
 		"waves": PlatformAdapter.load_json_resource("res://data/waves.json"), "meta_upgrades": PlatformAdapter.load_json_resource("res://data/meta_upgrades.json"),
-		"cards": PlatformAdapter.load_json_resource("res://data/cards.json"),
+		"cards": PlatformAdapter.load_json_resource("res://data/cards.json"), "loadout": PlatformAdapter.load_json_resource("res://data/loadout.json"),
 	}
 	for m in _data["modules"].get("modules", []):
 		_module_map[int(m["id"])] = m
@@ -183,7 +183,7 @@ func _handle_events(events: Array) -> void:
 	_grid_board.notify_sim_events(events)
 	_directives.handle_sim_events(events)
 	_draft_overlay.handle_sim_events(events)
-	var need_persist := false
+	var need_persist := _hub.handle_sim_events(events)
 	for evt in events:
 		var etype: String = str(evt.get("type", ""))
 		var p: Dictionary = evt.get("payload", {})
@@ -192,6 +192,8 @@ func _handle_events(events: Array) -> void:
 			"EVT_COMMAND_REJECTED":
 				AudioManager.play_sfx("sfx_invalid")
 				var cmsg := _directives.handle_rejection(p)
+				if cmsg.is_empty():
+					cmsg = _hub.handle_rejection(p)
 				if not cmsg.is_empty():
 					_show_toast(cmsg, 2.2)
 				elif not _overload.handle_rejection(p):
@@ -336,25 +338,22 @@ func _build_ui_tree() -> void:
 	_title_intro.home_lock_changed.connect(_sync_home_input)
 	_hub_view.encore.pressed.connect(_title_intro.replay_entrance)
 	_layout_refs.merge({"safe_margin": _safe_margin, "hub_view": _hub_view, "title_intro": _title_intro,
-		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay, _draft_overlay]}, true)
+		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay, _hub.armory_overlay, _draft_overlay]}, true)
 	_responsive.configure(_layout_refs)
-	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _help_overlay, _tutorial_ctrl.overlay, _transition, _title_intro]:
+	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _hub.armory_overlay, _help_overlay, _tutorial_ctrl.overlay, _transition, _title_intro]:
 		overlay.visibility_changed.connect(_sync_home_input)
 
 func _build_hub_view() -> void:
 	_hub = HubCoordinator.new()
 	_hub.build(self, {
 		"buy_upgrade": func(uid: int) -> void: _dispatch_write("CMD_BUY_META_UPGRADE", {"upgrade_id": uid}),
-		"reset_archive": _reset_archive,
-		"return_to_title": _return_to_title,
-		"replay_tutorial": func() -> void: _tutorial_ctrl.replay(),
-		"open_help": func() -> void: _overlays.open_help(),
-		"toggle_mute": _on_toggle_mute, "sync": _sync_preferences,
-		"start_run": _on_start_run_pressed,
+		"dispatch": func(cmd: String, p: Dictionary) -> Array: return _dispatch_write(cmd, p),
+		"toast": _show_toast, "modules": _module_map, "cards": _data["cards"],
+		"reset_archive": _reset_archive, "return_to_title": _return_to_title,
+		"replay_tutorial": func() -> void: _tutorial_ctrl.replay(), "open_help": func() -> void: _overlays.open_help(),
+		"toggle_mute": _on_toggle_mute, "sync": _sync_preferences, "start_run": _on_start_run_pressed,
 		"open_archive": func() -> void: _archive_overlay.inspect(_last_snapshot),
-		"save_and_exit": _save_and_exit,
-		"cycle_speed": _cycle_speed,
-		"toggle_fullscreen": _toggle_fullscreen,
+		"save_and_exit": _save_and_exit, "cycle_speed": _cycle_speed, "toggle_fullscreen": _toggle_fullscreen,
 	})
 	_hub_view = _hub.hub_view
 	_hub_cover_tex = _hub_view.cover
@@ -368,7 +367,7 @@ func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
 	_hub_view.set_reveal(progress, preview)
 
 func _sync_home_input() -> void:
-	var blocked := _workshop_overlay.visible or _archive_overlay.visible or _settings_overlay.visible \
+	var blocked := _workshop_overlay.visible or _archive_overlay.visible or _settings_overlay.visible or _hub.armory_overlay.visible \
 		or _help_overlay.visible or _tutorial_ctrl.is_visible() or _title_intro.blocks_home() or _transition.is_busy()
 	_hub_view.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if blocked else FOCUS_BEHAVIOR_INHERITED
 	_hub_view.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if blocked else MOUSE_BEHAVIOR_INHERITED
@@ -815,12 +814,8 @@ func _on_android_back() -> void:
 		_tutorial_ctrl.finish()
 	elif TransitionDirector.is_modal_open(_help_overlay):
 		TransitionDirector.set_modal_open(_help_overlay, false, null, null, false, true)
-	elif TransitionDirector.is_modal_open(_workshop_overlay):
-		_workshop_overlay.dismiss()
-	elif TransitionDirector.is_modal_open(_archive_overlay):
-		_archive_overlay.dismiss()
-	elif TransitionDirector.is_modal_open(_settings_overlay):
-		_settings_overlay.dismiss()
+	elif _hub.handle_back():
+		return
 	elif _draft_overlay.handle_back():
 		return
 	elif _directives.is_aiming():

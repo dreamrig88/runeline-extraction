@@ -1,7 +1,8 @@
 class_name SimWorld
 extends RefCounted
 ## The host owns persistence and the clock. Only successful writes advance last_seq.
-const VERSION := "2.4.0"
+const VERSION := "2.5.0"
+const M7_DATA := "2.4.0"
 const M6_DATA := "2.3.0"
 const M5_DATA := "2.2.0"
 const M4_DATA := "2.1.0"
@@ -21,6 +22,8 @@ const PREVIEW := "CMD_PREVIEW_PLACEMENT"
 const PHASES := {
 	"CMD_SAVE_BLUEPRINT": "PREP", "CMD_APPLY_BLUEPRINT": "PREP",
 	"CMD_START_RUN": "HUB", "CMD_BUY_META_UPGRADE": "HUB",
+	"CMD_LOADOUT_BUY": "HUB", "CMD_LOADOUT_REROLL": "HUB", "CMD_LOADOUT_EQUIP": "HUB",
+	"CMD_LOADOUT_UNEQUIP": "HUB", "CMD_LOADOUT_INSURE": "HUB", "CMD_LOADOUT_SELL": "HUB",
 	"CMD_PLACE_ITEM": "PREP", "CMD_MOVE_ITEM": "PREP", "CMD_REMOVE_ITEM": "PREP",
 	"CMD_TOGGLE_INSURE": "PREP", PREVIEW: "PREP", "CMD_START_WAVE": "PREP",
 	"CMD_EXTRACT": "PREP", "CMD_STEP_TICKS": "COMBAT", OVERLOAD: "COMBAT",
@@ -89,6 +92,7 @@ var _instant_receipt := false
 var _m6_compat := false
 var overload := preload("res://sim/overload_valve.gd").new()
 var cards := preload("res://sim/card_hand.gd").new()
+var armory := preload("res://sim/loadout_armory.gd").new()
 var extraction_active := false
 var extraction_load := 0
 var extraction_ticks_left := 0
@@ -116,7 +120,7 @@ static func _normalize_json(value: Variant) -> Variant:
 
 static func load_default_data() -> Dictionary:
 	var bundle := {}
-	for table in ["rules", "modules", "relics", "currencies", "meta_upgrades", "waves", "cards"]:
+	for table in ["rules", "modules", "relics", "currencies", "meta_upgrades", "waves", "cards", "loadout"]:
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % table))
 		if not parsed is Dictionary:
 			return {}
@@ -150,6 +154,7 @@ func init_from_data(data_bundle: Dictionary) -> void:
 		_waves[spec.wave_index] = spec
 	_dag = GridDag.new(_rules, _modules, _relics)
 	cards.init_data(_data.get("cards", {}))
+	armory.init_data(_data.get("loadout", {}))
 	meta_level = 0
 	meta_grid_level = 0
 	blueprints = _empty_blueprints()
@@ -187,6 +192,7 @@ func _clear_run() -> void:
 	overload.reset()
 	cards.set_m6_mode(_rules.data_version == M6_DATA)
 	cards.reset_run()
+	armory.clear_run()
 	extraction_active = false
 	extraction_load = 0
 	extraction_ticks_left = 0
@@ -254,6 +260,8 @@ func _validate(kind: String, seq: int, p: Dictionary) -> String:
 				return "INVALID_CELL"
 			if cell not in unlocked_cells:
 				return "CELL_LOCKED"
+	if kind.begins_with("CMD_LOADOUT_"):
+		return armory.validate(self, kind, p)
 	match kind:
 		"CMD_START_RUN":
 			if p.run_seed < 1:
@@ -412,8 +420,12 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 				stats.runs_extracted += 1
 			stats.relics_extracted_total += summary.relics_secured.size()
 			stats.highest_wave_cleared = maxi(stats.highest_wave_cleared, completed_waves)
+			armory.on_confirm_summary(summary.get("loadout_settlement", {}))
 			_clear_run()
 			_transition("HUB", events)
+		_:
+			if kind.begins_with("CMD_LOADOUT_"):
+				armory.execute(self, kind, p, events)
 	if phase != "HUB":
 		var is_card_cmd := kind in [PLAY_CARD, DRAFT_OPEN, DRAFT_PICK, DRAFT_SKIP]
 		var args := cards.journal_payload(kind, p) if is_card_cmd else {}
@@ -424,10 +436,10 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 	return events
 
 
-func _grant(kind: String, id: int) -> void:
+func _grant(kind: String, id: int, loadout_uid := 0, loadout_insured := false) -> void:
 	bench.append({"instance_id": _next_instance_id, "kind": kind, "template_id": id,
 		"refine_stacks": 0, "insured": false, "cooldown": 0, "prd_miss_count": 0,
-		"cracked": false, "wave_kill_stacks": 0})
+		"cracked": false, "wave_kill_stacks": 0, "loadout_uid": loadout_uid, "loadout_insured": loadout_insured})
 	if kind == "RELIC":
 		bench.back().merge({"acquired_wave": completed_waves, "escort_waves": 0, "peak_refine": 0})
 	_next_instance_id += 1
@@ -476,6 +488,7 @@ func _start_run(seed_value: int, events: Array) -> void:
 		var id: int = _upgrades[CORE].levels[i].bonus_starter_module_id
 		if id != 0:
 			_grant("MODULE", id)
+	armory.on_start_run(self)
 	_transition("PREP", events)
 	_recompute(events)
 
@@ -729,6 +742,8 @@ func _finish(outcome: String, events: Array) -> void:
 	cards.clear_wave(self, "RUN_END", events)
 	summary = preload("res://sim/relic_economy.gd").settle(_dag, grid, bench, failed,
 		_multiplier(completed_waves), _journal.size() < _legacy_commands)
+	summary.loadout_settlement = armory.settle_run(self, outcome, summary.earned_currency, events)
+	summary.earned_currency += summary.loadout_settlement.net_essence_delta
 	summary.combat = {"extraction": extraction_active, "damage_by_module": _damage_by_module.duplicate(),
 		"breach_defense": _breach_defense, "breach_max_hp": _breach_max_hp}
 	extraction_active = false
@@ -788,6 +803,7 @@ func get_snapshot() -> Dictionary:
 		"next_wave_multiplier_milli": _multiplier(completed_waves + 1), "grid": cells,
 		"bench": bench.duplicate(true), "enemies": enemies.duplicate(true), "summary": summary.duplicate(true),
 		"pending_offers": pending_offers.duplicate(), "pending_relic_templates": pending_relic_templates.duplicate(),
+		"armory": armory.snapshot_fields(self),
 		"state_hash": compute_state_hash(false, false, false, _m6_compat)}
 	snapshot.merge(metrics.duplicate(true))
 	snapshot.merge(overload.snapshot(_rules, cards.is_heat_locked()))
@@ -806,7 +822,7 @@ static func _fnv1a64(input: String) -> String:
 	return "fnv1a64:" + bytes.hex_encode()
 
 
-func compute_state_hash(legacy := false, m4 := false, m5 := false, m6 := false) -> String:
+func compute_state_hash(legacy := false, m4 := false, m5 := false, m6 := false, m7 := false) -> String:
 	var cells := PackedStringArray()
 	for cell in grid.size():
 		var item = grid[cell]
@@ -829,14 +845,9 @@ func compute_state_hash(legacy := false, m4 := false, m5 := false, m6 := false) 
 	for enemy in enemies:
 		live.append("%d:%d:%d:%d:%d:%d" % [enemy.enemy_uid, enemy.enemy_id, enemy.hp, enemy.lane_pos_milli,
 			enemy.slow_milli, enemy.slow_ticks])
-	var use_m6 := m6 or (_m6_compat and not legacy and not m4 and not m5)
-	var header := ["v2", V2_DATA, V2_DATA] if legacy else ["v3", VERSION, _rules.data_version, _legacy_commands]
-	if m4:
-		header = ["v3", M4_DATA, M4_DATA, _legacy_commands]
-	elif m5:
-		header = ["v3", M5_DATA, M5_DATA, _legacy_commands]
-	elif use_m6:
-		header = ["v3", M6_DATA, M6_DATA, _legacy_commands]
+	var use_m6 := m6 or (_m6_compat and not legacy and not m4 and not m5 and not m7)
+	var ver := M4_DATA if m4 else (M5_DATA if m5 else (M6_DATA if use_m6 else (M7_DATA if m7 else "")))
+	var header := ["v2", V2_DATA, V2_DATA] if legacy else (["v3", ver, ver, _legacy_commands] if not ver.is_empty() else ["v3", VERSION, _rules.data_version, _legacy_commands])
 	var canonical := "|".join(header + [phase, wave, completed_waves,
 		wave_tick, wall_hp, currency_essence, meta_level, last_seq, _next_instance_id,
 		combat_rng.state, loot_rng.state, meta_grid_level, "G:" + ",".join(cells), "B:" + ",".join(items),
@@ -847,6 +858,8 @@ func compute_state_hash(legacy := false, m4 := false, m5 := false, m6 := false) 
 			overload.source, overload.offline, ",".join(overload.cells)])
 	if not legacy and not m4 and not m5:
 		canonical += cards.hash_tail(use_m6)
+	if not legacy and not m4 and not m5 and not use_m6 and not m7 and _rules.data_version == VERSION and not armory._rules.is_empty():
+		canonical += armory.hash_tail()
 	return _fnv1a64(canonical)
 
 
@@ -859,21 +872,7 @@ func export_save_v2(updated_unix: int) -> Dictionary:
 
 
 func export_save_v3(updated_unix: int) -> Dictionary:
-	var use_m6 := _m6_compat and phase != "HUB"
-	var save := {"save_version": 3, "data_version": M6_DATA if use_m6 else _rules.data_version, "updated_unix": updated_unix,
-		"meta": {"currencies": {str(_currency.id): currency_essence},
-			"upgrades": {str(CORE): meta_level, str(GRID): meta_grid_level},
-			"blueprints": blueprints.duplicate(true), "stats": stats.duplicate()}, "active_run": null}
-	if phase == "HUB" and last_seq > 0:
-		save.last_seq = str(last_seq)
-	if phase != "HUB":
-		save.active_run = {"legacy_commands": _legacy_commands, "commands": _journal.duplicate(true),
-			"state_hash": compute_state_hash(false, false, false, use_m6),
-			"initial_blueprints": _initial_blueprints.duplicate(true)}
-		if _instant_receipt:
-			save.active_run.instant_receipt = true
-	save.checksum = _fnv1a64(JSON.stringify(save, "", true))
-	return save
+	return SaveValidation.export_save_v3(self, updated_unix)
 
 
 func _restore(save: Dictionary, commands: Array, use_m6 := false) -> void:
@@ -885,6 +884,10 @@ func _restore(save: Dictionary, commands: Array, use_m6 := false) -> void:
 	blueprints = meta.blueprints.duplicate(true)
 	last_seq = int(save.get("last_seq", "0"))
 	_clear_run()
+	if save.data_version == VERSION and save.has("armory"):
+		armory.deserialize(save.armory)
+	else:
+		armory.reset_default()
 	_m6_compat = use_m6
 	cards.set_m6_mode(use_m6 or _rules.data_version == M6_DATA)
 	stats = meta.stats.duplicate()
@@ -894,6 +897,7 @@ func _restore(save: Dictionary, commands: Array, use_m6 := false) -> void:
 			save.data_version in [V2_DATA, M4_DATA] or save.active_run.get("instant_receipt", false))
 		# Replay from the slots as they existed before any in-run overwrite.
 		blueprints = save.active_run.get("initial_blueprints", meta.blueprints).duplicate(true)
+		armory.set_replay_loadout(save.active_run.get("initial_loadout", []))
 		stats.runs_started -= 1
 		last_seq = 0
 		for cmd in commands:
@@ -924,7 +928,7 @@ func import_save_v1(save_dict: Dictionary) -> Dictionary:
 		trial._restore(save, commands, is_m6)
 		if trial.blueprints != save.meta.blueprints:
 			return corrupt
-		var h := trial.compute_state_hash(save.save_version == 2, save.data_version == M4_DATA, save.data_version == M5_DATA, is_m6)
+		var h := trial.compute_state_hash(save.save_version == 2, save.data_version == M4_DATA, save.data_version == M5_DATA, is_m6, save.data_version == M7_DATA)
 		if trial._journal.size() != commands.size() or h != save.active_run.state_hash:
 			return corrupt
 		keep_m6 = is_m6 and (trial.cards.has_m6_activity() or commands.any(func(c): return c.type == PLAY_CARD))

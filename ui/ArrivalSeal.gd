@@ -16,7 +16,20 @@ static func breakdown(receipt: Dictionary) -> String:
 	for item in receipt.get("payouts", []):
 		base += int(item.base)
 	var total := int(receipt.earned_currency)
-	if receipt.outcome == "FAILED_VAULT_ONLY" or receipt.get("legacy_receipt", false) or base > total:
+	var ls: Dictionary = receipt.get("loadout_settlement", {})
+	if receipt.outcome == "FAILED_VAULT_ONLY":
+		var refund := int(ls.get("insured_refund_total", 0))
+		if refund > 0:
+			var vault := int(ls.get("relic_payout", total - refund))
+			return ("%d 保底  +  %d 险赔  =  %d 灵髓" % [vault, refund, total]) if vault > 0 else ("战备险赔  +%d 灵髓" % refund)
+		return "灵髓  +%d" % total
+	if receipt.get("legacy_receipt", false):
+		return "灵髓  +%d" % total
+	var maint := int(ls.get("maintenance_fee", 0))
+	var payout := int(ls.get("relic_payout", total + maint))
+	if maint > 0 and payout >= base:
+		return "%d 基础  +  %d 护航  −  %d 维修  =  %d 灵髓" % [base, payout - base, maint, total]
+	if base > total:
 		return "灵髓  +%d" % total
 	return "%d 基础  +  %d 护航  =  %d 灵髓" % [base, total - base, total]
 

@@ -14,6 +14,8 @@ var help_overlay: ColorRect
 var _summary_panel: PanelContainer
 var _summary_title_lbl: Label
 var _summary_body_lbl: Label
+var _loadout_strip: PanelContainer
+var _loadout_lbl: Label
 var _earnings: Label
 const Seal := preload("res://ui/ArrivalSeal.gd")
 var _summary_hash_lbl: Label
@@ -78,6 +80,19 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	_summary_body_lbl.add_theme_font_size_override("font_size", 18)
 	_summary_body_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK)
 	vb.add_child(_summary_body_lbl)
+
+	_loadout_strip = PanelContainer.new()
+	_loadout_strip.name = "LoadoutReceiptStrip"
+	_loadout_strip.visible = false
+	_loadout_strip.add_theme_stylebox_override("panel", TechChrome.make_chamfer("dark", 6.0, Vector2(10, 6), Color("f5c451")))
+	vb.add_child(_loadout_strip)
+	_loadout_lbl = Label.new()
+	_loadout_lbl.name = "LoadoutReceiptLabel"
+	_loadout_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loadout_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_loadout_lbl.add_theme_font_size_override("font_size", 13)
+	_loadout_lbl.add_theme_color_override("font_color", Color("f4f1ea"))
+	_loadout_strip.add_child(_loadout_lbl)
 
 	_diagnosis = Diagnosis.card()
 	vb.add_child(_diagnosis)
@@ -317,5 +332,16 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 	if out == "FAILED_VAULT_ONLY":
 		stock = "保险救回 %d 件    /    共损失 %d 件" % [sec, lost]
 	_summary_body_lbl.text = "%s %d 波    /    %s\n%s" % ["无尽已过" if cw > 10 else "已过", cw, stock, rate]
+	var ls: Dictionary = src.get("loadout_settlement", {})
+	var l_cnt := int(ls.get("carried_count", 0))
+	_loadout_strip.visible = l_cnt > 0
+	if l_cnt > 0:
+		_loadout_lbl.text = "战备结算  //  带回 %d · 消耗 %d · 遗失 %d · 维修 -%d · 险赔 +%d" % [
+			(ls.get("returned", []) as Array).size(),
+			(ls.get("consumed", []) as Array).size(),
+			(ls.get("lost", []) as Array).size(),
+			int(ls.get("maintenance_fee", 0)),
+			int(ls.get("insured_refund_total", 0)),
+		]
 	Diagnosis.render(_diagnosis, src, snapshot, modules, relics)
 	_summary_hash_lbl.text = "战局校验  /  %s" % h
