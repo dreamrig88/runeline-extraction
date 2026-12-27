@@ -80,6 +80,11 @@ func _exercise_ui() -> bool:
 		return false
 	if not _assert_ok(main._combat_stage._bg_textures.size() == 3, "Expected 3 combat stage biome textures"):
 		return false
+	var gate_size := Vector2(750, 535)
+	var top := FortressGateCView.tip(gate_size, 0, 0, 1, 0)
+	var other := FortressGateCView.tip(gate_size, 0, 0, 1, 1)
+	if not _assert_ok(top.is_equal_approx(Vector2(201, 170.1)) and other.is_equal_approx(Vector2(201, 183)), "Gate C twin bores / recoil"):
+		return false
 	for spec in main._data.waves.enemies:
 		var texture: Texture2D = main._combat_stage._enemy_textures[int(spec.id)]
 		if not _assert_ok(texture.resource_path.begins_with("res://assets/art/combat/"), "Missing combat PNG"):

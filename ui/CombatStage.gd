@@ -11,6 +11,7 @@ var _current_bg_theme: String = "corridor"
 var _enemies: Dictionary = {}
 const Plates := preload("res://ui/CombatPlates.gd")
 var _plates := Plates.new()
+var _shot_layer := Control.new()
 var ascent := preload("res://ui/Ascent.gd").new()
 var _boosts := {}
 var _boss_id := 400010
@@ -42,8 +43,7 @@ var _aim_gate_band: bool = false; var _aim_redline: bool = false; var _aim_stasi
 
 const SPAWN_X_RATIO := 0.91
 const GATE_FACE_RATIO := 0.155
-const MUZZLE_Y_RATIOS: PackedFloat32Array = [0.33, 0.56, 0.79]
-const TURRET_LENGTHS: PackedFloat32Array = [86.0, 124.0, 86.0]
+var _twin_bore := 1
 const SKY_FRACTIONS := {
 	"corridor": 572.0 / 720.0,
 	"furnace": 559.0 / 720.0,
@@ -55,6 +55,12 @@ func _ready() -> void:
 	add_child(_plates)
 	_plates.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_plates.draw.connect(_draw_foreground)
+	# Beam textures reset their local draw transform. Apply shake to the whole
+	# effects canvas instead, between the pooled actors and the foreground HUD.
+	_shot_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shot_layer.show_behind_parent = true
+	_plates.add_child(_shot_layer)
+	_shot_layer.draw.connect(_draw_shots)
 	_vfx.init_ambient_motes()
 
 func configure(waves_data: Dictionary, rules_data: Dictionary) -> void:
@@ -93,6 +99,7 @@ func sync_header(wave_index: int, wall_hp: int, wall_max_hp: int, in_combat: boo
 
 func reset_stage() -> void:
 	_enemies.clear(); _vfx.clear(); _card_vfx.clear(); _plates.clear_alerts()
+	_twin_bore = 1
 	ascent.preview_branch([]); _signal = 0.0
 	_muzzle_recoil = PackedFloat32Array([0.0, 0.0, 0.0]); _muzzle_angle = PackedFloat32Array([0.0, 0.0, 0.0])
 	_muzzle_charge = PackedFloat32Array([0.85, 1.0, 0.85]); _wall_trail = _wall_ratio(); _wall_hold = 0.0
@@ -157,6 +164,7 @@ func _track_enemy(state: Dictionary) -> void:
 	if eid == _boss_id:
 		_signal = 1.7
 	_plates.reserve(_enemies.size() + 1)
+	_plates.move_child(_shot_layer, -1)
 	_enemies[uid] = {
 		"enemy_id": eid, "boss": eid == _boss_id, "hp": hp, "prev_hp_visual": float(hp), "trail_hold": 0.0,
 		"max_hp": maxi(1, int(state.get("max_hp", spec.get("max_hp", 1)))),
@@ -194,15 +202,10 @@ func sync_enemies_from_snapshot(snap_enemies: Array) -> void:
 	queue_redraw()
 
 func _turret_pivot(slot: int) -> Vector2:
-	return Vector2(ceilf(size.x * GATE_FACE_RATIO) + 8.0 * CombatStageRenderer.stage_scale(size), size.y * MUZZLE_Y_RATIOS[slot])
+	return FortressGateCView.pivot(size, slot)
 
 func _turret_tip(slot: int) -> Vector2:
-	var sc := CombatStageRenderer.stage_scale(size)
-	var piv := _turret_pivot(slot)
-	var ang: float = _muzzle_angle[slot]
-	var recoil: float = _muzzle_recoil[slot] * (16.0 if slot == 1 else 10.0) * sc
-	var length: float = TURRET_LENGTHS[slot] * sc - recoil
-	return piv + Vector2.from_angle(ang) * length
+	return FortressGateCView.tip(size, slot, _muzzle_angle[slot], _muzzle_recoil[slot], _twin_bore)
 
 func _trigger_hitstop(dur: float, min_cd: float) -> void:
 	if _vfx.reduced_motion or DisplayServer.get_name() == "headless":
@@ -288,13 +291,13 @@ func _handle_turret_fired(p: Dictionary) -> void:
 	if targets.size() > 0 and _enemies.has(int(targets[0])):
 		var first_pos := _enemy_screen_pos(_enemies[int(targets[0])])
 		var dvec := first_pos - _turret_pivot(slot)
-		_muzzle_angle[slot] = clampf(atan2(dvec.y, dvec.x), -0.46, 0.46)
+		_muzzle_angle[slot] = FortressGateCView.pitch(atan2(dvec.y, dvec.x))
 
 	var is_echo: bool = bool(p.get("echo", false))
 	_muzzle_recoil[slot] = 0.32 if _vfx.reduced_motion else (0.55 if is_echo else 1.0)
+	if slot == 0:
+		_twin_bore = 1 - _twin_bore
 	var src := _turret_tip(slot)
-	if is_echo:
-		src += Vector2.from_angle(_muzzle_angle[slot]).orthogonal() * 8.0
 	_muzzle_charge[slot] = 0.15
 	var chain_pts: Array[Vector2] = [src]
 
@@ -331,6 +334,7 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		chain_pts.append(tpos)
 		if mid != 200203:
 			_vfx.add_beam(src, tpos, bcol, width, shape, mid)
+			_vfx.beams.back().merge({"mount": slot, "bore": _twin_bore})
 		else:
 			_vfx.add_ring(tpos, bcol, 24.0 + boosted * 6.0, 0.16)
 		_vfx.spawn_flare(tpos, bcol, 36.0 if is_crit else 24.0, 28.0 if is_crit else 18.0, 0.26 if is_crit else 0.19)
@@ -342,6 +346,7 @@ func _handle_turret_fired(p: Dictionary) -> void:
 		_vfx.sparks_burst(tpos, Color("49d6ff") if not is_crit else Color("ffd26a"), 7 if is_heavy else 4, 95.0)
 	if mid == 200203 and chain_pts.size() >= 2:
 		_vfx.add_chain(chain_pts, bcol, 0.20)
+		_vfx.chains.back().merge({"mount": slot, "bore": _twin_bore})
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
@@ -473,10 +478,9 @@ func _draw() -> void:
 	Plates.draw_ground_shadows(self, _enemies, _current_shake)
 	CombatStageRenderer.draw_rift_portal(self, SPAWN_X_RATIO, _anim_time)
 	CombatStageRenderer.draw_fortress_gate(self, {
-		"gate_face_ratio": 1.0 - GATE_FACE_RATIO, "muzzle_y_ratios": MUZZLE_Y_RATIOS, "turret_lengths": TURRET_LENGTHS,
 		"muzzle_angle": _muzzle_angle, "muzzle_recoil": _muzzle_recoil, "muzzle_charge": _muzzle_charge,
 		"wall_hp": _wall_hp, "wall_max_hp": _wall_max_hp, "reduced_motion": _vfx.reduced_motion,
-		"wall_flash": _wall_flash, "wall_heal_flash": _wall_heal_flash, "gate_color": _gate_color(),
+		"wall_flash": _wall_flash, "wall_heal_flash": _wall_heal_flash,
 		"current_shake": _current_shake, "anim_time": _anim_time, "charged_slots": ascent.charged_slots,
 		"preview_slots": ascent.preview_slots, "preview_risky": ascent.preview_risky,
 	})
@@ -486,10 +490,15 @@ func _draw() -> void:
 	for e in ordered:
 		_plates.place(self, _enemy_textures[e.enemy_id], e, _enemy_screen_pos(e), _current_shake, _anim_time)
 	_plates.end_frame()
+	_shot_layer.position = _current_shake
+	_shot_layer.queue_redraw()
+
+func _draw_shots() -> void:
+	FortressGateCView.follow_shots(_vfx, size, _muzzle_angle, _muzzle_recoil)
+	_vfx.draw_fx(_shot_layer)
 
 func _draw_foreground() -> void:
 	_plates.draw_set_transform(_current_shake, 0, Vector2.ONE)
-	_vfx.draw_fx(_plates)
 	_card_vfx.draw_stage_front(_plates, _active_card_fx, _turret_pivot, _anim_time, _vfx.reduced_motion, _current_shake)
 	for fx in _active_card_fx:
 		var muid := int(fx.get("mark_enemy_uid", 0))
