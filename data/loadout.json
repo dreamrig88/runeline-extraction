@@ -11,8 +11,8 @@
     "reroll_cost": 60,
     "max_rerolls_per_cycle": 5,
     "maintenance_fee_milli": 150,
-    "insurance_premium_milli": 200,
-    "insurance_refund_milli": 500,
+    "insurance_premium_milli": 120,
+    "insurance_refund_milli": 700,
     "sellback_milli": 500,
     "rarity_tiers": ["WHITE", "PURPLE", "GOLD"],
     "budget_cost_by_rarity": {
@@ -29,7 +29,7 @@
       "0": 3,
       "1": 4,
       "2": 5,
-      "3": 5
+      "3": 6
     },
     "shelf_slots": [
       { "slot_index": 0, "rarity": "WHITE", "kind_filter": "MODULE" },

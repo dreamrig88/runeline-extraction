@@ -106,7 +106,7 @@ func test_budget_points_grid_scaling_and_max_equipped_cards() -> bool:
 	setup(false)
 	for lv in [0, 1, 2, 3]:
 		world.meta_grid_level = lv
-		if world.get_snapshot().armory.budget_max != [3, 4, 5, 5][lv]:
+		if world.get_snapshot().armory.budget_max != [3, 4, 5, 6][lv]:
 			return false
 	world.meta_grid_level = 3
 	var g1 := _put_stash(800113)
@@ -115,18 +115,20 @@ func test_budget_points_grid_scaling_and_max_equipped_cards() -> bool:
 	if not rejected("LOADOUT_EQUIP", {"stash_uid": 999}, "LOADOUT_BAD_ITEM"):
 		return false
 	var eq1 := send("LOADOUT_EQUIP", {"stash_uid": g1})
-	if eq1[0].type != "EVT_LOADOUT_EQUIPPED" or eq1[0].payload.budget_used != 3 or eq1[0].payload.budget_max != 5:
+	if eq1[0].type != "EVT_LOADOUT_EQUIPPED" or eq1[0].payload.budget_used != 3 or eq1[0].payload.budget_max != 6:
 		return false
-	if not rejected("LOADOUT_EQUIP", {"stash_uid": g1}, "LOADOUT_ALREADY_EQUIPPED") or not rejected("LOADOUT_EQUIP", {"stash_uid": g2}, "LOADOUT_BUDGET_EXCEEDED"):
+	if not rejected("LOADOUT_EQUIP", {"stash_uid": g1}, "LOADOUT_ALREADY_EQUIPPED"):
 		return false
-	if send("LOADOUT_EQUIP", {"stash_uid": p1})[0].payload.budget_used != 5:
+	if send("LOADOUT_EQUIP", {"stash_uid": g2})[0].payload.budget_used != 6:
+		return false
+	if not rejected("LOADOUT_EQUIP", {"stash_uid": p1}, "LOADOUT_BUDGET_EXCEEDED"):
 		return false
 	world.currency_essence = 1000
 	var b_full := send("LOADOUT_BUY", {"slot_index": 0, "auto_equip": true})
 	if b_full[0].type != "EVT_LOADOUT_BOUGHT" or b_full[0].payload.auto_equipped:
 		return false
 	send("LOADOUT_UNEQUIP", {"stash_uid": g1})
-	send("LOADOUT_UNEQUIP", {"stash_uid": p1})
+	send("LOADOUT_UNEQUIP", {"stash_uid": g2})
 	var c_uids := []
 	for cid in [800201, 800202, 800203, 800204, 800205]:
 		c_uids.append(_put_stash(cid))
@@ -142,32 +144,32 @@ func test_budget_points_grid_scaling_and_max_equipped_cards() -> bool:
 func test_insure_unequip_sellback_and_limits() -> bool:
 	setup(false)
 	world.meta_grid_level = 2
-	var u1 := _put_stash(800107, false, false) # price=600 -> prem=120, refund=300, sell=300
-	var u2 := _put_stash(800201, true, false)  # price=70 -> prem=14, refund=35, sell=35
+	var u1 := _put_stash(800107, false, false) # price=600 -> prem=72, refund=420, sell=300
+	var u2 := _put_stash(800201, true, false)  # price=70 -> prem=8, refund=49, sell=35
 	if not rejected("LOADOUT_UNEQUIP", {"stash_uid": u1}, "LOADOUT_NOT_EQUIPPED") or not rejected("LOADOUT_INSURE", {"stash_uid": u1, "insured": true}, "LOADOUT_NOT_EQUIPPED"):
 		return false
 	if not rejected("LOADOUT_INSURE", {"stash_uid": 999, "insured": true}, "LOADOUT_BAD_ITEM"):
 		return false
 	send("LOADOUT_EQUIP", {"stash_uid": u1})
-	world.currency_essence = 119
+	world.currency_essence = 71
 	if not rejected("LOADOUT_INSURE", {"stash_uid": u1, "insured": true}, "LOADOUT_NO_FUNDS"):
 		return false
 	world.currency_essence = 200
 	var ins1 := send("LOADOUT_INSURE", {"stash_uid": u1, "insured": true})
-	if ins1[0].type != "EVT_LOADOUT_INSURED" or ins1[0].payload.premium_paid != 120 or ins1[0].payload.refund_value != 300 or world.currency_essence != 80:
+	if ins1[0].type != "EVT_LOADOUT_INSURED" or ins1[0].payload.premium_paid != 72 or ins1[0].payload.refund_value != 420 or world.currency_essence != 128:
 		return false
 	if not rejected("LOADOUT_INSURE", {"stash_uid": u2, "insured": true}, "LOADOUT_INSURE_LIMIT") or not rejected("LOADOUT_INSURE", {"stash_uid": u1, "insured": true}, "LOADOUT_INSURE_LIMIT"):
 		return false
 	var unins := send("LOADOUT_INSURE", {"stash_uid": u1, "insured": false})
-	if unins[0].payload.insured or unins[0].payload.premium_paid != 0 or world.currency_essence != 80:
+	if unins[0].payload.insured or unins[0].payload.premium_paid != 0 or world.currency_essence != 128:
 		return false
 	send("LOADOUT_INSURE", {"stash_uid": u2, "insured": true})
-	if world.currency_essence != 66 or world.get_snapshot().armory.insured_uid != u2:
+	if world.currency_essence != 120 or world.get_snapshot().armory.insured_uid != u2:
 		return false
 	var uneq := send("LOADOUT_UNEQUIP", {"stash_uid": u2})
-	if not uneq[0].payload.cleared_insurance or world.currency_essence != 66 or world.get_snapshot().armory.insured_uid != 0:
+	if not uneq[0].payload.cleared_insurance or world.currency_essence != 120 or world.get_snapshot().armory.insured_uid != 0:
 		return false
-	world.currency_essence = 120
+	world.currency_essence = 72
 	send("LOADOUT_INSURE", {"stash_uid": u1, "insured": true})
 	var sold := send("LOADOUT_SELL", {"stash_uid": u1})
 	if sold[0].type != "EVT_LOADOUT_SOLD" or not sold[0].payload.was_equipped or sold[0].payload.refund_earned != 300 or world.currency_essence != 300:
@@ -230,12 +232,12 @@ func test_carried_module_orthogonal_to_relic_vault_and_upkeep_cap() -> bool:
 	send("CONFIRM_SUMMARY")
 	send("START_RUN", {"run_seed": 103})
 	add_relic(300008, 26)
-	add_relic(300008, 25) # 2 x 646 = 1292 > 660 -> full upkeep deducted!
+	add_relic(300008, 25) # 646 (escorted) + 380 (unpowered corner 25, G-P0-4) = 1026 > 660
 	advance()
 	advance()
 	extract_and_defend()
 	var ls3: Dictionary = world.summary.loadout_settlement
-	return ls3.relic_payout == 1292 and ls3.raw_maintenance_fee == 660 and ls3.maintenance_fee == 660 and ls3.net_essence_delta == -660 and world.summary.earned_currency == 632
+	return ls3.relic_payout == 1026 and ls3.raw_maintenance_fee == 660 and ls3.maintenance_fee == 660 and ls3.net_essence_delta == -660 and world.summary.earned_currency == 366
 
 
 func test_carried_cards_w1_unlock_cast_draft_replace_and_uncast_return() -> bool:
@@ -287,7 +289,7 @@ func test_breach_loses_all_and_insured_50pct_refund_not_lossless() -> bool:
 	data.waves.enemies[1].wall_damage = data.rules.wall_max_hp
 	setup(false)
 	world.meta_grid_level = 2
-	var u_gold := _put_stash(800115, true, true)   # price 3800 -> refund 1900, STILL LOST
+	var u_gold := _put_stash(800115, true, true)   # price 3800 -> 70% refund 2660, STILL LOST
 	var u_card := _put_stash(800207, true, false)  # uninsured -> LOST
 	var u_spare := _put_stash(800101, false, false) # uncarried -> kept in HUB stash
 	send("START_RUN", {"run_seed": 301})
@@ -301,9 +303,9 @@ func test_breach_loses_all_and_insured_50pct_refund_not_lossless() -> bool:
 	var ls: Dictionary = world.summary.loadout_settlement
 	if ls.relic_payout != 60 or not ls.returned.is_empty() or ls.lost.size() != 2 or ls.lost.map(func(x): return x.stash_uid) != [u_gold, u_card]:
 		return false
-	if ls.insured_refunds.size() != 1 or ls.insured_refunds[0].stash_uid != u_gold or ls.insured_refunds[0].refund != 1900:
+	if ls.insured_refunds.size() != 1 or ls.insured_refunds[0].stash_uid != u_gold or ls.insured_refunds[0].refund != 2660:
 		return false
-	if ls.insured_refund_total != 1900 or ls.maintenance_fee != 0 or ls.net_essence_delta != 1900 or world.summary.earned_currency != 1960:
+	if ls.insured_refund_total != 2660 or ls.maintenance_fee != 0 or ls.net_essence_delta != 2660 or world.summary.earned_currency != 2720:
 		return false
 	if world.armory.stash.size() != 3:
 		return false
@@ -313,7 +315,7 @@ func test_breach_loses_all_and_insured_50pct_refund_not_lossless() -> bool:
 	if not copy.import_save_v1(saved).ok or copy.get_snapshot() != world.get_snapshot() or copy.summary != world.summary:
 		return false
 	send("CONFIRM_SUMMARY")
-	return (world.currency_essence == 1960 and world.armory.stash.map(func(x): return x.stash_uid) == [u_spare]
+	return (world.currency_essence == 2720 and world.armory.stash.map(func(x): return x.stash_uid) == [u_spare]
 		and world.armory.shelf_cycle == 2 and world.armory.rerolls_this_cycle == 0)
 
 
@@ -418,3 +420,29 @@ func test_save_v3_roundtrip_corruption_hash_sensitivity_and_240_compat() -> bool
 	bad_240.active_run.initial_loadout = []
 	_sign_save(bad_240)
 	return not again.import_save_v1(bad_240).ok
+
+
+func test_consumed_insured_card_no_breach_refund() -> bool:
+	easy_waves()
+	data.waves.enemies[0].max_hp = 5000
+	data.waves.enemies[0].speed_milli_per_tick = 1
+	data.waves.waves[0].spawns = [group(400001, 2, 1, 1)]
+	data.waves.waves[1].spawns = [group(400002)]
+	data.waves.enemies[1].wall_damage = data.rules.wall_max_hp
+	setup(false)
+	_put_stash(800212, true, true) # APEX_ORBITAL price=2400 insured
+	send("START_RUN", {"run_seed": 302})
+	send("START_WAVE")
+	step(1)
+	send("PLAY_CARD", {"card_uid": world.cards.hand[0].card_uid, "target_type": "TURRET", "target_cell": 12})
+	step(1)
+	world.enemies[0].hp = 1
+	step()
+	send("PICK_REWARD", {"offer_index": 0})
+	add_relic(300001, 26)
+	send("TOGGLE_INSURE", {"cell": 26})
+	send("REMOVE_ITEM", {"from_cell": 19})
+	fight()
+	var ls: Dictionary = world.summary.loadout_settlement
+	return (ls.lost.size() == 1 and ls.lost[0].consumed and ls.insured_refunds.is_empty()
+		and ls.insured_refund_total == 0 and world.summary.earned_currency == 60)

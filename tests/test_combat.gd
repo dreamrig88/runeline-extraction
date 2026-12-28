@@ -7,21 +7,23 @@ func test_clock_idle_and_cooldown() -> bool:
 	var first: int = data.waves.waves[0].spawns[0].start_tick
 	var gun := module(200201)
 	var s: int = data.rules.fixed_scale
-	var interval: int = gun.base_interval_ticks * s / (s + module(200102).aura_haste_milli)
+	var interval_milli: int = gun.base_interval_ticks * s * s / (s + module(200102).aura_haste_milli)
+	var first_cd: int = (interval_milli + s - 1) / s
 	var state := world.combat_rng.state
 	if not step(first - 1).is_empty() or world.wave_tick != first - 1 or world.combat_rng.state != state:
 		return false
 	for cell in [10, 12, 28]:
-		if world.grid[cell].cooldown != 0 or world.grid[cell].prd_miss_count != 0:
+		if world.grid[cell].cooldown != 0 or world.grid[cell].cooldown_milli != 0 or world.grid[cell].prd_miss_count != 0:
 			return false
 	var events := step(1)
 	if events[0].type != "EVT_ENEMY_SPAWNED" or events[0].tick != first or events[0].payload.lane_pos_milli != 0:
 		return false
 	if world.enemies[0].lane_pos_milli != data.waves.enemies[0].speed_milli_per_tick or only(events, "TURRET_FIRED").map(func(e): return e.payload.cell) != [10, 12, 28]:
 		return false
-	if not step(interval - 1).is_empty() or world.grid[12].cooldown != 1:
+	if not step(first_cd - 1).is_empty() or world.grid[12].cooldown != 1:
 		return false
-	return only(step(1), "TURRET_FIRED").map(func(e): return e.payload.cell) == [12, 28] and world.grid[12].cooldown == interval
+	var second_rem: int = interval_milli - first_cd * s + interval_milli
+	return only(step(1), "TURRET_FIRED").map(func(e): return e.payload.cell) == [12, 28] and world.grid[12].cooldown_milli == second_rem
 
 
 func test_kill_precedes_movement_no_later_shots() -> bool:
@@ -76,14 +78,18 @@ func test_haste_floor() -> bool:
 
 func test_prd_floor_and_cap() -> bool:
 	setup()
-	var prev := 1
-	for row in data.rules.prd_crit_c_table_milli:
+	var table: Array = data.rules.prd_crit_c_table_milli
+	for i in table.size():
+		var row: Dictionary = table[i]
 		if world._dag.prd_coefficient(row.nominal_milli) != row.c_milli:
 			return false
-		if prev != 1 and world._dag.prd_coefficient(row.nominal_milli - 1) != prev:
-			return false
-		prev = row.c_milli
-	return world._dag.prd_coefficient(0) == 1 and world._dag.prd_coefficient(data.rules.fixed_scale + 1) == prev
+		if i > 0:
+			var lo: Dictionary = table[i - 1]
+			var mid: int = (lo.nominal_milli + row.nominal_milli) / 2
+			var want: int = lo.c_milli + (row.c_milli - lo.c_milli) * (mid - lo.nominal_milli) / (row.nominal_milli - lo.nominal_milli)
+			if world._dag.prd_coefficient(mid) != want:
+				return false
+	return world._dag.prd_coefficient(0) == 1 and world._dag.prd_coefficient(data.rules.fixed_scale + 1) == table.back().c_milli
 
 
 func test_independent_misses_and_wave_reset() -> bool:
@@ -181,6 +187,7 @@ func test_highest_hp_ties_penetration_and_crit_damage() -> bool:
 	setup()
 	send("START_WAVE")
 	world.grid[19].cooldown = 2
+	world.grid[19].cooldown_milli = 2000
 	step(1)
 	world.enemies[2].lane_pos_milli += 1
 	world.enemies[3].lane_pos_milli += 1
@@ -201,6 +208,7 @@ func test_slow_speed_and_expiration() -> bool:
 	send("START_WAVE")
 	step(1)
 	world.grid[12].cooldown = data.rules.max_wave_ticks
+	world.grid[12].cooldown_milli = data.rules.max_wave_ticks * 1000
 	var enemy: Dictionary = world.enemies[0]
 	var s: int = data.rules.fixed_scale
 	var slow := mini(data.rules.max_slow_milli, maxi(module(200204).slow_milli, module(200106).aura_slow_milli))
@@ -262,6 +270,7 @@ func test_slow_refresh_independent_maxima() -> bool:
 	if enemy.slow_milli != strongest or enemy.slow_ticks != module(200106).aura_slow_ticks - 1:
 		return false
 	world.grid[10].cooldown = 0
+	world.grid[10].cooldown_milli = 0
 	step(1)
 	return enemy.slow_milli == strongest and enemy.slow_ticks == module(200106).aura_slow_ticks - 1
 
@@ -272,7 +281,8 @@ func test_sacrifice_after_heal_clamps_and_never_cracks() -> bool:
 	add_relic(300005, 10)
 	add_relic(300002, 12)
 	var events := send("START_WAVE")
+	var cost: int = module(200003).start_wave_wall_cost
 	var heal: Dictionary = only(events, "WALL_HEALED")[0].payload
-	return heal.amount == 0 and heal.wall_hp == data.rules.wall_max_hp and (
-		world.wall_hp == maxi(1, data.rules.wall_max_hp - module(200003).start_wave_wall_cost)
+	return heal.amount == mini(cost, relic(300005).start_wave_wall_heal) and heal.wall_hp == data.rules.wall_max_hp and (
+		world.wall_hp == data.rules.wall_max_hp
 		and only(events, "WALL_DAMAGED").is_empty() and not world.grid[12].cracked)

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure M7 directive effect engine: validation, scopes, play execution, and |M7: hash tail.
 const VALID_TARGETS := ["TURRET", "CELL", "GRID_ANY", "ENEMY", "GLOBAL", "SOURCE", "RECYCLE"]
+const MAX_KILL_PULSE_SHAVE := 750
 
 
 static func is_turret(world: RefCounted, cell: int) -> bool:
@@ -250,6 +251,7 @@ static func play(cards: RefCounted, world: RefCounted, p: Dictionary, events: Ar
 				for c in affected:
 					if is_turret(world, c):
 						world.grid[c].cooldown = 0
+						world.grid[c].cooldown_milli = 0
 			"CRIT_FORCE_NEXT":
 				for c in affected:
 					if is_turret(world, c):
@@ -279,7 +281,7 @@ static func play(cards: RefCounted, world: RefCounted, p: Dictionary, events: Ar
 				need_recompute = true
 			"ON_KILL_PULSE":
 				fx.kill_pulse_mult += eff.value_milli * casts
-				fx.kill_pulse_shave = mini(GridDag.SCALE, fx.kill_pulse_shave + eff.value_milli * casts)
+				fx.kill_pulse_shave = mini(MAX_KILL_PULSE_SHAVE, fx.kill_pulse_shave + eff.value_milli * casts)
 				fx.kill_pulse_radius = maxi(fx.kill_pulse_radius, eff.param)
 			"REFINE_BOOST": pending_refine = maxi(pending_refine, eff.param)
 			"FUNNEL_ALL":

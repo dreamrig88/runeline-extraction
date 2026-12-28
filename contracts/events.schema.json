@@ -488,6 +488,7 @@
     "EVT_ENEMY_SPAWNED": { "required_fields": ["enemy_uid", "enemy_id", "hp", "max_hp", "lane_pos_milli"] },
     "EVT_TURRET_FIRED": { "required_fields": ["cell", "module_id", "target_uids", "damages", "is_crit", "overloaded"] },
     "EVT_ENEMY_KILLED": { "required_fields": ["enemy_uid", "enemy_id"] },
+    "EVT_BOSS_PHASE": { "required_fields": ["enemy_uid", "enemy_id", "phase", "heat_delta_milli", "defense_bonus", "speed_bonus", "duration_ticks"] },
     "EVT_WALL_DAMAGED": { "required_fields": ["enemy_uid", "damage", "wall_hp", "wall_max_hp"] },
     "EVT_WALL_HEALED": { "required_fields": ["amount", "wall_hp", "wall_max_hp"] },
     "EVT_RELIC_CRACKED": { "required_fields": ["cell", "instance_id"] },

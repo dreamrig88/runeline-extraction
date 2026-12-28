@@ -15,12 +15,16 @@ const REVEAL_HOME_AT := 2.38
 const BGM_HOME_AT := 1.02
 const FADE_START := 2.48
 const FADE_END := 2.92
+const STALL_LIMIT := 0.6
 
 var _audio: Node
 var _sound := AudioStreamPlayer.new()
 var _mat := ShaderMaterial.new()
 var _last_vp := Vector2.ZERO
 var _elapsed := 0.0
+var _last_stream_pos := 0.0
+var _stall_time := 0.0
+var _stalled := false
 var _bgm_switched := false
 var _world_fired := false
 var _released := false
@@ -91,11 +95,20 @@ func _process(delta: float) -> void:
 	if _audio != null and bool(_audio.get(&"muted")) and _sound.playing:
 		_sound.stop()
 	if _released:
-		if not _sound.playing or _elapsed > 3.8:
+		if not is_instance_valid(_sound) or not _sound.playing or _elapsed > 3.8:
 			queue_free()
 		return
 	var t := stream_position
-	if t > 0.01 or _elapsed > 0.08:
+	if t > _last_stream_pos + 0.001:
+		_last_stream_pos = t
+		_stall_time = 0.0
+	else:
+		_stall_time += delta
+	if OS.get_name() == "Web" and _last_stream_pos <= 0.01 and _stall_time > STALL_LIMIT:
+		_stalled = true
+		_release()
+		return
+	if t > 0.01:
 		_first_frame = true
 	_mat.set_shader_parameter(&"elapsed", t)
 	if t >= BGM_HOME_AT and not _bgm_switched:
@@ -127,8 +140,16 @@ func _release() -> void:
 	if not _world_fired:
 		_world_fired = true
 		world_ready.emit()
-	if stream_position < FADE_START:
-		_sound.stop()
+	if _stalled or stream_position < FADE_START:
+		if is_instance_valid(_sound):
+			_sound.stop()
 	hide()
 	stop()
 	finished_film.emit()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_sound):
+		_sound.stop()
+		_sound.stream = null
+	stream = null

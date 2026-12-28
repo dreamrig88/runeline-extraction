@@ -37,15 +37,23 @@ var _kick_vel: Vector2 = Vector2.ZERO
 var _tremor_timer: float = 0.0
 var _tremor_max: float = 0.20
 var _tremor_amp: float = 0.0
+var _tremor_phase: float = 0.0
+var _particle_cursor: int = 0
+
+func has_active_fx() -> bool:
+	return not (echoes.is_empty() and beams.is_empty() and chains.is_empty() and flares.is_empty()
+		and slashes.is_empty() and rings.is_empty() and aperture_rings.is_empty()
+		and dissipate_particles.is_empty() and popups.is_empty() and ae_bursts.is_empty()
+		and _kick_offset == Vector2.ZERO and _kick_vel == Vector2.ZERO and _tremor_timer <= 0.0)
 
 func add_kick(impulse: Vector2, tremor_amp: float = 0.0, tremor_dur: float = 0.18) -> void:
 	if reduced_motion:
 		return
 	_kick_vel += impulse
-	if _kick_vel.length() > 140.0:
-		_kick_vel = _kick_vel.normalized() * 140.0
+	if _kick_vel.length() > 160.0:
+		_kick_vel = _kick_vel.normalized() * 160.0
 	if tremor_amp > _tremor_amp or _tremor_timer <= 0.02:
-		_tremor_amp = minf(9.0, tremor_amp)
+		_tremor_amp = minf(12.0, tremor_amp)
 		_tremor_max = maxf(0.05, tremor_dur)
 		_tremor_timer = maxf(_tremor_timer, tremor_dur)
 
@@ -54,10 +62,21 @@ func reset_shake() -> void:
 	_kick_vel = Vector2.ZERO
 	_tremor_timer = 0.0
 	_tremor_amp = 0.0
+	_tremor_phase = 0.0
+
+func _soft_compress(v: Vector2, peak: float) -> Vector2:
+	var m := v.length()
+	if m < 0.0001:
+		return Vector2.ZERO
+	var x := clampf(m / peak, 0.0, 5.0)
+	var e2 := exp(2.0 * x)
+	var tanh_x := (e2 - 1.0) / (e2 + 1.0)
+	return v * ((peak * tanh_x) / m)
 
 func step_shake(delta: float) -> Vector2:
-	# Bounded substeps keep the critically damped spring unconditionally stable even at <=10 FPS or tab switch.
+	# Bounded substeps keep the lightly underdamped spring (k=340, c=24, zeta~0.65) stable at <=10 FPS.
 	var rem := minf(maxf(delta, 0.0), 0.12)
+	var step_dt := rem
 	while rem > 0.0:
 		var dt := minf(rem, 1.0 / 60.0)
 		rem -= dt
@@ -66,18 +85,22 @@ func step_shake(delta: float) -> Vector2:
 		_kick_offset += _kick_vel * dt
 	if not _kick_offset.is_finite() or not _kick_vel.is_finite():
 		reset_shake()
-	_kick_offset = _kick_offset.limit_length(12.0)
+	_kick_offset = _soft_compress(_kick_offset, 12.0)
 	if _kick_offset.length() < 0.04 and _kick_vel.length() < 0.2:
 		_kick_offset = Vector2.ZERO
 		_kick_vel = Vector2.ZERO
 	var tremor := Vector2.ZERO
 	if _tremor_timer > 0.0:
-		_tremor_timer = maxf(0.0, _tremor_timer - minf(delta, 0.12))
+		_tremor_timer = maxf(0.0, _tremor_timer - step_dt)
+		_tremor_phase += step_dt
 		var decay := _tremor_timer / maxf(0.05, _tremor_max)
-		tremor = Vector2(randf_range(-1.0, 1.0), randf_range(-0.72, 0.72)) * (_tremor_amp * decay * decay)
+		# Frame-rate-independent harmonic tremor (~37 Hz & 53 Hz) instead of per-frame random jitter.
+		var tx := sin(_tremor_phase * 232.0) * 0.68 + sin(_tremor_phase * 333.0 + 1.1) * 0.32
+		var ty := cos(_tremor_phase * 197.0 + 0.6) * 0.64 + sin(_tremor_phase * 289.0) * 0.36
+		tremor = Vector2(tx, ty * 0.78) * (_tremor_amp * decay * decay)
 		if _tremor_timer <= 0.0:
 			_tremor_amp = 0.0
-	return (_kick_offset + tremor).limit_length(9.0)
+	return _soft_compress(_kick_offset + tremor, 12.0)
 
 func init_ambient_motes() -> void:
 	ambient_motes.clear()
@@ -98,11 +121,15 @@ func clear() -> void:
 	dissipate_particles.clear()
 	popups.clear()
 	ae_bursts.clear()
+	_particle_cursor = 0
 	reset_shake()
 
 func _push_particle(p: Dictionary) -> void:
 	if dissipate_particles.size() >= MAX_PARTICLES:
-		dissipate_particles.pop_front()
+		var idx := _particle_cursor % MAX_PARTICLES
+		dissipate_particles[idx] = p
+		_particle_cursor = (idx + 1) % MAX_PARTICLES
+		return
 	dissipate_particles.append(p)
 
 func spawn_ae_hit(origin: Vector2, col: Color, size_px: float = 64.0) -> void:
@@ -110,18 +137,20 @@ func spawn_ae_hit(origin: Vector2, col: Color, size_px: float = 64.0) -> void:
 		return
 	CombatTechVfx.spawn_ae_impact(ae_bursts, origin, col, size_px, randf_range(-0.35, 0.35), 1.0 + 0.2 * (speed - 1))
 
-func sparks_burst(origin: Vector2, col: Color, count: int, speed_max: float = 110.0) -> void:
-	spawn_burst_dissipation(origin, col, count, speed_max, "tech_ion")
+func sparks_burst(origin: Vector2, col: Color, count: int, speed_max: float = 110.0, accent := Color(0, 0, 0, 0)) -> void:
+	spawn_burst_dissipation(origin, col, count, speed_max, "tech_ion", accent)
 
-func spawn_line_dissipation(p0: Vector2, p1: Vector2, col: Color, count: int, shape: String = "square") -> void:
-	CombatTechVfx.spawn_beam_dissipation(dissipate_particles, ae_bursts, p0, p1, col, ceili(float(count) / _density_divisor), shape, MAX_PARTICLES)
+func spawn_line_dissipation(p0: Vector2, p1: Vector2, col: Color, count: int, shape: String = "square", emit_ae: bool = true) -> void:
+	var n := ceili(float(count) / _density_divisor)
+	CombatTechVfx.spawn_beam_dissipation(dissipate_particles, ae_bursts, p0, p1, col, n, shape, MAX_PARTICLES, reduced_motion, emit_ae)
 
-func spawn_burst_dissipation(origin: Vector2, col: Color, count: int, speed_max: float = 145.0, shape: String = "shard") -> void:
-	for _i in ceili(float(count) / _density_divisor):
+func spawn_burst_dissipation(origin: Vector2, col: Color, count: int, speed_max: float = 145.0, shape: String = "shard", accent := Color(0, 0, 0, 0)) -> void:
+	var n := mini(4, ceili(float(count) / _density_divisor)) if reduced_motion else ceili(float(count) / _density_divisor)
+	for _i in n:
 		var ang := randf_range(0.0, TAU)
 		var spd := randf_range(24.0, speed_max)
 		var life := randf_range(0.48, 1.02)
-		var pcol := col if randf() < 0.72 else CombatTechVfx.CYAN_CORE
+		var pcol := col if (randf() < 0.72 or accent.a <= 0.0) else accent
 		_push_particle({
 			"pos": origin + Vector2(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0)),
 			"vel": Vector2(cos(ang), sin(ang)) * spd + Vector2(-18.0, -24.0),
@@ -133,8 +162,25 @@ func spawn_burst_dissipation(origin: Vector2, col: Color, count: int, speed_max:
 
 func _push_capped(arr: Array[Dictionary], item: Dictionary, cap: int) -> void:
 	if arr.size() >= cap:
-		arr.pop_front()
+		var min_i := 0
+		var min_ttl := float(arr[0].get("ttl", 0.0))
+		for i in range(1, arr.size()):
+			var t := float(arr[i].get("ttl", 0.0))
+			if t < min_ttl:
+				min_ttl = t
+				min_i = i
+		var last_i := arr.size() - 1
+		if min_i != last_i:
+			arr[min_i] = arr[last_i]
+		arr[last_i] = item
+		return
 	arr.append(item)
+
+func _swap_remove(arr: Array[Dictionary], i: int) -> void:
+	var last_i := arr.size() - 1
+	if i != last_i:
+		arr[i] = arr[last_i]
+	arr.pop_back()
 
 func spawn_flare(pos: Vector2, col: Color, rx: float, ry: float, ttl: float = 0.24) -> void:
 	if reduced_motion:
@@ -194,85 +240,71 @@ func step(delta: float, anim_time: float, stage_size: Vector2, gate_face_ratio: 
 	_anim_time = anim_time
 	CombatTechVfx.update_ae_bursts(ae_bursts, delta * (1.0 + 0.35 * (speed - 1)))
 	var fade := delta * (1.0 + 0.43 * (speed - 1))
-	for m in ambient_motes:
-		m["u"] = fposmod(float(m["u"]) + float(m["vx"]) * delta, 1.0)
-		m["v"] = fposmod(float(m["v"]) + float(m["vy"]) * delta, 1.0)
+	var fade_pop := delta * (1.0 + 0.25 * (speed - 1))
+	if not reduced_motion:
+		for m in ambient_motes:
+			m["u"] = fposmod(float(m["u"]) + float(m["vx"]) * delta, 1.0)
+			m["v"] = fposmod(float(m["v"]) + float(m["vy"]) * delta, 1.0)
 
 	for i in range(echoes.size() - 1, -1, -1):
 		echoes[i].ttl -= fade
-		if echoes[i].ttl <= 0:
-			echoes.remove_at(i)
+		if echoes[i].ttl <= 0: _swap_remove(echoes, i)
 	for i in range(beams.size() - 1, -1, -1):
 		var b: Dictionary = beams[i]
 		b["ttl"] = float(b["ttl"]) - fade
 		if float(b["ttl"]) <= 0.0:
-			spawn_line_dissipation(b["from_pos"], b["to_pos"], b["color"], 20, str(b["shape"]))
-			beams.remove_at(i)
-
+			spawn_line_dissipation(b["from_pos"], b["to_pos"], b["color"], 20, str(b["shape"]), true)
+			_swap_remove(beams, i)
 	for i in range(chains.size() - 1, -1, -1):
 		var ch: Dictionary = chains[i]
 		ch["ttl"] = float(ch["ttl"]) - fade
 		if not bool(ch["dissipated"]) and float(ch["ttl"]) <= float(ch["max_ttl"]) * 0.45:
 			ch["dissipated"] = true
 			var pts: Array = ch["pts"]
+			var last_hop := pts.size() - 2
 			for k in range(pts.size() - 1):
-				spawn_line_dissipation(pts[k], pts[k + 1], ch["color"], 12, "spark")
-		if float(ch["ttl"]) <= 0.0:
-			chains.remove_at(i)
-
+				spawn_line_dissipation(pts[k], pts[k + 1], ch["color"], 12, "spark", k == last_hop)
+		if float(ch["ttl"]) <= 0.0: _swap_remove(chains, i)
 	for i in range(aperture_rings.size() - 1, -1, -1):
 		var ap: Dictionary = aperture_rings[i]
 		ap["ttl"] = float(ap["ttl"]) - fade
 		ap["pos"] = Vector2(ap["pos"]) + Vector2(ap["dir"]) * 48.0 * delta
 		ap["radius"] = float(ap["radius"]) + 24.0 * delta
-		if float(ap["ttl"]) <= 0.0:
-			aperture_rings.remove_at(i)
-
+		if float(ap["ttl"]) <= 0.0: _swap_remove(aperture_rings, i)
 	for i in range(flares.size() - 1, -1, -1):
 		flares[i]["ttl"] = float(flares[i]["ttl"]) - fade
-		if float(flares[i]["ttl"]) <= 0.0:
-			flares.remove_at(i)
-
+		if float(flares[i]["ttl"]) <= 0.0: _swap_remove(flares, i)
 	for i in range(slashes.size() - 1, -1, -1):
 		slashes[i]["ttl"] = float(slashes[i]["ttl"]) - fade
-		if float(slashes[i]["ttl"]) <= 0.0:
-			slashes.remove_at(i)
-
+		if float(slashes[i]["ttl"]) <= 0.0: _swap_remove(slashes, i)
 	for i in range(rings.size() - 1, -1, -1):
 		var rg: Dictionary = rings[i]
 		rg["ttl"] = float(rg["ttl"]) - fade
 		var frac := 1.0 - clampf(float(rg["ttl"]) / float(rg["max_ttl"]), 0.0, 1.0)
 		rg["radius"] = lerpf(8.0, float(rg["max_radius"]), 1.0 - pow(1.0 - frac, 2.0))
-		if float(rg["ttl"]) <= 0.0:
-			rings.remove_at(i)
-
+		if float(rg["ttl"]) <= 0.0: _swap_remove(rings, i)
 	for i in range(dissipate_particles.size() - 1, -1, -1):
 		var pt: Dictionary = dissipate_particles[i]
 		pt["ttl"] = float(pt["ttl"]) - fade
-		var vel: Vector2 = pt["vel"]
-		var drag: float = float(pt["drag"])
-		vel = vel * maxf(0.0, 1.0 - drag * delta)
+		var vel: Vector2 = pt["vel"] * maxf(0.0, 1.0 - float(pt["drag"]) * delta)
 		vel += Vector2(6.0 * sin(anim_time * 3.0 + float(i)), -16.0) * delta
 		pt["vel"] = vel
 		pt["pos"] = Vector2(pt["pos"]) + vel * delta
 		pt["rot"] = float(pt["rot"]) + float(pt["vrot"]) * delta
-		if float(pt["ttl"]) <= 0.0:
-			dissipate_particles.remove_at(i)
-
+		if float(pt["ttl"]) <= 0.0: _swap_remove(dissipate_particles, i)
 	for i in range(popups.size() - 1, -1, -1):
 		var pop: Dictionary = popups[i]
-		pop["ttl"] = float(pop["ttl"]) - delta
+		pop["ttl"] = float(pop["ttl"]) - fade_pop
 		var frac := 1.0 - clampf(float(pop["ttl"]) / maxf(0.01, float(pop["max_ttl"])), 0.0, 1.0)
-		var rise := lerpf(56.0, 14.0, clampf(frac * 1.4, 0.0, 1.0))
-		pop["pos"] = Vector2(pop["pos"]) + Vector2(0.0, -rise * delta)
-		if float(pop["ttl"]) <= 0.0:
-			popups.remove_at(i)
-
-	if hp_ratio < 0.68 and randf() < delta * (4.5 if hp_ratio < 0.35 else 1.8):
+		pop["pos"] = Vector2(pop["pos"]) + Vector2(0.0, -lerpf(56.0, 14.0, clampf(frac * 1.4, 0.0, 1.0)) * delta)
+		if float(pop["ttl"]) <= 0.0: popups.remove_at(i)
+	if not reduced_motion and hp_ratio < 0.68 and randf() < delta * (4.5 if hp_ratio < 0.35 else 1.8):
 		var spos := Vector2(stage_size.x * gate_face_ratio + randf_range(-10.0, 12.0), stage_size.y * randf_range(0.32, 0.84))
 		spawn_burst_dissipation(spos, THREAT if hp_ratio < 0.35 else ALLY, 2, 55.0, "square")
 
 func draw_dust(canvas: Control, stage_size: Vector2, gate_face_ratio: float) -> void:
+	if reduced_motion:
+		return
 	for m in ambient_motes:
 		var pos := Vector2(stage_size.x * lerpf(gate_face_ratio + 0.04, 1.0, m.u), float(m.v) * stage_size.y)
 		var col := Color.WHITE if bool(m.light) else ThemeFactory.COL_INK

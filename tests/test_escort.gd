@@ -16,7 +16,7 @@ func _legacy_w1_pick() -> Dictionary:
 		"active_run": {"commands": commands, "initial_blueprints": [[], [], []]}}
 
 
-# Original V3 checksums and hashes from c9dab67, before and after W1 extraction.
+# V3 checksums and hashes re-baselined for M12 W1/W2 balance, PRD, and cooldown_milli.
 func _m4_save(receipt: bool) -> Dictionary:
 	var save := _legacy_w1_pick()
 	save.save_version = 3
@@ -28,8 +28,8 @@ func _m4_save(receipt: bool) -> Dictionary:
 	])
 	if receipt:
 		save.active_run.commands.append({"type": "CMD_EXTRACT", "seq": "7", "payload": {}})
-	save.active_run.state_hash = "fnv1a64:784f076513b942ae" if receipt else "fnv1a64:fbfc66b58dc57abc"
-	save.checksum = "fnv1a64:47fd3501b768a572" if receipt else "fnv1a64:0fc88748258b1f17"
+	save.active_run.state_hash = "fnv1a64:a48ac0d1ce357dd1" if receipt else "fnv1a64:d696abd0deb4b62f"
+	save.checksum = "fnv1a64:2f41ed4b644c8fb8" if receipt else "fnv1a64:1f724a247cb19ea1"
 	return save
 
 
@@ -154,12 +154,12 @@ func test_legacy_empty_receipts_retain_their_issued_rates() -> bool:
 				{"type": "CMD_START_WAVE", "seq": "6", "payload": {}},
 				{"type": "CMD_STEP_TICKS", "seq": "7", "payload": {"ticks": 1200}},
 			])
-			save.active_run.state_hash = "fnv1a64:a2666aa5058acf38"
-			save.checksum = "fnv1a64:8b16bf55644d4f9b"
+			save.active_run.state_hash = "fnv1a64:f05989bc7071e566"
+			save.checksum = "fnv1a64:e8caeb507788822e"
 		else:
 			save.active_run.commands.append({"type": "CMD_EXTRACT", "seq": "5", "payload": {}})
-			save.active_run.state_hash = "fnv1a64:e2e36b219e6774d3"
-			save.checksum = "fnv1a64:f28b50c1c7c76cbf"
+			save.active_run.state_hash = "fnv1a64:1de664777c1e0c50"
+			save.checksum = "fnv1a64:ab2ab12f7e5bc7ce"
 		setup(false)
 		if not world.import_save_v1(save).ok or not world.summary.legacy_receipt:
 			return false

@@ -635,10 +635,10 @@ def validate_m9_loadout(
             fail(errors, f"loadout_rules.reroll_cost 须为 60，实际={lr['reroll_cost']}")
         if lr["maintenance_fee_milli"] != 150:
             fail(errors, f"loadout_rules.maintenance_fee_milli 须为 150 (15%)，实际={lr['maintenance_fee_milli']}")
-        if lr["insurance_premium_milli"] != 200:
-            fail(errors, f"loadout_rules.insurance_premium_milli 须为 200 (20%)，实际={lr['insurance_premium_milli']}")
-        if not (0 < lr["insurance_refund_milli"] < 1000) or lr["insurance_refund_milli"] != 500:
-            fail(errors, f"loadout_rules.insurance_refund_milli 须为 500 (50%，严禁 100% 无损保装备)，实际={lr['insurance_refund_milli']}")
+        if lr["insurance_premium_milli"] != 120:
+            fail(errors, f"loadout_rules.insurance_premium_milli 须为 120 (12%)，实际={lr['insurance_premium_milli']}")
+        if not (0 < lr["insurance_refund_milli"] < 1000) or lr["insurance_refund_milli"] != 700:
+            fail(errors, f"loadout_rules.insurance_refund_milli 须为 700 (70%，严禁 100% 无损保装备)，实际={lr['insurance_refund_milli']}")
         if lr["sellback_milli"] != 500:
             fail(errors, f"loadout_rules.sellback_milli 须为 500 (50%)，实际={lr['sellback_milli']}")
 
@@ -658,7 +658,7 @@ def validate_m9_loadout(
     grid_upgrade = next((u for u in upgrades if u.get("id") == 500002), None)
     max_grid_lv = grid_upgrade["max_level"] if isinstance(grid_upgrade, dict) else 3
     budget_by_grid = lr.get("budget_by_grid_level")
-    expected_grid_budget = {"0": 3, "1": 4, "2": 5, "3": 5}
+    expected_grid_budget = {"0": 3, "1": 4, "2": 5, "3": 6}
     if not isinstance(budget_by_grid, dict):
         fail(errors, "loadout_rules.budget_by_grid_level 须为对象")
     else:
@@ -672,8 +672,8 @@ def validate_m9_loadout(
         if budget_by_grid != expected_grid_budget:
             fail(errors, f"loadout_rules.budget_by_grid_level 须为 {expected_grid_budget}，实际={budget_by_grid!r}")
         if isinstance(budget_by_rarity, dict) and _is_int(budget_by_rarity.get("GOLD")):
-            if prev_b >= 2 * budget_by_rarity["GOLD"]:
-                fail(errors, "最高预算上限不可允许双曜金（须 < 2 * GOLD budget_cost 以防全金碾压）")
+            if prev_b > 2 * budget_by_rarity["GOLD"]:
+                fail(errors, "最高预算上限不可超过双曜金（须 <= 2 * GOLD budget_cost 以防三金碾压）")
 
     shelf_slots = lr.get("shelf_slots")
     if not isinstance(shelf_slots, list) or len(shelf_slots) != lr.get("shelf_size", 6):

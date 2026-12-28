@@ -81,15 +81,16 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(main._combat_stage._bg_textures.size() == 3, "Expected 3 combat stage biome textures"):
 		return false
 	var gate_size := Vector2(750, 535)
-	var top := FortressGateCView.tip(gate_size, 0, 0, 1, 0)
-	var other := FortressGateCView.tip(gate_size, 0, 0, 1, 1)
+	var gate_view: GDScript = load("res://ui/FortressGateCView.gd")
+	var top: Vector2 = gate_view.tip(gate_size, 0, 0, 1, 0)
+	var other: Vector2 = gate_view.tip(gate_size, 0, 0, 1, 1)
 	if not _assert_ok(top.is_equal_approx(Vector2(201, 170.1)) and other.is_equal_approx(Vector2(201, 183)), "Gate C twin bores / recoil"):
 		return false
 	for spec in main._data.waves.enemies:
 		var texture: Texture2D = main._combat_stage._enemy_textures[int(spec.id)]
 		if not _assert_ok(texture.resource_path.begins_with("res://assets/art/combat/"), "Missing combat PNG"):
 			return false
-	if not _assert_ok(main._grid_board._icons.size() >= 24, "Expected >= 24 SVG icons loaded"):
+	if not _assert_ok(main._grid_board._icons.size() >= 24, "Expected >= 24 3D PNG icons loaded"):
 		return false
 
 	# 2. Title Intro deterministic preview beats + headless dismiss
@@ -137,9 +138,10 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(not main._settings_overlay.visible, "Settings modal failed to close via back"):
 		return false
 
-	TransitionDirector.set_modal_open(main._help_overlay, true)
+	var td: GDScript = load("res://ui/TransitionDirector.gd")
+	td.set_modal_open(main._help_overlay, true)
 	await process_frame
-	if not _assert_ok(TransitionDirector.is_modal_open(main._help_overlay), "Help overlay failed to open"):
+	if not _assert_ok(td.is_modal_open(main._help_overlay), "Help overlay failed to open"):
 		return false
 	main._on_android_back()
 	await process_frame
@@ -243,162 +245,13 @@ func _exercise_ui() -> bool:
 	if not _assert_ok(main._last_snapshot.summary.relics_secured == [11], "Portrait cargo receipt"):
 		return false
 
-	if not await _exercise_cards(main):
+	if not await load("res://tools/smoke_cards.gd").new().exercise(main):
 		return false
 	if not await load("res://tools/smoke_loadout.gd").new().exercise(main):
 		return false
 
 	main.queue_free()
 	await process_frame
-	return true
-
-
-func _check_rects(main: Control, controls: Array, tag: String) -> bool:
-	var boxes: Array[Rect2] = []
-	var bounds := main.get_global_rect()
-	for c in controls:
-		var ctrl := c as Control
-		var box := ctrl.get_global_rect()
-		if not _assert_ok(ctrl.is_visible_in_tree() and bounds.encloses(box), "%s clipped/hidden %s box=%s in %s" % [tag, ctrl.name, box, bounds]):
-			return false
-		for prev in boxes:
-			if not _assert_ok(not box.intersects(prev), "%s overlap %s vs %s" % [tag, box, prev]):
-				return false
-		boxes.append(box)
-	return true
-
-
-func _check_draft_rects(main: Control, tag: String) -> bool:
-	var bounds := main.get_global_rect()
-	var slots: Array = main._draft_overlay.get_slot_rects()
-	if not _assert_ok(slots.size() == 3, "%s expected 3 draft slot rects" % tag):
-		return false
-	var boxes: Array[Rect2] = []
-	for r in slots:
-		var box: Rect2 = r
-		if not _assert_ok(bounds.encloses(box), "%s draft card clipped %s in %s" % [tag, box, bounds]):
-			return false
-		for prev in boxes:
-			if not _assert_ok(not box.intersects(prev), "%s draft card overlap %s vs %s" % [tag, box, prev]):
-				return false
-		boxes.append(box)
-	var skip_box: Rect2 = main._draft_overlay.get_skip_rect()
-	if not _assert_ok(bounds.encloses(skip_box), "%s draft skip clipped %s in %s" % [tag, skip_box, bounds]):
-		return false
-	for prev in boxes:
-		if not _assert_ok(not skip_box.intersects(prev), "%s skip overlaps card %s vs %s" % [tag, skip_box, prev]):
-			return false
-	return true
-
-
-func _exercise_cards(main: Control) -> bool:
-	main._dispatch_write("CMD_CONFIRM_SUMMARY", {})
-	main.size = Vector2(1280, 720)
-	main._responsive.apply({"portrait": false}, main.size)
-	# 1. Verify fresh W1 keeps cards locked & does not auto-open draft.
-	main._sim.stats.runs_started = 0
-	main._dispatch_write("CMD_START_RUN", {"run_seed": 2026122601})
-	main._dispatch_write("CMD_START_WAVE", {})
-	main._process(0.016)
-	if not _assert_ok(not bool(main._last_snapshot.get("cards_unlocked", true)) and not bool(main._last_snapshot.get("draft_open", true)), "W1 first run must stay locked with no draft"):
-		return false
-	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1200})
-	main._dispatch_write("CMD_PICK_REWARD", {"offer_index": 0})
-	# 2. W2 combat entry auto-dispatches CMD_DRAFT_OPEN once!
-	main._dispatch_write("CMD_START_WAVE", {})
-	main._process(0.016)
-	await process_frame
-	await process_frame
-	var snap: Dictionary = main._last_snapshot
-	if not _assert_ok(bool(snap.get("cards_unlocked", false)) and bool(snap.get("draft_open", false)) and (snap.get("draft_offer", []) as Array).size() == 3, "W2 must auto-open 3-card draft"):
-		return false
-	if not _assert_ok(main._draft_overlay.visible and main._draft_overlay.is_modal_active(), "CardDraftOverlay must be visible on auto-open"):
-		return false
-	# Verify DRAFT_ACTIVE lock rejects ticks & overload!
-	var lock_ev: Array = main._dispatch_write("CMD_STEP_TICKS", {"ticks": 1})
-	if not _assert_ok(lock_ev.size() > 0 and str(lock_ev[0].get("type", "")) == "EVT_COMMAND_REJECTED" and str(lock_ev[0].get("payload", {}).get("code", "")) == "DRAFT_ACTIVE", "DRAFT_ACTIVE must block CMD_STEP_TICKS"):
-		return false
-	# Responsive draft layout check across PC 1280x720, Portrait 540x960 / 390x844, Landscape 844x390
-	for cfg in [[Vector2(1280, 720), {"portrait": false}, "DRAFT_PC"], [Vector2(540, 960), {"portrait": true}, "DRAFT_P540"],
-			[Vector2(390, 844), {"portrait": true}, "DRAFT_P390"], [Vector2(844, 390), {"portrait": false}, "DRAFT_L844"]]:
-		main.size = cfg[0]; main._responsive.apply(cfg[1], cfg[0]); await process_frame
-		if not _check_draft_rects(main, cfg[2]):
-			return false
-	main.size = Vector2(1280, 720); main._responsive.apply({"portrait": false}, main.size); await process_frame
-
-	# 3. Pick slot 0 -> lands in 4-slot hand rail, closes draft, does NOT auto-reopen!
-	main._draft_overlay.pick_slot(0)
-	await process_frame
-	main._process(0.016)
-	snap = main._last_snapshot
-	if not _assert_ok(not bool(snap.get("draft_open", true)) and not main._draft_overlay.is_modal_active() and (snap.get("cards_hand", []) as Array).size() == 1 and int(snap.get("cards_hand_max", 0)) == 4, "Draft pick must place card into 4-slot rail without auto-reopen"):
-		return false
-	if not _assert_ok(main._directives.visible and main._overload.visible, "W2 must show DirectiveRail and OverloadRibbon"):
-		return false
-	if not _check_rects(main, [main._combat_stage, main._grid_board, main._overload, main._directives, main._layout_refs["hud_stack"]], "PC_1280x720"):
-		return false
-
-	# 4. Pull #2 via draft trigger -> Skip (+100 resonance, 0 charges left)
-	main._directives.draft_requested.emit()
-	await process_frame
-	if not _assert_ok(bool(main._last_snapshot.get("draft_open", false)) and main._draft_overlay.is_modal_active(), "Pull #2 must open draft"):
-		return false
-	main._draft_overlay.skip_draft()
-	await process_frame
-	if not _assert_ok(not bool(main._last_snapshot.get("draft_open", true)) and int(main._last_snapshot.get("draft_charges_left", -1)) == 0 and int(main._last_snapshot.get("draft_resonance_milli", 0)) >= 100, "Draft skip must grant +100 resonance and close"):
-		return false
-	# Verify no-charges rejection toast
-	main._toast_lbl.visible = false
-	main._dispatch_write("CMD_DRAFT_OPEN", {})
-	if not _assert_ok(main._toast_lbl.visible and main._toast_lbl.text.contains("用尽"), "Draft open with 0 charges must show rejection toast"):
-		return false
-	print("[SMOKE_DRAFT PASS] W1 locked, W2 auto-open, DRAFT_ACTIVE lock, pick-to-4-rail, Pull #2 skip +100res, responsive draft.")
-
-	# 5. Advance for enemy spawn + test 0.15x<=3.0s bullet-time & play cards from rail
-	main._dispatch_write("CMD_STEP_TICKS", {"ticks": 45})
-	if (main._last_snapshot.get("cards_hand", []) as Array).size() > 0:
-		var slot0: Dictionary = main._last_snapshot["cards_hand"][0]
-		if not bool(slot0.get("affordable", false)):
-			main._sim.overload.heat = 260
-			main._last_snapshot = main._sim.get_snapshot()
-			main._refresh_all_views()
-		main._directives.start_aim_slot(0, true)
-		if not _assert_ok(main._directives.is_aiming() and main._directives.is_bullet_time_active() and is_equal_approx(main._directives.aim_time_scale(), 0.15), "Aim must activate 0.15x bullet-time"):
-			return false
-		main._directives.step_aim(3.05)
-		if not _assert_ok(not main._directives.is_aiming() and not main._directives.is_bullet_time_active(), "Bullet-time must auto-cancel after 3.0s"):
-			return false
-		var uid0 := int(main._last_snapshot["cards_hand"][0]["card_uid"])
-		main._directives.play_card_slot(0)
-		for e in main._last_snapshot["cards_hand"]:
-			if not _assert_ok(int(e["card_uid"]) != uid0, "Played card must leave hand"):
-				return false
-	# Test CombatStage.pick_enemy_at exact integer snapshot lane
-	if not main._combat_stage._enemies.is_empty():
-		var tuid := int(main._combat_stage._enemies.keys()[0])
-		var snap_lane := -1
-		for se in main._last_snapshot["enemies"]:
-			if int(se["enemy_uid"]) == tuid:
-				snap_lane = int(se["lane_pos_milli"]); break
-		var screen_pt: Vector2 = main._combat_stage.get_global_transform_with_canvas() * main._combat_stage._enemy_screen_pos(main._combat_stage._enemies[tuid])
-		var pick: Dictionary = main._combat_stage.pick_enemy_at(screen_pt)
-		if not _assert_ok(int(pick.get("enemy_uid", 0)) == tuid and int(pick.get("lane_pos_milli", -1)) == snap_lane, "pick_enemy_at must return exact integer snapshot lane"):
-			return false
-
-	# 6. Responsive 4-slot rail zero overflow: Portrait 540x1168 / 540x960 / 390x844 + Landscape 844x390
-	for sz: Vector2 in [Vector2(540, 1168), Vector2(540, 960), Vector2(390, 844)]:
-		var insets := {"left": 0, "top": 62, "right": 0, "bottom": 42, "portrait": true} if sz.y > 1000.0 else {"portrait": true}
-		main.size = sz; main._responsive.apply(insets, sz); await process_frame; await process_frame
-		if not _assert_ok(main._speed_btn.get_parent() == main._layout_refs["hud_row2"], "Portrait combat with cards must place speed_btn in hud_row2"):
-			return false
-		if sz.x >= 500.0 and not _assert_ok(main._layout_refs["combat_frame"].size.y >= 278.0, "Portrait combat_frame must not be crushed: %s" % main._layout_refs["combat_frame"].size):
-			return false
-		if not _check_rects(main, [main._combat_stage, main._grid_board, main._overload, main._directives, main._layout_refs["hud_stack"]], "PORTRAIT_%dx%d" % [int(sz.x), int(sz.y)]):
-			return false
-	main.size = Vector2(844, 390); main._responsive.apply({"portrait": false}, main.size); await process_frame; await process_frame
-	if not _check_rects(main, [main._combat_stage, main._grid_board, main._overload, main._directives, main._layout_refs["hud_stack"]], "LANDSCAPE_844x390"):
-		return false
-	print("[SMOKE_CARDS PASS] 4-slot rail, 0.15x<=3.0s, cast VFX, int lane pick, PC/Portrait/Landscape zero overflow.")
 	return true
 
 
@@ -413,7 +266,7 @@ func _exercise_reward(main: Control) -> bool:
 	for wc in cards:
 		if not _assert_ok(wc.visible and wc.get_weapon_texture() != null and wc.get_diagram() != null and not wc.get_stat_text().is_empty(), "WeaponOfferCard missing 3D render/diagram/stats"):
 			return false
-		if wc.get_recommendation_text().contains("DPS") or wc.get_recommendation_text().contains("精炼") or wc.get_recommendation_text().contains("暂存"):
+		if wc.get_recommendation_text().contains("DPS") or wc.get_recommendation_text().contains("精炼") or wc.get_recommendation_text().contains("暂存") or wc.get_recommendation_text().contains("群伤"):
 			has_dps_hint = true
 	if not _assert_ok(has_dps_hint, "WeaponOfferCards missing forecast recommendation text"):
 		return false

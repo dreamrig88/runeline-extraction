@@ -34,6 +34,11 @@ var kill_pulses: Array[Dictionary] = []
 var turret_slot_by_cell := {}
 var last_enemy_pos := {}
 var heat_locked := false
+var reduced_motion := false
+
+
+func has_active_fx() -> bool:
+	return not bursts.is_empty() or not kill_pulses.is_empty()
 
 
 static func rarity_tint(rarity: String, redline := false, is_vent := false) -> Color:
@@ -67,10 +72,17 @@ func sync_snapshot(snapshot: Dictionary) -> void:
 
 func remember_enemy_pos(uid: int, pos: Vector2) -> void:
 	last_enemy_pos[uid] = pos
+	prune_enemy_positions(64)
+
+
+func prune_enemy_positions(max_keep: int = 48) -> void:
+	while last_enemy_pos.size() > max_keep:
+		var oldest: Variant = last_enemy_pos.keys()[0]
+		last_enemy_pos.erase(oldest)
 
 
 func spawn_cast_burst(pos: Vector2, rarity: String, redline := false, is_vent := false, scale_px := 170.0) -> void:
-	if DisplayServer.get_name() == "headless":
+	if reduced_motion or DisplayServer.get_name() == "headless":
 		return
 	if bursts.size() >= 18:
 		bursts.pop_front()
@@ -83,7 +95,7 @@ func spawn_cast_burst(pos: Vector2, rarity: String, redline := false, is_vent :=
 
 
 func spawn_kill_pulse(origin: Vector2, targets: Array[Vector2]) -> void:
-	if DisplayServer.get_name() == "headless":
+	if reduced_motion or DisplayServer.get_name() == "headless":
 		return
 	if kill_pulses.size() >= 12:
 		kill_pulses.pop_front()
@@ -174,15 +186,16 @@ static func _draw_aura_sprite(canvas: CanvasItem, center: Vector2, sz: float, co
 
 
 func draw_stage_back(canvas: Control, active_fx: Array, lane_x_fn: Callable, anim_time: float,
-		aim_band := 0, aim_lane := -1, aim_stasis := false, aim_rl := false) -> void:
+		aim_band := 0, aim_lane := -1, aim_stasis := false, aim_rl := false, reduced := false) -> void:
+	var t := 0.0 if (reduced or reduced_motion) else anim_time
 	for fx in active_fx:
 		if int(fx.get("stasis_mult_milli", 0)) > 0:
 			_draw_stasis_band(canvas, int(fx.get("lane_min_milli", 0)), int(fx.get("lane_max_milli", 10000)),
-				lane_x_fn, anim_time, false, int(fx.get("stasis_mult_milli", 1400)), int(fx.get("ticks_left", 0)))
+				lane_x_fn, t, false, int(fx.get("stasis_mult_milli", 1400)), int(fx.get("ticks_left", 0)))
 	if aim_stasis and aim_band > 0 and aim_lane >= 0:
 		var lo := maxi(0, aim_lane - int(aim_band / 2))
 		var hi := mini(10000, aim_lane + int(aim_band / 2))
-		_draw_stasis_band(canvas, lo, hi, lane_x_fn, anim_time, true, 1700 if aim_rl else 1400, 0)
+		_draw_stasis_band(canvas, lo, hi, lane_x_fn, t, true, 1700 if aim_rl else 1400, 0)
 
 
 func _draw_stasis_band(canvas: Control, lo_m: int, hi_m: int, lane_x_fn: Callable, anim_time: float,
@@ -254,13 +267,14 @@ func draw_stage_front(canvas: Control, active_fx: Array, turret_piv_fn: Callable
 		canvas.draw_arc(org, rad * 0.72, 0.0, TAU, 28, Color(Color.WHITE, a * 0.78), 1.4, true)
 		for tp in kp["targets"]:
 			var p1: Vector2 = tp
-			var mid := org.lerp(p1, 0.5) + (p1 - org).orthogonal().normalized() * (14.0 * sin(anim_time * 32.0))
+			var wobble := 0.0 if (reduced or reduced_motion) else (14.0 * sin(anim_time * 32.0))
+			var mid := org.lerp(p1, 0.5) + (p1 - org).orthogonal().normalized() * wobble
 			canvas.draw_polyline(PackedVector2Array([org, mid, p1]), Color(COL_PURPLE, a * 0.94), 3.4, true)
 			canvas.draw_polyline(PackedVector2Array([org, mid, p1]), Color(Color.WHITE, a), 1.4, true)
 
 	# 4. ASH_PROTOCOL golden-vermilion ember rim around combat stage
 	if heat_locked:
-		var pulse := 0.65 if reduced else (0.55 + 0.45 * sin(anim_time * 7.5))
+		var pulse := 0.65 if (reduced or reduced_motion) else (0.55 + 0.45 * sin(anim_time * 7.5))
 		var r := Rect2(Vector2(2.0, 2.0), canvas.size - Vector2(4.0, 4.0))
 		canvas.draw_rect(r, Color(COL_REDLINE, 0.14 * pulse), false, 14.0)
 		canvas.draw_rect(r, Color(COL_GOLD, 0.85 * pulse), false, 3.0)

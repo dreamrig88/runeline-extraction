@@ -253,8 +253,8 @@ func test_start_order_sacrifice_heal_and_fragile() -> bool:
 	world.wall_hp = 1
 	var events := send("START_WAVE")
 	var healed := only(events, "WALL_HEALED")
-	var middle := maxi(1, 1 + heal - cost)
-	if healed.size() != 2 or healed[0].payload.wall_hp != 1 + heal or world.wall_hp != middle + heal:
+	var after_cost := maxi(1, 1 - cost)
+	if healed.size() != 2 or healed[0].payload.wall_hp != after_cost + heal or world.wall_hp != after_cost + 2 * heal:
 		return false
 	if not only(events, "WALL_DAMAGED").is_empty() or not only(events, "RELIC_CRACKED").is_empty() or world.grid[18].cracked:
 		return false
@@ -294,14 +294,17 @@ func test_pair_only_once_extraction_and_failure() -> bool:
 			send("REMOVE_ITEM", {"from_cell": 27})
 			world.wall_hp = 1
 			fight()
+			if world.summary.earned_currency != value * mult / s:
+				return false
 		else:
 			advance()
 			advance()
 			extract_and_defend()
-			value += 2 * value_of(300001)
+			# Cells 11 and 18 lack active T0/T1 neighbors, so only 19 receives escort multiplier (G-P0-4).
 			mult = data.rules.extract_multipliers_milli["2"]
-		if world.summary.earned_currency != value * mult / s:
-			return false
+			var expected := value * mult / s + 2 * value_of(300001)
+			if world.summary.earned_currency != expected:
+				return false
 	return true
 
 

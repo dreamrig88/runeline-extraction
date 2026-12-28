@@ -15,9 +15,9 @@ func test_starter_indices_and_metrics() -> bool:
 	for cell in [10, 12, 28]:
 		var gun := module(world.grid[cell].template_id)
 		var damage: int = gun.base_damage * (scale + prism.aura_dmg_bonus_milli) / scale
-		var interval: int = gun.base_interval_ticks * scale / (scale + gale.aura_haste_milli)
+		var interval_milli: int = gun.base_interval_ticks * scale * scale / (scale + gale.aura_haste_milli)
 		var rate: int = gun.base_crit_rate_milli + gale.aura_crit_rate_milli
-		var dps: int = damage * (scale + rate * data.rules.base_crit_dmg_bonus_milli / scale) * data.rules.tick_hz / interval
+		var dps: int = damage * (scale + rate * data.rules.base_crit_dmg_bonus_milli / scale) * data.rules.tick_hz * scale / interval_milli
 		single += dps
 		splash += dps * gun.splash_targets
 	return world.grid.size() == GridDag.SIZE and world.bench.size() == 1 and (

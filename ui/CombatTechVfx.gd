@@ -32,6 +32,22 @@ static func update_ae_bursts(bursts: Array[Dictionary], dt: float) -> void:
 			bursts.remove_at(i)
 
 
+static func _evict_oldest_spark(sparks: Array[Dictionary]) -> void:
+	if sparks.is_empty():
+		return
+	var min_i := 0
+	var min_ttl := float(sparks[0].get("ttl", 0.0))
+	for i in range(1, sparks.size()):
+		var t := float(sparks[i].get("ttl", 0.0))
+		if t < min_ttl:
+			min_ttl = t
+			min_i = i
+	var last_i := sparks.size() - 1
+	if min_i != last_i:
+		sparks[min_i] = sparks[last_i]
+	sparks.pop_back()
+
+
 static func spawn_ae_impact(
 	bursts: Array[Dictionary],
 	pos: Vector2,
@@ -40,16 +56,25 @@ static func spawn_ae_impact(
 	rot: float = 0.0,
 	speed: float = 1.0
 ) -> void:
-	if bursts.size() >= MAX_AE_BURSTS:
-		bursts.remove_at(0)
-	bursts.append({
+	var entry := {
 		"pos": pos,
 		"color": color,
 		"size": scale_px,
 		"rot": rot,
 		"age": 0.0,
 		"dur": (float(AE_FRAMES) / AE_FPS) / maxf(speed, 0.4),
-	})
+	}
+	if bursts.size() >= MAX_AE_BURSTS:
+		var old_i := 0
+		var max_age := float(bursts[0].get("age", 0.0))
+		for i in range(1, bursts.size()):
+			var ag := float(bursts[i].get("age", 0.0))
+			if ag > max_age:
+				max_age = ag
+				old_i = i
+		bursts[old_i] = entry
+		return
+	bursts.append(entry)
 
 
 static func spawn_beam_dissipation(
@@ -60,21 +85,35 @@ static func spawn_beam_dissipation(
 	color: Color,
 	count: int,
 	shape: String,
-	max_particles: int = 380
+	max_particles: int = 380,
+	reduced_motion: bool = false,
+	emit_ae: bool = true
 ) -> void:
-	while sparks.size() > max_particles - 32:
-		sparks.pop_front()
 	var span := to_pos - from_pos
 	var dist := maxf(span.length(), 1.0)
 	var dir := span / dist
 	var normal := Vector2(-dir.y, dir.x)
+	if reduced_motion:
+		var dots := mini(maxi(0, count), 4)
+		for i in dots:
+			if sparks.size() >= max_particles:
+				_evict_oldest_spark(sparks)
+			var u := (float(i) + 0.5) / float(maxi(1, dots))
+			sparks.append({
+				"pos": from_pos.lerp(to_pos, u), "vel": normal * (6.0 if i % 2 == 0 else -6.0),
+				"drag": 2.4, "color": WHITE.lerp(color, 0.72), "size": 2.6, "shape": "mote",
+				"rot": 0.0, "vrot": 0.0, "ttl": 0.28, "max_ttl": 0.28,
+			})
+		return
 
-	# Trigger AE 2024 optical dispersion sequence at beam termination point
-	spawn_ae_impact(bursts, to_pos, CYAN_CORE.lerp(color, 0.42), 70.0 if shape == "obelisk" else 58.0, dir.angle(), 1.15)
+	if emit_ae:
+		spawn_ae_impact(bursts, to_pos, color, 70.0 if shape == "obelisk" else 58.0, dir.angle(), 1.15)
 
-	var total := maxi(count, 24)
+	var total := maxi(0, count)
+	while sparks.size() + total > max_particles and not sparks.is_empty():
+		_evict_oldest_spark(sparks)
 	for i in total:
-		var t := (float(i) + randf_range(0.08, 0.90)) / float(total)
+		var t := (float(i) + randf_range(0.08, 0.90)) / float(maxi(1, total))
 		var pos := from_pos.lerp(to_pos, clampf(t, 0.0, 1.0)) + normal * randf_range(-6.0, 6.0)
 		var drift_sign := -1.0 if (i % 2 == 0) else 1.0
 		var drift := normal * drift_sign * randf_range(18.0, 48.0)
@@ -82,7 +121,7 @@ static func spawn_beam_dissipation(
 		drift += dir * randf_range(10.0, 36.0)
 		var life := randf_range(0.50, 0.88)
 		var is_ion := (i % 3 != 0)
-		var pcol := WHITE.lerp(CYAN_CORE, 0.55) if (i % 4 == 0) else CYAN_CORE.lerp(color, 0.42)
+		var pcol := WHITE.lerp(color, 0.45) if (i % 4 == 0) else color
 		sparks.append({
 			"pos": pos,
 			"vel": drift,
@@ -96,17 +135,20 @@ static func spawn_beam_dissipation(
 			"max_ttl": life,
 		})
 
-	# Soft thermal ionization mist lingering over cooled channel
-	for k in 8:
-		var u := 0.28 + 0.095 * float(k)
+	# Scaled soft thermal ionization mist lingering over cooled channel
+	var mist_n := mini(4, ceili(float(total) / 4.0))
+	for k in mist_n:
+		if sparks.size() >= max_particles:
+			_evict_oldest_spark(sparks)
+		var u := 0.28 + 0.19 * float(k)
 		var m_pos := from_pos.lerp(to_pos, clampf(u, 0.0, 0.98)) + normal * randf_range(-7.0, 7.0)
-		var m_life := randf_range(0.62, 0.96)
+		var m_life := randf_range(0.52, 0.82)
 		sparks.append({
 			"pos": m_pos,
 			"vel": Vector2(randf_range(-15.0, 15.0), randf_range(-30.0, -16.0)),
 			"drag": 1.8,
-			"color": CYAN_CORE.lerp(KLEIN, 0.35),
-			"size": randf_range(4.0, 5.8),
+			"color": color,
+			"size": randf_range(4.0, 5.4),
 			"shape": "mist",
 			"rot": 0.0,
 			"vrot": 0.0,
@@ -131,8 +173,9 @@ static func draw_ae_bursts(canvas: CanvasItem, bursts: Array[Dictionary]) -> voi
 		var sz := float(b.get("size", 76.0))
 		var pos: Vector2 = b["pos"]
 		var rot := float(b.get("rot", 0.0))
-		var base_col: Color = b.get("color", CYAN_CORE)
-		var tint := WHITE.lerp(base_col, 0.34)
+		var base_col: Color = b.get("color", KLEIN)
+		# Sheet is neutral luminance white (245..255), so tint stays pure for Klein/gold/purple/crimson.
+		var tint := WHITE.lerp(base_col, 0.90)
 		tint.a = 0.95
 		canvas.draw_set_transform(pos, rot, Vector2.ONE)
 		canvas.draw_texture_rect_region(AE_IMPACT_TEX, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), src, tint)
@@ -160,14 +203,14 @@ static func draw_tech_beam(canvas: CanvasItem, beam: Dictionary, elapsed: float,
 			return
 		dir = span / dist
 		if mid == 200204:
-			canvas.draw_arc(beam.to_pos, 56.0 * (1.0 - a), 0.0, TAU, 28, Color(CYAN_CORE, a * 0.9), 3.2, true)
+			canvas.draw_arc(beam.to_pos, 56.0 * (1.0 - a), 0.0, TAU, 28, Color(col, a * 0.9), 3.2, true)
 	elif mid == 200205:
 		end_p += dir * 44.0
 		span = end_p - start
 		dist = span.length()
 		for k in 3:
 			var center: Vector2 = beam.to_pos + dir * (float(k) * 18.0 + 15.0 * (1.0 - a))
-			canvas.draw_arc(center, 8.0 + (1.0 - a) * 14.0, 0.0, TAU, 24, Color(CYAN_CORE, a * 0.85), 1.8, true)
+			canvas.draw_arc(center, 8.0 + (1.0 - a) * 14.0, 0.0, TAU, 24, Color(col, a * 0.85), 1.8, true)
 
 	var normal := Vector2(-dir.y, dir.x)
 	var ang := dir.angle()
@@ -178,9 +221,9 @@ static func draw_tech_beam(canvas: CanvasItem, beam: Dictionary, elapsed: float,
 	if not reduced:
 		canvas.draw_line(start, end_p, Color(INK_BACK, env * 0.24), beam_half * 1.10, true)
 
-	# Smooth analytical Gaussian laser strip (zero grain, bilinear anti-aliased)
-	var outer_col := Color(KLEIN.lerp(col, 0.42), env * 0.92)
-	var inner_col := Color(CYAN_CORE.lerp(WHITE, 0.56), env * 0.98)
+	# Pure bcol-driven outer/inner ramp (Klein/gold/purple/crimson/frost straight to white core)
+	var outer_col := Color(col, env * 0.94)
+	var inner_col := Color(col.lerp(WHITE, 0.70), env * 0.98)
 	canvas.draw_set_transform(start, ang, Vector2.ONE)
 	canvas.draw_texture_rect(BEAM_CORE_TEX, Rect2(0.0, -beam_half, dist, beam_half * 2.0), false, outer_col)
 	canvas.draw_texture_rect(BEAM_CORE_TEX, Rect2(0.0, -beam_half * 0.52, dist, beam_half * 1.04), false, inner_col)
@@ -199,8 +242,9 @@ static func draw_tech_beam(canvas: CanvasItem, beam: Dictionary, elapsed: float,
 
 	# Muzzle guide caliper rails & optical impact target reticle ticks
 	var rail_off := maxf(4.8, w * 1.05)
-	canvas.draw_line(start + normal * rail_off, start + dir * 16.0 + normal * rail_off, Color(CYAN_CORE, env * 0.72), 1.2, true)
-	canvas.draw_line(start - normal * rail_off, start + dir * 16.0 - normal * rail_off, Color(CYAN_CORE, env * 0.72), 1.2, true)
+	var rail_col := Color(col.lerp(WHITE, 0.22), env * 0.78)
+	canvas.draw_line(start + normal * rail_off, start + dir * 16.0 + normal * rail_off, rail_col, 1.2, true)
+	canvas.draw_line(start - normal * rail_off, start + dir * 16.0 - normal * rail_off, rail_col, 1.2, true)
 	var lock_r := 8.5 + (1.0 - env) * 5.5
 	for sgn in [-1.0, 1.0]:
 		var bp: Vector2 = end_p + normal * (lock_r * float(sgn))

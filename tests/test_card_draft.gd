@@ -208,23 +208,34 @@ func test_gold_pity_threshold_3_reset_and_100_drafts_unique() -> bool:
 	world.stats.runs_started = 1
 	send("START_RUN", {"run_seed": 777})
 	send("START_WAVE")
+	# P1-7: Skipping a non-gold offer must NOT increment pity_counter or vent when heat < 100!
+	world.overload.heat = 90
+	var skip_only_ev: Dictionary = send("DRAFT_OPEN")[0].payload
+	if skip_only_ev.pity_triggered or world.cards.pity_counter != 0:
+		return false
+	var no_vent: Dictionary = send("DRAFT_SKIP")[0].payload
+	if no_vent.vented_milli != 0 or world.overload.heat != 90 or world.cards.pity_counter != 0:
+		return false
+	world.cards.resonance_milli = 0
 	for i in 3:
 		world.cards.draft_charges_left = 2
 		world.cards.draft_pulls_this_wave = 0
 		var ev: Dictionary = send("DRAFT_OPEN")[0].payload
 		if ev.pity_triggered or ev.offers.any(func(o): return o.rarity == "GOLD"):
 			return false
+		send("DRAFT_PICK", {"slot": 0, "replace_hand_slot": -1 if world.cards.hand.size() < 4 else 0})
 		if world.cards.pity_counter != i + 1:
 			return false
-		send("DRAFT_SKIP")
 		world.cards.resonance_milli = 0
-	# 4th draft (pity_counter == 3): slot 2 MUST be GOLD, pity_triggered == true, counter resets to 0!
+	# 4th draft (pity_counter == 3): slot 2 MUST be GOLD, pity_triggered == true, counter resets to 0 on pick or skip!
 	world.cards.draft_charges_left = 2
 	world.cards.draft_pulls_this_wave = 0
 	var pity_ev: Dictionary = send("DRAFT_OPEN")[0].payload
-	if not pity_ev.pity_triggered or pity_ev.offers[2].rarity != "GOLD" or world.cards.pity_counter != 0:
+	if not pity_ev.pity_triggered or pity_ev.offers[2].rarity != "GOLD":
 		return false
 	send("DRAFT_SKIP")
+	if world.cards.pity_counter != 0:
+		return false
 	# Natural Gold resets pity without pity_triggered!
 	data.cards.card_rules.rarity_odds_by_wave[0] = {"min_wave": 1, "max_wave": 3, "white_milli": 0, "purple_milli": 0, "gold_milli": 1000}
 	setup(false)
@@ -233,7 +244,10 @@ func test_gold_pity_threshold_3_reset_and_100_drafts_unique() -> bool:
 	send("START_WAVE")
 	world.cards.pity_counter = 3
 	var nat_ev: Dictionary = send("DRAFT_OPEN")[0].payload
-	if nat_ev.pity_triggered or world.cards.pity_counter != 0:
+	if nat_ev.pity_triggered:
+		return false
+	send("DRAFT_PICK", {"slot": 0})
+	if world.cards.pity_counter != 0:
 		return false
 	# 100 random drafts with normal odds: every draft has 3 strictly unique card_ids!
 	data = SimWorld.load_default_data()

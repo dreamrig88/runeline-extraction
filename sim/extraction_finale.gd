@@ -19,8 +19,8 @@ static func start(world: RefCounted, events: Array) -> void:
 		if item != null and item.kind == "RELIC":
 			world.extraction_load += 1
 	world._start_wave(events)
-	world._speed_bonus += rules.extraction_speed_bonus_milli + mini(
-		rules.extraction_load_cap_milli, world.extraction_load * rules.extraction_load_step_milli)
+	world._speed_bonus = mini(rules.max_enemy_speed_bonus_milli, world._speed_bonus + rules.extraction_speed_bonus_milli + mini(
+		rules.extraction_load_cap_milli, world.extraction_load * rules.extraction_load_step_milli))
 	events.append(world._event("EVT_EXTRACTION_STARTED", {
 		"duration_ticks": rules.extraction_duration_ticks, "load": world.extraction_load}))
 
@@ -36,7 +36,8 @@ static func groups(world: RefCounted, spawns: Array) -> Array:
 		pool.append(spawns[0].enemy_id)
 	var schedule := []
 	var intervals: Array = world._rules.extraction_interval_ticks
-	var segment: int = world._rules.extraction_duration_ticks / intervals.size()
+	var window := mini(260, world._rules.extraction_duration_ticks)
+	var segment: int = window / intervals.size()
 	for i in intervals.size():
 		var interval: int = intervals[i]
 		schedule.append({"start_tick": 1 + i * segment, "enemy_id": pool[i % pool.size()],

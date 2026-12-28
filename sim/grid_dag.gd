@@ -48,13 +48,32 @@ func relic_value(grid: Array, cell: int, stacks: int) -> int:
 	return value
 
 
+func is_relic_escorted(grid: Array, cell: int, active_cells: Array) -> bool:
+	if cell in active_cells:
+		return true
+	for dest in _neighbors[cell]:
+		if dest not in active_cells:
+			continue
+		var peer = grid[dest]
+		if peer != null and peer.kind == "MODULE" and _modules[peer.template_id].dag_tier in [0, 1]:
+			return true
+	return false
+
+
 func prd_coefficient(rate: int) -> int:
-	var coefficient := maxi(1, rate * _rules.prd_crit_c_table_milli[0].c_milli / _rules.prd_crit_c_table_milli[0].nominal_milli)
-	for row in _rules.prd_crit_c_table_milli:
-		if rate < row.nominal_milli:
-			break
-		coefficient = row.c_milli
-	return coefficient
+	var table: Array = _rules.prd_crit_c_table_milli
+	if rate <= 0:
+		return 1
+	var first: Dictionary = table[0]
+	if rate <= first.nominal_milli:
+		return maxi(1, rate * first.c_milli / first.nominal_milli)
+	for i in range(1, table.size()):
+		var hi: Dictionary = table[i]
+		if rate <= hi.nominal_milli:
+			var lo: Dictionary = table[i - 1]
+			var span: int = hi.nominal_milli - lo.nominal_milli
+			return maxi(1, lo.c_milli + (hi.c_milli - lo.c_milli) * (rate - lo.nominal_milli) / span)
+	return table.back().c_milli
 
 
 func _turret(grid: Array, cell: int, spec: Dictionary, meta_bonus: int, buffs: Array, preview_only: bool) -> Dictionary:
@@ -88,14 +107,15 @@ func _turret(grid: Array, cell: int, spec: Dictionary, meta_bonus: int, buffs: A
 	var d1: int = spec.base_damage * (SCALE + meta_bonus) / SCALE
 	var mult := SCALE + damage_bonus
 	var d2 := d1 * maxi(_rules.min_dmg_mult_milli, mult) / SCALE
-	var interval := maxi(_rules.min_attack_interval_ticks,
-		spec.base_interval_ticks * SCALE / (SCALE + haste))
+	var interval_milli := maxi(_rules.min_attack_interval_ticks * SCALE,
+		spec.base_interval_ticks * SCALE * SCALE / (SCALE + haste))
+	var interval := (interval_milli + SCALE - 1) / SCALE
 	var expected: int = d2 * (SCALE + crit * crit_damage / SCALE)
-	var dps: int = expected * _rules.tick_hz / interval
+	var dps: int = expected * _rules.tick_hz * SCALE / interval_milli
 	if preview_only:
 		return {"dps": dps, "splash": spec.splash_targets}
 	return {
-		"cell": cell, "module_id": spec.id, "d2": d2, "interval": interval,
+		"cell": cell, "module_id": spec.id, "d2": d2, "interval": interval, "interval_milli": interval_milli,
 		"d1": d1, "mult": mult, "crit_damage": crit_damage, "target_mode": spec.target_mode,
 		"armor_pen_milli": mini(_rules.max_armor_pen_milli, pen),
 		"slow_milli": mini(_rules.max_slow_milli, slow), "slow_ticks": duration,

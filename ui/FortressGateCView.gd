@@ -4,6 +4,7 @@ extends RefCounted
 const RIG: JSON = preload("res://assets/art/fortress_c/gate_c_rig.json")
 const GATE := preload("res://assets/art/fortress_c/gate_c_normal.png")
 const STEAM := preload("res://assets/art/fortress_c/gate_c_vapour.png")
+const SHADOW := preload("res://assets/art/fortress_c/gate_c_shadow.png")
 const LIGHT := preload("res://assets/art/fortress_c/gate_c_light.png")
 const HEAVY := preload("res://assets/art/fortress_c/gate_c_heavy.png")
 const ALARM := preload("res://assets/art/fortress_c/gate_c_alarm.png")
@@ -56,36 +57,63 @@ static func follow_shots(vfx: CombatVfxSystem, sz: Vector2, angles: PackedFloat3
 			var slot: int = chain.mount
 			chain.pts[0] = tip(sz, slot, angles[slot], recoils[slot], chain.bore)
 
+static var _plume_cache_ready := false
+static var _plume_left: Texture2D
+static var _plume_right: Texture2D
+
+static func _ensure_plumes() -> void:
+	if _plume_cache_ready:
+		return
+	_plume_cache_ready = true
+	var img := STEAM.get_image()
+	if img == null or img.is_empty():
+		return
+	var w := img.get_width()
+	var h := img.get_height()
+	var li := img.duplicate() as Image
+	var ri := img.duplicate() as Image
+	for y in h:
+		# Follow the diagonal gap between left (lip x~197, y=42.7/535) and right (lip x~272, y=50.0/535) plumes.
+		var seam_x := lerpf(198.0, 212.0, clampf((float(y) - 60.0) / 70.0, 0.0, 1.0)) * (float(w) / 540.0)
+		for x in w:
+			var w_r := smoothstep(seam_x - 8.0, seam_x + 8.0, float(x))
+			var c := img.get_pixel(x, y)
+			li.set_pixel(x, y, Color(c.r, c.g, c.b, c.a * (1.0 - w_r)))
+			ri.set_pixel(x, y, Color(c.r, c.g, c.b, c.a * w_r))
+	_plume_left = ImageTexture.create_from_image(li)
+	_plume_right = ImageTexture.create_from_image(ri)
+
 static func _ground(c: Control, sc: float, face: float) -> void:
-	# Ink fades along the road, underneath all actors and their plates.
-	var foot := Vector2(face + 34.0 * sc, c.size.y * 0.914)
-	var back := Vector2(-22.0 * sc, -c.size.y * 0.072)
-	var cast := Vector2(120.0 * sc, -c.size.y * 0.036)
-	var start := foot - Vector2(48.0 * sc, 0)
-	var ink := ThemeFactory.COL_INK
-	c.draw_polygon(PackedVector2Array([start, foot + cast, foot + back + cast, start + back]),
-		PackedColorArray([Color(ink, 0.43), Color(ink, 0), Color(ink, 0), Color(ink, 0.26)]))
-	for row in 7:
-		var origin := foot + back * ((row + 0.5) / 7.0)
-		for i in 21:
-			var u := (i + 0.5 * (row % 2)) / 21.0
-			c.draw_circle(origin + cast * u, (1.55 - u) * sc, Color(ink, 0.47 * (1.0 - u)))
+	# Textured soft oblique cast shadow from Blender (replaces 147 CPU draw_circle calls).
+	var sh_rect := Rect2(face - 22.0 * sc, c.size.y * 0.84, 186.0 * sc, c.size.y * 0.145)
+	c.draw_texture_rect(SHADOW, sh_rect, false, Color.WHITE)
+
+static func _draw_plume(c: Control, tex: Texture2D, box: Rect2, shake: Vector2, lip_ref_y: float, phase: float, freq_d: float, freq_l: float, alpha_base: float) -> void:
+	var lip_local := maxf(12.0, box.size.y * (lip_ref_y / 535.0))
+	var pivot_y := box.position.y + lip_local
+	var drift := (0.024 * sin(freq_d * phase) + 0.011 * sin((freq_d * 1.57) * phase + 0.9)) * box.size.x
+	var lift := 1.0 + 0.068 * sin(freq_l * phase + 0.45)
+	# box.position.y-safe shear transform anchored at exact nozzle lip y = box.position.y + lip_local.
+	var x_axis := Vector2.RIGHT
+	var y_axis := Vector2(-drift / lip_local, lift)
+	var origin := shake + Vector2(drift, pivot_y * (1.0 - lift)) + Vector2(drift * (box.position.y / lip_local), 0.0)
+	c.draw_set_transform_matrix(Transform2D(x_axis, y_axis, origin))
+	c.draw_texture_rect(tex, box, false, Color(Color.WHITE, alpha_base + 0.11 * sin(2.1 * phase)))
 
 static func _steam(c: Control, box: Rect2, s: Dictionary) -> void:
 	if s.reduced_motion:
 		c.draw_texture_rect(STEAM, box, false, Color(Color.WHITE, 0.8))
 		return
-	# The two plumes share one continuous alpha matte. Pin the chimney lips
-	# while the upper plume drifts, so there is no seam along their overlap.
+	_ensure_plumes()
 	var t: float = s.anim_time
-	var lip := box.size.y * (47.0 / 535.0)
-	var drift := (0.025 * sin(1.38 * t) + 0.012 * sin(2.17 * t + 0.9)) * box.size.x
-	var lift := 1.0 + 0.065 * sin(1.71 * t + 0.45)
-	var tr := Transform2D(Vector2.RIGHT, Vector2(-drift / lip, lift), Vector2(drift, lip * (1.0 - lift)))
-	tr.origin += Vector2(s.current_shake)
-	c.draw_set_transform_matrix(tr)
-	c.draw_texture_rect(STEAM, box, false, Color(Color.WHITE, 0.8 + 0.11 * sin(2.1 * t)))
-	c.draw_set_transform(s.current_shake, 0.0)
+	var shake := Vector2(s.current_shake)
+	if _plume_left != null and _plume_right != null:
+		# Independent dual-nozzle staggered sway at exact measured lips (42.7 vs 50.0 ref px).
+		_draw_plume(c, _plume_left, box, shake, 42.7, t, 1.38, 1.71, 0.80)
+		_draw_plume(c, _plume_right, box, shake, 50.0, t + 1.85, 1.24, 1.58, 0.78)
+	else:
+		_draw_plume(c, STEAM, box, shake, 47.0, t, 1.38, 1.71, 0.80)
+	c.draw_set_transform(shake, 0.0)
 
 static func draw(c: Control, s: Dictionary) -> void:
 	var sc := gate_scale(c.size)

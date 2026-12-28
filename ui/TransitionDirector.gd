@@ -25,6 +25,12 @@ var _busy := false
 var _preview_mode := false
 var _midpoint_called := false
 var _midpoint: Callable = Callable()
+var reduced_motion := false
+static var global_reduced_motion := false
+var _fade_tw: Tween
+
+func _is_reduced() -> bool:
+	return reduced_motion or global_reduced_motion
 
 var portal_mode := 0.0:
 	set(v):
@@ -175,7 +181,7 @@ func blocks_tutorial() -> bool:
 	return _busy and not (_dive != null and _dive.staging)
 
 func try_dive(on_midpoint: Callable, panels: Array[Control]) -> bool:
-	if _busy or not is_inside_tree() or not DIVE_SHOT.supported(size):
+	if _busy or _is_reduced() or not is_inside_tree() or not DIVE_SHOT.supported(size):
 		return false
 	var shot := DIVE_SHOT.new()
 	if not shot.prepare():
@@ -218,17 +224,22 @@ func _play_timeline(anim_name: StringName, mode_val: float, on_midpoint: Callabl
 		return
 	if _busy:
 		return
-	_busy = true
-	_preview_mode = false
-	_midpoint_called = false
-	_midpoint = on_midpoint
+	_busy = true; _preview_mode = false; _midpoint_called = false; _midpoint = on_midpoint
+	_reset_portal_uniforms(); _anim.stop()
+	mouse_filter = MOUSE_FILTER_STOP; show()
+	if _is_reduced():
+		# <=0.12s opacity crossfade, skipping spinning hex portal & blur zoom.
+		portal_mode = 1.0
+		if _fade_tw != null and _fade_tw.is_valid(): _fade_tw.kill()
+		_fade_tw = create_tween()
+		_fade_tw.tween_property(self, "portal_veil", 0.92, 0.06)
+		_fade_tw.tween_callback(_fire_midpoint)
+		_fade_tw.tween_property(self, "portal_veil", 0.0, 0.06)
+		_fade_tw.tween_callback(func() -> void: _on_animation_finished(&"reduced_fade"))
+		return
 	portal_mode = mode_val
-	_reset_portal_uniforms()
-	_anim.stop()
 	_anim.assigned_animation = anim_name
 	_anim.seek(0.0, true, true)
-	mouse_filter = MOUSE_FILTER_STOP
-	show()
 	_anim.play(anim_name)
 
 func _reset_portal_uniforms() -> void:
@@ -295,7 +306,7 @@ static func set_modal_open(
 	if overlay == null:
 		return
 	var was_open := bool(overlay.get_meta(&"_td_open")) if overlay.has_meta(&"_td_open") else overlay.visible
-	var fast := instant or DisplayServer.get_name() == "headless" or not overlay.is_inside_tree()
+	var fast := instant or global_reduced_motion or DisplayServer.get_name() == "headless" or not overlay.is_inside_tree()
 
 	# Check idempotency BEFORE cancelling any active tween to prevent mid-animation freezes.
 	if not fast:

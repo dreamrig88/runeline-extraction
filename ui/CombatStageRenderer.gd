@@ -2,6 +2,8 @@ class_name CombatStageRenderer
 extends RefCounted
 ## Stateless Risograph backdrop, engraving, concrete causeway, Fortress Gate, and Sci-Fi laser turret renderer (M1-5).
 
+const RIFT_ANCHOR := preload("res://assets/art/fortress_c/rift_anchor.png")
+
 static func stage_scale(sz: Vector2) -> float:
 	return clampf(minf(sz.x / 750.0, sz.y / 535.0), 0.56, 1.0)
 
@@ -16,20 +18,22 @@ static func draw_meter(canvas: Control, track: Rect2, ratio: float, trail: float
 		canvas.draw_rect(Rect2(x, track.position.y, 1, track.size.y), Color(ThemeFactory.COL_INK, 0.7))
 		canvas.draw_rect(Rect2(x + 1, track.position.y, 1, 2), Color.WHITE)
 
-static func draw_sky(canvas: Control, plate: Texture2D, horizon: float, sky_frac: float, anim_time: float) -> void:
+static func draw_sky(canvas: Control, plate: Texture2D, horizon: float, sky_frac: float, anim_time: float, reduced_motion: bool = false) -> void:
 	var sz := canvas.size
+	var t := 0.0 if reduced_motion else anim_time
 	canvas.draw_rect(Rect2(Vector2.ZERO, sz).grow(6), ThemeFactory.COL_PAPER)
 	if plate:
-		var x := -14.0 + 7.0 * sin(anim_time * 0.23)
-		var y := -10.0 + 3.0 * cos(anim_time * 0.31)
+		var x := -14.0 + 7.0 * sin(t * 0.23)
+		var y := -10.0 + 3.0 * cos(t * 0.31)
 		var src := Rect2(0, 0, plate.get_width(), plate.get_height() * sky_frac)
 		canvas.draw_texture_rect_region(plate, Rect2(x, y, sz.x + 28, horizon - y), src)
 
-static func draw_engraving(canvas: Control, horizon: float, anim_time: float) -> void:
+static func draw_engraving(canvas: Control, horizon: float, anim_time: float, reduced_motion: bool = false) -> void:
 	var sz := canvas.size
-	var center := Vector2(sz.x * 0.44 + cos(anim_time * 0.16) * 18, horizon * 0.54 + sin(anim_time * 0.23) * 6)
+	var t := 0.0 if reduced_motion else anim_time
+	var center := Vector2(sz.x * 0.44 + cos(t * 0.16) * 18, horizon * 0.54 + sin(t * 0.23) * 6)
 	var radius := minf(horizon * 0.39, sz.x * 0.20)
-	var angle := anim_time * 0.085
+	var angle := t * 0.085
 	var copper := Color("968e80", 0.35)
 	var orbit_ink := Color(ThemeFactory.COL_INK_SOFT, 0.30)
 	for scale_factor: float in [0.68, 0.95, 1.0]:
@@ -43,7 +47,7 @@ static func draw_engraving(canvas: Control, horizon: float, anim_time: float) ->
 		var tip := center + radial * radius
 		canvas.draw_line(tip, tip - radial * (9 if i % 4 == 0 else 3), copper, 1)
 	for band in 2:
-		var drift := sin(anim_time * 0.28 + band * PI) * 24
+		var drift := sin(t * 0.28 + band * PI) * 24
 		var origin := Vector2(sz.x * (0.10 + 0.45 * band) + drift, horizon * (0.74 - 0.48 * band))
 		for row in 5:
 			for column in 24:
@@ -77,23 +81,65 @@ static func draw_causeway(canvas: Control, plate: Texture2D, horizon: float, sky
 		var x := lerpf(42, limit - 72, i / 24.0)
 		canvas.draw_line(Vector2(x, baseline), Vector2(x, baseline - (7 if i % 6 == 0 else 3)), Color(ThemeFactory.COL_INK, 0.5))
 
-	# Wash only the engraved middle ground, leaving the gate and actors at full contrast.
-	var sky := Color(ThemeFactory.COL_PAPER_CARD, 0.16)
-	var ground := Color(ThemeFactory.COL_PAPER_CARD, 0.24)
+	# Cool low-lying atmospheric mist gradient concentrated along the horizon band
+	# (never alters SHA-256-locked bg_*.png; keeps foreground actors & shadows high-contrast).
+	var mist_core := Color("cdd8e8", 0.46)
+	var mist_top := Color("d6e0ee", 0.0)
+	var mist_bot := Color("c4d0e2", 0.0)
 	canvas.draw_polygon(PackedVector2Array([
-		Vector2(-10, -10), Vector2(sz.x + 10, -10), sz + Vector2(10, 10), Vector2(-10, sz.y + 10)
-	]), PackedColorArray([sky, sky, ground, ground]))
+		Vector2(-10, horizon - 52), Vector2(sz.x + 10, horizon - 52),
+		Vector2(sz.x + 10, horizon + 4), Vector2(-10, horizon + 4),
+	]), PackedColorArray([mist_top, mist_top, mist_core, mist_core]))
+	canvas.draw_polygon(PackedVector2Array([
+		Vector2(-10, horizon + 4), Vector2(sz.x + 10, horizon + 4),
+		Vector2(sz.x + 10, minf(sz.y + 6, horizon + 68)), Vector2(-10, minf(sz.y + 6, horizon + 68)),
+	]), PackedColorArray([mist_core, mist_core, mist_bot, mist_bot]))
 
-static func draw_rift_portal(canvas: Control, spawn_x_ratio: float, anim_time: float) -> void:
+static func draw_rift_portal(canvas: Control, spawn_x_ratio: float, anim_time: float, reduced_motion: bool = false, horizon_y: float = -1.0) -> void:
 	var sz := canvas.size
 	var sc := stage_scale(sz)
+	var t := 0.0 if reduced_motion else anim_time
 	var px := sz.x * spawn_x_ratio
-	var py := sz.y * 0.65
-	var pulse := 0.78 + 0.22 * sin(anim_time * 2.4)
-	canvas.draw_line(Vector2(px, sz.y * 0.10), Vector2(px, sz.y * 0.94), CombatVfxSystem.THREAT * Color(1, 1, 1, 0.45), 1.5)
-	canvas.draw_arc(Vector2(px, py), 46.0 * sc, PI * 0.55, PI * 1.45, 24, CombatVfxSystem.THREAT * Color(1, 1, 1, 0.72 * pulse), 2.0)
-	canvas.draw_arc(Vector2(px, py), 30.0 * sc, PI * 0.58, PI * 1.42, 20, ThemeFactory.COL_INK * Color(1, 1, 1, 0.78), 1.5)
-	CombatVfxSystem.draw_cross_flare(canvas, Vector2(px, py), 18.0 * sc * pulse, 24.0 * sc * pulse, CombatVfxSystem.THREAT)
+	var floor_y := sz.y * 0.84 if horizon_y < 0.0 else clampf(horizon_y + (sz.y - horizon_y) * 0.48, horizon_y + 10.0, sz.y - 14.0)
+	var pulse := 0.84 if reduced_motion else (0.78 + 0.22 * sin(t * 2.4))
+	# Grounded perspective rift ellipse along floor band
+	canvas.draw_set_transform(Vector2(px - 6.0 * sc, floor_y), 0.0, Vector2(1.0, 0.26))
+	canvas.draw_circle(Vector2.ZERO, 44.0 * sc, Color(ThemeFactory.COL_INK, 0.34))
+	canvas.draw_circle(Vector2.ZERO, 30.0 * sc, Color(CombatVfxSystem.THREAT, 0.24 * pulse))
+	canvas.draw_arc(Vector2.ZERO, 36.0 * sc, 0.0, TAU, 28, Color(CombatVfxSystem.THREAT, 0.65 * pulse), 2.2)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Gate-C-matched right-edge industrial abyss rift pylon (160x512 RGBA)
+	var pylon_h := minf(sz.y * 0.96, 512.0 * sc * 1.05)
+	var pylon_w := pylon_h * (160.0 / 512.0)
+	var pylon_x := minf(sz.x - pylon_w * 0.58, px - pylon_w * 0.14)
+	var pylon_rect := Rect2(pylon_x, sz.y - pylon_h, pylon_w, pylon_h)
+	canvas.draw_texture_rect(RIFT_ANCHOR, pylon_rect, false)
+	# Subtle abyssal fissure glow line & spark flare aligned to pylon emitter channel
+	var seam_x := pylon_x + pylon_w * 0.41
+	var py := pylon_rect.position.y + pylon_h * 0.52
+	canvas.draw_line(Vector2(seam_x, pylon_rect.position.y + pylon_h * 0.18), Vector2(seam_x, pylon_rect.end.y - pylon_h * 0.18), Color(CombatVfxSystem.THREAT, 0.32 * pulse), 3.2 * sc, true)
+	CombatVfxSystem.draw_cross_flare(canvas, Vector2(seam_x, py), 14.0 * sc * pulse, 20.0 * sc * pulse, Color(CombatVfxSystem.THREAT, 0.85 * pulse))
+
+static func draw_frost_band(canvas: Control, xa: float, xb: float, sz: Vector2, anim_time: float, preview: bool, rl: bool, reduced_motion: bool) -> void:
+	var rect := Rect2(minf(xa, xb), sz.y * 0.28, maxf(16.0, absf(xb - xa)), sz.y * 0.62)
+	var col := Color("ff6556") if (preview and rl) else CombatVfxSystem.FROST
+	canvas.draw_rect(rect, Color(col, 0.14 if preview else 0.19))
+	canvas.draw_line(rect.position, Vector2(rect.end.x, rect.position.y), Color(col, 0.85), 1.6)
+	canvas.draw_line(Vector2(rect.position.x, rect.end.y), rect.end, Color(col, 0.85), 1.6)
+	var step := maxf(18.0, rect.size.x * 0.14)
+	var x := rect.position.x + (0.0 if reduced_motion else fposmod(anim_time * 22.0, step))
+	while x < rect.end.x:
+		canvas.draw_line(Vector2(x, rect.position.y), Vector2(maxf(rect.position.x, x - 14.0), rect.end.y), Color(col, 0.22), 1.0)
+		x += step
+
+static func draw_reticle(plates: Control, font: Font, pos: Vector2, tag: String, col: Color, r: float, anim_time: float, reduced_motion: bool) -> void:
+	var box := Rect2(pos - Vector2.ONE * r, Vector2.ONE * r * 2.0)
+	GridJuiceLayer.draw_corner_brackets(plates, box, maxf(7.0, r * 0.34), col, 2.2)
+	var rot := 0.0 if reduced_motion else anim_time * 1.6
+	plates.draw_arc(pos, r * 0.72, rot, rot + TAU * 0.75, 24, Color(col, 0.78), 1.4, true)
+	var stamp := Rect2(pos.x - 11.0, box.end.y + 3.0, 22.0, 16.0)
+	plates.draw_rect(stamp, col)
+	plates.draw_string(font, stamp.position + Vector2(0.0, 12.0), tag, HORIZONTAL_ALIGNMENT_CENTER, 22.0, 11, Color.WHITE)
 
 static func draw_fortress_gate(canvas: Control, s: Dictionary) -> void:
 	FortressGateCView.draw(canvas, s)

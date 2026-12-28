@@ -21,12 +21,12 @@
     },
     {
       "id": 200003, "code": "BLOOD_ALTAR_CORE", "name": "血祭魔炉", "role": "TIER_0_SOURCE", "dag_tier": 0, "domain": "cs",
-      "offer_weight": 9, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 8, "enemy_speed_bonus_milli": 0,
-      "aura_dmg_bonus_milli": 350, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
+      "offer_weight": 9, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 4, "enemy_speed_bonus_milli": 0,
+      "aura_dmg_bonus_milli": 500, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
       "base_damage": 0, "base_interval_ticks": 0, "base_crit_rate_milli": 0, "base_armor_pen_milli": 0,
       "splash_targets": 0, "target_mode": "FRONT", "slow_milli": 0, "slow_ticks": 0, "kill_ramp_dmg_milli": 0, "kill_ramp_max_stacks": 0,
-      "desc": "【献祭产源】激活四邻并赋予相邻炮台 +35% 巨额增伤；代价：每波开战献祭城墙 8 HP（最低留 1 HP）。"
+      "desc": "【献祭产源】激活四邻并赋予相邻炮台 +50% 巨额增伤；代价：每波开战献祭城墙 4 HP（最低留 1 HP）。"
     },
     {
       "id": 200101, "code": "RESONANCE_PRISM", "name": "聚灵棱镜", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
@@ -40,11 +40,11 @@
     {
       "id": 200102, "code": "GALE_TUNER", "name": "疾风调谐器", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
       "offer_weight": 20, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
-      "aura_dmg_bonus_milli": 0, "aura_haste_milli": 300, "aura_crit_rate_milli": 150, "aura_crit_dmg_milli": 0,
+      "aura_dmg_bonus_milli": 0, "aura_haste_milli": 240, "aura_crit_rate_milli": 120, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
       "base_damage": 0, "base_interval_ticks": 0, "base_crit_rate_milli": 0, "base_armor_pen_milli": 0,
       "splash_targets": 0, "target_mode": "FRONT", "slow_milli": 0, "slow_ticks": 0, "kill_ramp_dmg_milli": 0, "kill_ramp_max_stacks": 0,
-      "desc": "【催化】通电后激活四邻炮台并赋予 +30% 急速与 +15% 暴击率。"
+      "desc": "【催化】通电后激活四邻炮台并赋予 +24% 急速与 +12% 暴击率。"
     },
     {
       "id": 200103, "code": "ALCHEMY_CRUCIBLE", "name": "炼金坩埚", "role": "TIER_1_REFINER", "dag_tier": 1, "domain": "cs",
@@ -67,11 +67,11 @@
     {
       "id": 200105, "code": "CRIT_RESONATOR", "name": "暴伤共鸣核", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
       "offer_weight": 15, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
-      "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 100, "aura_crit_dmg_milli": 600,
+      "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 200, "aura_crit_dmg_milli": 800,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
       "base_damage": 0, "base_interval_ticks": 0, "base_crit_rate_milli": 0, "base_armor_pen_milli": 0,
       "splash_targets": 0, "target_mode": "FRONT", "slow_milli": 0, "slow_ticks": 0, "kill_ramp_dmg_milli": 0, "kill_ramp_max_stacks": 0,
-      "desc": "【暴击催化】赋予四邻炮台 +10% 暴击率与 +60% 暴击伤害加成，与疾风调谐器绝配。"
+      "desc": "【暴击催化】赋予四邻炮台 +20% 暴击率与 +80% 暴击伤害加成，与疾风调谐器绝配。"
     },
     {
       "id": 200106, "code": "FROST_STASIS_LENS", "name": "霜纹凝滞仪", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
@@ -141,9 +141,9 @@
       "offer_weight": 13, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
-      "base_damage": 26, "base_interval_ticks": 18, "base_crit_rate_milli": 60, "base_armor_pen_milli": 100,
-      "splash_targets": 3, "target_mode": "FRONT", "slow_milli": 0, "slow_ticks": 0, "kill_ramp_dmg_milli": 40, "kill_ramp_max_stacks": 20,
-      "desc": "【成长重炮】轰击 3 敌；单波内每击杀 1 敌自身永久 +4% 伤害（上限 +80%），越打越狂暴。"
+      "base_damage": 34, "base_interval_ticks": 18, "base_crit_rate_milli": 60, "base_armor_pen_milli": 100,
+      "splash_targets": 3, "target_mode": "FRONT", "slow_milli": 0, "slow_ticks": 0, "kill_ramp_dmg_milli": 50, "kill_ramp_max_stacks": 20,
+      "desc": "【成长重炮】轰击 3 敌；单波内每击杀 1 敌自身永久 +5% 伤害（上限 +100%），越打越狂暴。"
     }
   ]
 }

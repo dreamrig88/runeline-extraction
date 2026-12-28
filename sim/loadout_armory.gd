@@ -317,7 +317,7 @@ func settle_run(world: RefCounted, outcome: String, relic_payout: int, events: A
 			row.insured = c.insured
 			row.consumed = c.consumed
 			lost.append(row)
-			if c.insured:
+			if c.insured and not c.consumed:
 				var refund := _milli(c.price, "insurance_refund_milli")
 				refund_total += refund
 				var r_row := _settlement_base(c)

@@ -9,6 +9,7 @@ const M4_DATA := "2.1.0"
 const Finale := preload("res://sim/extraction_finale.gd")
 const SaveValidation := preload("res://sim/save_validation.gd")
 const CardCombat := preload("res://sim/card_combat.gd")
+const BossPhases := preload("res://sim/boss_phases.gd")
 const OVERLOAD := "CMD_TRIGGER_OVERLOAD"
 const PLAY_CARD := "CMD_PLAY_CARD"
 const DRAFT_OPEN := "CMD_DRAFT_OPEN"
@@ -438,7 +439,7 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 
 func _grant(kind: String, id: int, loadout_uid := 0, loadout_insured := false) -> void:
 	bench.append({"instance_id": _next_instance_id, "kind": kind, "template_id": id,
-		"refine_stacks": 0, "insured": false, "cooldown": 0, "prd_miss_count": 0,
+		"refine_stacks": 0, "insured": false, "cooldown": 0, "cooldown_milli": 0, "prd_miss_count": 0,
 		"cracked": false, "wave_kill_stacks": 0, "loadout_uid": loadout_uid, "loadout_insured": loadout_insured})
 	if kind == "RELIC":
 		bench.back().merge({"acquired_wave": completed_waves, "escort_waves": 0, "peak_refine": 0})
@@ -533,26 +534,29 @@ func _start_wave(events: Array) -> void:
 	_transition("COMBAT", events)
 	for item in bench:
 		item.wave_kill_stacks = 0
+	var healers := []
 	for cell in grid.size():
 		var item = grid[cell]
 		if item == null:
 			continue
 		item.cooldown = 0
+		item.cooldown_milli = 0
 		item.prd_miss_count = 0
 		item.wave_kill_stacks = 0
 		if item.kind == "RELIC":
 			var relic: Dictionary = _relics[item.template_id]
 			_hp_bonus += relic.enemy_hp_bonus_milli
 			if not extraction_active and relic.start_wave_wall_heal > 0:
-				var heal := mini(_rules.wall_max_hp - wall_hp, relic.start_wave_wall_heal)
-				wall_hp += heal
-				events.append(_event("EVT_WALL_HEALED", {"amount": heal, "wall_hp": wall_hp,
-					"wall_max_hp": _rules.wall_max_hp}))
+				healers.append(relic.start_wave_wall_heal)
 		elif cell in metrics.active_cells:
 			var spec: Dictionary = _modules[item.template_id]
 			if not extraction_active:
 				wall_hp = maxi(1, wall_hp - spec.start_wave_wall_cost)
 			_speed_bonus = mini(_rules.max_enemy_speed_bonus_milli, _speed_bonus + spec.enemy_speed_bonus_milli)
+	for amount in healers:
+		var heal := mini(_rules.wall_max_hp - wall_hp, amount)
+		wall_hp += heal
+		events.append(_event("EVT_WALL_HEALED", {"amount": heal, "wall_hp": wall_hp, "wall_max_hp": _rules.wall_max_hp}))
 	_spawned.clear()
 	_remaining = 0
 	_groups = _waves[mini(wave, _rules.campaign_waves)].spawns
@@ -642,10 +646,14 @@ func _tick(events: Array) -> void:
 		_spawn_due(events)
 	for gun in _turrets:
 		var item: Dictionary = grid[gun.cell]
-		if item.cooldown > 0:
-			item.cooldown -= 1
-		if item.cooldown == 0 and not enemies.is_empty():
+		if item.cooldown_milli > 0:
+			item.cooldown_milli -= SCALE
+		if item.cooldown_milli <= 0 and not enemies.is_empty():
 			_fire(gun, item, events)
+		elif item.cooldown_milli < 0:
+			item.cooldown_milli = 0
+		item.cooldown = maxi(0, (item.cooldown_milli + SCALE - 1) / SCALE)
+	BossPhases.tick_enemies(self)
 	# Maintain uid order independently of temporary target selection.
 	cards.apply_zones(self)
 	var leaked := false
@@ -685,8 +693,9 @@ func _tick(events: Array) -> void:
 
 func _win_wave(events: Array) -> void:
 	completed_waves += 1
-	for item in grid:
-		if item != null and item.kind == "RELIC":
+	for cell in grid.size():
+		var item = grid[cell]
+		if item != null and item.kind == "RELIC" and (_journal.size() < _legacy_commands or _dag.is_relic_escorted(grid, cell, metrics.active_cells)):
 			item.escort_waves += 1
 	# Pass 2 emitted these links in refiner cell order, then U/R/D/L.
 	var changed := false
@@ -859,7 +868,7 @@ func compute_state_hash(legacy := false, m4 := false, m5 := false, m6 := false, 
 	if not legacy and not m4 and not m5:
 		canonical += cards.hash_tail(use_m6)
 	if not legacy and not m4 and not m5 and not use_m6 and not m7 and _rules.data_version == VERSION and not armory._rules.is_empty():
-		canonical += armory.hash_tail()
+		canonical += armory.hash_tail() + BossPhases.hash_tail_ext(self)
 	return _fnv1a64(canonical)
 
 

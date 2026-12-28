@@ -17,23 +17,23 @@
       "id": 401001, "wave_index": 1, "name": "第一层 · 雾蚀外廊", "bg_theme": "corridor",
       "drop_relic_id": 300001, "drop_relic_pool": [300001, 300005, 300007], "drop_relic_count": 2,
       "spawns": [
-        { "enemy_id": 400001, "start_tick": 10, "count": 12, "interval_ticks": 26 },
-        { "enemy_id": 400002, "start_tick": 220, "count": 1, "interval_ticks": 1 }
+        { "enemy_id": 400001, "start_tick": 10, "count": 15, "interval_ticks": 20 },
+        { "enemy_id": 400002, "start_tick": 170, "count": 2, "interval_ticks": 130 }
       ]
     },
     {
       "id": 401002, "wave_index": 2, "name": "第二层 · 铜俑回廊", "bg_theme": "corridor",
       "drop_relic_id": 300001, "drop_relic_pool": [300001, 300002, 300005, 300007], "drop_relic_count": 2,
       "spawns": [
-        { "enemy_id": 400003, "start_tick": 10, "count": 16, "interval_ticks": 22 },
-        { "enemy_id": 400004, "start_tick": 160, "count": 2, "interval_ticks": 160 }
+        { "enemy_id": 400003, "start_tick": 10, "count": 14, "interval_ticks": 22 },
+        { "enemy_id": 400004, "start_tick": 220, "count": 1, "interval_ticks": 1 }
       ]
     },
     {
       "id": 401003, "wave_index": 3, "name": "第三层 · 瘴影门廊", "bg_theme": "corridor",
       "drop_relic_id": 300003, "drop_relic_pool": [300001, 300002, 300003, 300007], "drop_relic_count": 2,
       "spawns": [
-        { "enemy_id": 400005, "start_tick": 10, "count": 16, "interval_ticks": 20 },
+        { "enemy_id": 400005, "start_tick": 10, "count": 14, "interval_ticks": 20 },
         { "enemy_id": 400006, "start_tick": 230, "count": 1, "interval_ticks": 1 }
       ]
     },
@@ -49,7 +49,7 @@
       "id": 401005, "wave_index": 5, "name": "第五层 · 炼炉巨像坛（中枢Boss）", "bg_theme": "furnace",
       "drop_relic_id": 300008, "drop_relic_pool": [300008, 300006, 300003], "drop_relic_count": 2,
       "spawns": [
-        { "enemy_id": 400005, "start_tick": 10, "count": 20, "interval_ticks": 18 },
+        { "enemy_id": 400005, "start_tick": 10, "count": 24, "interval_ticks": 16 },
         { "enemy_id": 400008, "start_tick": 220, "count": 1, "interval_ticks": 1 }
       ]
     },
@@ -57,15 +57,15 @@
       "id": 401006, "wave_index": 6, "name": "第六层 · 赤影疾风道", "bg_theme": "furnace",
       "drop_relic_id": 300003, "drop_relic_pool": [300002, 300003, 300004, 300006, 300007], "drop_relic_count": 2,
       "spawns": [
-        { "enemy_id": 400007, "start_tick": 10, "count": 28, "interval_ticks": 13 },
-        { "enemy_id": 400006, "start_tick": 180, "count": 2, "interval_ticks": 150 }
+        { "enemy_id": 400007, "start_tick": 10, "count": 34, "interval_ticks": 11 },
+        { "enemy_id": 400006, "start_tick": 150, "count": 3, "interval_ticks": 110 }
       ]
     },
     {
       "id": 401007, "wave_index": 7, "name": "第七层 · 重骑铁壁廊", "bg_theme": "furnace",
       "drop_relic_id": 300004, "drop_relic_pool": [300002, 300003, 300004, 300006, 300007], "drop_relic_count": 2,
       "spawns": [
-        { "enemy_id": 400009, "start_tick": 10, "count": 22, "interval_ticks": 17 },
+        { "enemy_id": 400009, "start_tick": 10, "count": 18, "interval_ticks": 18 },
         { "enemy_id": 400008, "start_tick": 210, "count": 2, "interval_ticks": 160 }
       ]
     },

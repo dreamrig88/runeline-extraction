@@ -11,11 +11,16 @@ const REVEAL := preload("res://ui/DiveReveal.gdshader")
 const PASS_AT := 1.42
 const GUIDE_AT := 1.68
 const CLEAR_AT := 2.50
+const STALL_LIMIT := 0.6
 
 var _audio: Node
 var _sound := AudioStreamPlayer.new()
 var _gate := ShaderMaterial.new()
+var _last_vp := Vector2.ZERO
 var _elapsed := 0.0
+var _last_stream_pos := 0.0
+var _stall_time := 0.0
+var _stalled := false
 var _crossed := false
 var staging := false
 var _released := false
@@ -57,23 +62,39 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_gate.shader = REVEAL
+	_sync_viewport_uniform()
 	material = _gate
-	_audio = get_node("/root/AudioManager")
+	_audio = get_node_or_null("/root/AudioManager")
 	_sound.volume_db = -6.0
 	finished.connect(_release)
 	play()
-	if not bool(_audio.get(&"muted")):
+	if _audio != null and not bool(_audio.get(&"muted")):
 		_sound.play()
+
+func _sync_viewport_uniform() -> void:
+	if size.x > 1.0 and size.y > 1.0 and size != _last_vp:
+		_last_vp = size
+		_gate.set_shader_parameter(&"viewport_size", size)
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	if bool(_audio.get(&"muted")) and _sound.playing:
+	_sync_viewport_uniform()
+	if _audio != null and bool(_audio.get(&"muted")) and _sound.playing:
 		_sound.stop()
 	if _released:
-		if not _sound.playing or _elapsed > 3.2:
+		if not is_instance_valid(_sound) or not _sound.playing or _elapsed > 3.2:
 			queue_free()
 		return
 	var t := stream_position
+	if t > _last_stream_pos + 0.001:
+		_last_stream_pos = t
+		_stall_time = 0.0
+	else:
+		_stall_time += delta
+	if OS.get_name() == "Web" and _last_stream_pos <= 0.01 and _stall_time > STALL_LIMIT:
+		_stalled = true
+		_release()
+		return
 	_gate.set_shader_parameter(&"elapsed", t)
 	if t >= PASS_AT and not _crossed:
 		_crossed = true
@@ -104,8 +125,15 @@ func _release() -> void:
 	_released = true
 	while not _waiting.is_empty():
 		_show_next()
-	if stream_position < CLEAR_AT:
-		_sound.stop()
+	if _stalled or stream_position < CLEAR_AT:
+		if is_instance_valid(_sound):
+			_sound.stop()
 	hide()
 	stop()
 	released.emit()
+
+func _exit_tree() -> void:
+	if is_instance_valid(_sound):
+		_sound.stop()
+		_sound.stream = null
+	stream = null

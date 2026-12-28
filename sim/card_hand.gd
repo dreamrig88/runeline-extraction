@@ -210,9 +210,14 @@ func is_in_stasis(enemy: Dictionary) -> bool:
 func record_stasis_damage(enemy: Dictionary, dealt: int) -> void:
 	if m6_mode or dealt <= 0 or active_fx.is_empty():
 		return
+	var best_fx := {}
 	for fx in active_fx:
 		if fx.stasis_mult_milli > 0 and enemy.lane_pos_milli >= fx.lane_min_milli and enemy.lane_pos_milli <= fx.lane_max_milli:
-			fx.stasis_recorded[enemy.enemy_uid] = fx.stasis_recorded.get(enemy.enemy_uid, 0) + dealt
+			if best_fx.is_empty() or fx.stasis_mult_milli > best_fx.stasis_mult_milli or (
+					fx.stasis_mult_milli == best_fx.stasis_mult_milli and fx.fx_uid < best_fx.fx_uid):
+				best_fx = fx
+	if not best_fx.is_empty():
+		best_fx.stasis_recorded[enemy.enemy_uid] = best_fx.stasis_recorded.get(enemy.enemy_uid, 0) + dealt
 
 
 func apply_zones(world: RefCounted) -> void:

@@ -42,7 +42,8 @@ func read(bench: Array, offers: Array, rate: int, next_rate: int) -> Dictionary:
 		current += secured[cell]
 		var stacks := mini(relic.max_refine_stacks, item.refine_stacks + increments.get(cell, 0))
 		var refined := _dag.relic_value(_grid, cell, stacks)
-		following += Economy.extract(refined, item.escort_waves + 1, next_rate, _dag._rules)
+		var next_escort: int = item.escort_waves + (1 if _dag.is_relic_escorted(_grid, cell, _metrics.active_cells) else 0)
+		following += Economy.extract(refined, next_escort, next_rate, _dag._rules)
 		if item.insured:
 			# The first leak cracks every fragile piece, even when the wave ends on that tick.
 			if relic.fragile and not item.cracked:

@@ -1,5 +1,7 @@
 extends RefCounted
 ## Pure M7 combat resolution: shot_mod, turret volleys, ECHO_SPLIT, ON_KILL_PULSE, STASIS_SHATTER.
+const BossPhases := preload("res://sim/boss_phases.gd")
+const MAX_KILL_PULSE_SHAVE := 750
 
 
 static func shot_mod(cards: RefCounted, cell: int, targets: Array) -> Dictionary:
@@ -26,7 +28,7 @@ static func shot_mod(cards: RefCounted, cell: int, targets: Array) -> Dictionary
 			mod.echo_list.append({"mult": fx.echo_mult_milli, "count": fx.echo_count})
 		if fx.kill_pulse_mult > 0:
 			mod.kill_pulse_mult += fx.kill_pulse_mult
-			mod.kill_pulse_shave = mini(GridDag.SCALE, mod.kill_pulse_shave + fx.kill_pulse_shave)
+			mod.kill_pulse_shave = mini(MAX_KILL_PULSE_SHAVE, mod.kill_pulse_shave + fx.kill_pulse_shave)
 			mod.kill_pulse_radius = maxi(mod.kill_pulse_radius, fx.kill_pulse_radius)
 			mod.kill_pulse_card_id = fx.card_id
 		if fx.mark_enemy_uid > 0:
@@ -49,7 +51,8 @@ static func shot_mod(cards: RefCounted, cell: int, targets: Array) -> Dictionary
 
 
 static func _trigger_kill_pulse(world: RefCounted, gun: Dictionary, item: Dictionary, mod: Dictionary, shot_d2: int, killed: Dictionary, events: Array) -> void:
-	item.cooldown = item.cooldown * (GridDag.SCALE - mod.kill_pulse_shave) / GridDag.SCALE
+	item.cooldown_milli = item.cooldown_milli * (GridDag.SCALE - mod.kill_pulse_shave) / GridDag.SCALE
+	item.cooldown = maxi(0, (item.cooldown_milli + GridDag.SCALE - 1) / GridDag.SCALE)
 	var center: int = killed.lane_pos_milli
 	var cands := []
 	for enemy in world.enemies:
@@ -81,6 +84,8 @@ static func _trigger_kill_pulse(world: RefCounted, gun: Dictionary, item: Dictio
 			world.enemies.erase(enemy)
 			item.wave_kill_stacks = mini(gun.stack_cap, item.wave_kill_stacks + 1)
 			events.append(world._event("EVT_ENEMY_KILLED", {"enemy_uid": enemy.enemy_uid, "enemy_id": enemy.enemy_id}))
+		else:
+			BossPhases.check_enemy(world, enemy, events)
 
 
 static func _apply_volley(world: RefCounted, gun: Dictionary, item: Dictionary, mod: Dictionary,
@@ -114,7 +119,9 @@ static func _apply_volley(world: RefCounted, gun: Dictionary, item: Dictionary, 
 			item.wave_kill_stacks = mini(gun.stack_cap, item.wave_kill_stacks + 1)
 			events.append(world._event("EVT_ENEMY_KILLED", {"enemy_uid": enemy.enemy_uid, "enemy_id": enemy.enemy_id}))
 			killed.append(enemy)
-	if mod.get("kill_pulse_mult", 0) > 0:
+		elif enemy.hp > 0 and enemy in world.enemies:
+			BossPhases.check_enemy(world, enemy, events)
+	if not is_echo and mod.get("kill_pulse_mult", 0) > 0:
 		for enemy in killed:
 			_trigger_kill_pulse(world, gun, item, mod, shot_d2, enemy, events)
 
@@ -131,7 +138,10 @@ static func fire_turret(world: RefCounted, gun: Dictionary, item: Dictionary, ev
 	var crit := true if guaranteed else roll < mini(GridDag.SCALE, prd_c * (item.prd_miss_count + 1))
 	if not guaranteed:
 		item.prd_miss_count = 0 if crit else item.prd_miss_count + 1
-	item.cooldown = maxi(world._rules.min_attack_interval_ticks, gun.interval * GridDag.SCALE / (GridDag.SCALE + mod.haste))
+	var shot_iv := maxi(world._rules.min_attack_interval_ticks * GridDag.SCALE,
+		gun.interval_milli * GridDag.SCALE / (GridDag.SCALE + mod.haste))
+	item.cooldown_milli += shot_iv
+	item.cooldown = maxi(0, (item.cooldown_milli + GridDag.SCALE - 1) / GridDag.SCALE)
 	var jitter: int = world.combat_rng.next_range_int(world._rules.damage_jitter_min_milli, world._rules.damage_jitter_max_milli)
 	var d2: int = gun.d2
 	if item.wave_kill_stacks > 0:
@@ -185,3 +195,5 @@ static func detonate_stasis(world: RefCounted, fx: Dictionary, events: Array) ->
 		if enemy.hp <= 0:
 			world.enemies.erase(enemy)
 			events.append(world._event("EVT_ENEMY_KILLED", {"enemy_uid": enemy.enemy_uid, "enemy_id": enemy.enemy_id}))
+		else:
+			BossPhases.check_enemy(world, enemy, events)

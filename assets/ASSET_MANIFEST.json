@@ -145,6 +145,8 @@
       "assets/art/fortress_c/turret_rail.png",
       "assets/art/fortress_c/turret_socket.png",
       "assets/art/fortress_c/turret_twin.png",
+      "assets/art/fortress_c/gate_c_shadow.png",
+      "assets/art/fortress_c/rift_anchor.png",
       "assets/art/fortress_c/gate_c_rig.json"
     ],
     "board_c": [
@@ -156,6 +158,8 @@
       "assets/art/board_c/power_bus_port.png",
       "assets/art/board_c/power_bus_glow.png",
       "assets/art/board_c/bus_collar.png",
+      "assets/art/board_c/dock_tray_panel.png",
+      "assets/art/board_c/bench_slot_empty.png",
       "assets/art/board_c/board_rig.json"
     ],
     "windows_dive": [
@@ -189,9 +193,9 @@
       "assets/enemies/enemy_*.svg"
     ],
     "audio": [
-      "assets/audio/bgm_title_serene.mp3",
-      "assets/audio/bgm_home_scifi.mp3",
-      "assets/audio/bgm_battle_epic.mp3",
+      "assets/audio/bgm_title_serene.ogg",
+      "assets/audio/bgm_home_scifi.ogg",
+      "assets/audio/bgm_battle_epic.ogg",
       "assets/audio/sfx_*.wav"
     ],
     "shaders": [

@@ -22,11 +22,11 @@ func _exercise(check: Callable) -> bool:
 
 func test_music_and_foley_resources() -> bool:
 	return _exercise(func(audio: TestAudio) -> bool:
-		if audio._bgm.size() != 3 or audio._streams.size() != 19:
+		if audio._bgm.size() != 3 or audio._streams.size() != 27:
 			return false
 		for name in ["title_serene", "home_scifi", "battle_epic"]:
-			var path := "res://assets/audio/bgm_%s.mp3" % name
-			var stream := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamMP3
+			var path := "res://assets/audio/bgm_%s.ogg" % name
+			var stream := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamOggVorbis
 			if not stream or not stream.loop or stream.get_length() <= 0:
 				return false
 			var player := audio._bgm[name.get_slice("_", 0)]
@@ -53,7 +53,7 @@ func test_interrupted_fade_and_battle_restart() -> bool:
 		audio._process(half)
 		if audio._bgm.title.playing or audio._bgm.home.playing or not battle.playing:
 			return false
-		if intro != battle.get_stream_playback() or not is_equal_approx(battle.volume_db, -8.0):
+		if intro != battle.get_stream_playback() or not is_equal_approx(battle.volume_db, -8.5):
 			return false
 		audio.set_ambient("home")
 		audio._process(TestAudio.FADE_SECONDS)
@@ -77,7 +77,7 @@ func test_mute_resume_and_change_while_muted() -> bool:
 		audio.set_muted(true)
 		audio.set_bgm("battle")
 		audio.play_ui_click()
-		if audio._bgm.battle.playing or audio._sfx_cursor != 0:
+		if audio._bgm.battle.playing or audio._ui_cursor != 0:
 			return false
 		audio.set_muted(false)
 		if title.playing or not audio._bgm.battle.playing:
@@ -105,5 +105,5 @@ func test_input_and_cues_recover_target() -> bool:
 		title.stop()
 		audio.play_snow_transition()
 		audio.set_muted(true)
-		return title.stream_paused and not audio._transition_player.playing and not audio._sfx_players[0].playing
+		return title.stream_paused and not audio._transition_player.playing and not audio._ui_players[0].playing
 	)

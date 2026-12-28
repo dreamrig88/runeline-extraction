@@ -8,6 +8,7 @@ const FOIL_SHADER: Shader = preload("res://assets/shaders/card_foil_rarity.gdsha
 const S := preload("res://ui/DirectiveCardStyle.gd")
 
 var compact := false
+var reduced_motion := false
 var _def := {}
 var _entry := {}
 var _rarity := "WHITE"
@@ -179,7 +180,13 @@ func set_bullet_time(ratio: float, text := "") -> void:
 	_redraw_all()
 
 
-func step_fx(dt: float) -> void:
+func step_fx(dt: float, reduced := false) -> void:
+	if reduced or reduced_motion:
+		if _time != 0.0:
+			_time = 0.0
+			for m in _mats:
+				m.set_shader_parameter("u_time", 0.0)
+		return
 	_time += dt
 	for m in _mats:
 		m.set_shader_parameter("u_time", _time)

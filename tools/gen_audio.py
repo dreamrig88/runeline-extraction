@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-《灵纹产线：深渊撤离》19 条物理建模音效合成管线 (44.1 kHz)
+《灵纹产线：深渊撤离》27 条物理建模音效合成管线 (44.1 kHz)
 使用 numpy + scipy.signal 构建真实物理声学模型，彻底摒弃廉价正弦/方波电子音：
 - 多频段动态共振粉红/棕噪风雪雕塑（低谷风压 + 呼啸共振峰 + 立体声飘雪沙沙颗粒）
 - 机械精密触感拟音（徕卡快门/钛金属微动开关、石板落槽、磁吸锁扣、木石闷敲）
 - 真实非谐振模态金属/冰晶/青铜钟合成 + Karplus-Strong 物理拨弦/冷玻璃共鸣
-- 立体声 FDN/Schroeder 声学厅堂混响 + 柔和模拟磁带饱和母带处理
+- 立体声 Mid/Side 正交厅堂混响（单声道兼容）+ 柔和模拟磁带饱和母带处理
 """
 
 from __future__ import annotations
@@ -24,21 +24,63 @@ SR = 44100
 
 # =========================== MASTERING & DSP PRIMITIVES ===========================
 
-def save_wav_stereo(path: Path, audio: np.ndarray, sr: int = SR, peak_db: float = -1.5) -> None:
-    """Normalize safely with soft analog limiting and write 16-bit PCM WAV."""
+def _apply_edge_fades(audio: np.ndarray, sr: int, fade_in_ms: float, fade_out_ms: float) -> np.ndarray:
+    """Apply explicit smooth fade-in (default 5ms) and exponential fade-out (40-120ms) to prevent clicks."""
+    n = audio.shape[0]
+    if n < 8:
+        return audio
+    out = audio.copy()
+    n_in = min(max(4, int(round(sr * fade_in_ms * 0.001))), max(4, n // 5))
+    n_out = min(max(8, int(round(sr * fade_out_ms * 0.001))), max(8, int(n * 0.45)))
+    env_in = np.sin(np.linspace(0.0, math.pi * 0.5, n_in))
+    u = np.linspace(0.0, 1.0, n_out)
+    # Exponential decay ending cleanly at exact 0.0
+    exp_tail = np.exp(-5.5 * u)
+    env_out = (exp_tail - exp_tail[-1]) / (1.0 - exp_tail[-1])
+    if out.ndim == 2:
+        out[:n_in] *= env_in[:, None]
+        out[-n_out:] *= env_out[:, None]
+    else:
+        out[:n_in] *= env_in
+        out[-n_out:] *= env_out
+    return out
+
+
+def stereo_delay_pad(mono: np.ndarray, delay_samples: int, r_gain: float = 0.98) -> np.ndarray:
+    """Zero-padded short stereo micro-delay (zero wrap-around, phase-safe)."""
+    out = np.empty((len(mono), 2), dtype=np.float64)
+    out[:, 0] = mono
+    d = max(0, int(delay_samples))
+    if d == 0 or d >= len(mono):
+        out[:, 1] = mono * r_gain
+    else:
+        out[:d, 1] = 0.0
+        out[d:, 1] = mono[:-d] * r_gain
+    return out
+
+
+def save_wav_stereo(
+    path: Path,
+    audio: np.ndarray,
+    sr: int = SR,
+    peak_db: float = -1.5,
+    fade_in_ms: float = 5.0,
+    fade_out_ms: float = 60.0,
+) -> None:
+    """Normalize safely with soft analog limiting, edge fades, and write 16-bit PCM WAV."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if audio.ndim == 1:
         audio = np.stack([audio, audio], axis=1)
     audio = np.nan_to_num(audio.astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
-    # Remove DC offset
+    # Remove DC offset before fades so edges stay anchored at zero
     audio -= np.mean(audio, axis=0, keepdims=True)
+    audio = _apply_edge_fades(audio, sr, fade_in_ms, fade_out_ms)
     # Gentle musical soft-clip saturation for organic warmth
     peak = float(np.max(np.abs(audio)))
     if peak > 1e-8:
         target = 10.0 ** (peak_db / 20.0)
         audio = audio * (target / peak)
         audio = np.tanh(audio * 1.08) / math.tanh(1.08) * target
-    # Tiny micro-fades to guarantee zero boundary clicks (non-looping SFX)
     pcm = np.clip(audio * 32767.0, -32767, 32767).astype("<i2")
     with wave.open(str(path), "wb") as wf:
         wf.setnchannels(2)
@@ -47,10 +89,18 @@ def save_wav_stereo(path: Path, audio: np.ndarray, sr: int = SR, peak_db: float 
         wf.writeframes(pcm.tobytes())
 
 
-def save_wav_mono(path: Path, audio: np.ndarray, sr: int = SR, peak_db: float = -1.8) -> None:
+def save_wav_mono(
+    path: Path,
+    audio: np.ndarray,
+    sr: int = SR,
+    peak_db: float = -1.8,
+    fade_in_ms: float = 5.0,
+    fade_out_ms: float = 40.0,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     audio = np.nan_to_num(audio.astype(np.float64), nan=0.0)
     audio -= float(np.mean(audio))
+    audio = _apply_edge_fades(audio, sr, fade_in_ms, fade_out_ms)
     peak = float(np.max(np.abs(audio)))
     if peak > 1e-8:
         target = 10.0 ** (peak_db / 20.0)
@@ -148,8 +198,9 @@ def acoustic_reverb(
     wet: float = 0.28,
     rt60: float = 1.6,
     damp_hz: float = 4200.0,
+    width: float = 0.42,
 ) -> np.ndarray:
-    """Rich stereo algorithmic hall/winter-cavern reverb via decorrelated IR convolution."""
+    """Mono-compatible stereo hall/winter-cavern reverb via Mid/Side orthogonal IR convolution."""
     if audio.ndim == 1:
         audio = np.stack([audio, audio], axis=1)
     rng = np.random.default_rng(7712)
@@ -161,19 +212,27 @@ def acoustic_reverb(
     build = np.clip((np.arange(ir_len) - predelay) / (0.018 * sr), 0.0, 1.0)
     env = decay * build
 
-    ir_l = rng.standard_normal(ir_len) * env
-    ir_r = rng.standard_normal(ir_len) * env
-    # Subtle early reflections for physical room depth
+    ir_mid = rng.standard_normal(ir_len) * env
+    ir_side = rng.standard_normal(ir_len) * env
+    # Subtle early reflections anchored in Mid with gentle stereo spread
     for ms, g_l, g_r in [(17, 0.45, 0.25), (29, 0.22, 0.42), (43, 0.30, 0.18), (61, 0.18, 0.28)]:
         idx = int(ms * 0.001 * sr)
         if idx < ir_len:
-            ir_l[idx] += g_l
-            ir_r[idx] += g_r
+            ir_mid[idx] += 0.5 * (g_l + g_r)
+            ir_side[idx] += 0.5 * (g_l - g_r)
 
-    ir_l = butter_lp(butter_hp(ir_l, 90.0, sr, 2), damp_hz, sr, 2)
-    ir_r = butter_lp(butter_hp(ir_r, 90.0, sr, 2), damp_hz, sr, 2)
-    ir_l /= np.sqrt(np.sum(ir_l ** 2) + 1e-12)
-    ir_r /= np.sqrt(np.sum(ir_r ** 2) + 1e-12)
+    ir_mid = butter_lp(butter_hp(ir_mid, 90.0, sr, 2), damp_hz, sr, 2)
+    ir_side = butter_lp(butter_hp(ir_side, 160.0, sr, 2), damp_hz, sr, 2)
+    # Orthogonalize side IR against mid IR so L/R never cancel in mono sum
+    ir_side -= (np.dot(ir_mid, ir_side) / (np.dot(ir_mid, ir_mid) + 1e-12)) * ir_mid
+    ir_mid /= np.sqrt(np.sum(ir_mid ** 2) + 1e-12)
+    ir_side /= np.sqrt(np.sum(ir_side ** 2) + 1e-12)
+    w = float(np.clip(width, 0.0, 0.65))
+    ir_l = ir_mid + w * ir_side
+    ir_r = ir_mid - w * ir_side
+    norm = math.sqrt(1.0 + w * w)
+    ir_l /= norm
+    ir_r /= norm
 
     wet_l = signal.fftconvolve(audio[:, 0], ir_l, mode="full")[: len(audio)]
     wet_r = signal.fftconvolve(audio[:, 1], ir_r, mode="full")[: len(audio)]
@@ -324,7 +383,7 @@ def build_snow_transition(rng: np.random.Generator) -> np.ndarray:
     mix[:, 1] = low_r * 0.65 + howl_r * 0.78 + snow_hi_r * 0.36 + shimmer[:, 1]
     mix = butter_lp(mix, 7600.0, SR, 2)
 
-    mix = acoustic_reverb(mix, SR, wet=0.36, rt60=2.1, damp_hz=4400.0)
+    mix = acoustic_reverb(mix, SR, wet=0.36, rt60=2.1, damp_hz=4400.0, width=0.58)
     # Clean fade at very end
     tail = int(0.32 * SR)
     mix[-tail:] *= np.linspace(1.0, 0.0, tail)[:, None] ** 1.4
@@ -383,9 +442,8 @@ def build_ui_click(rng: np.random.Generator) -> np.ndarray:
     )
     press[rel_idx : rel_idx + len(rel)] += rel * 0.45
     press = butter_lp(press, 5800.0, SR, 2)
-    stereo = np.stack([press, np.roll(press, 3) * 0.96], axis=1)
+    stereo = stereo_delay_pad(press, 3, 0.96)
     stereo = acoustic_reverb(stereo, SR, wet=0.09, rt60=0.35, damp_hz=3600.0)
-    stereo[-int(0.012 * SR) :] *= np.linspace(1.0, 0.0, int(0.012 * SR))[:, None]
     return stereo
 
 
@@ -480,11 +538,11 @@ def build_ui_launch(rng: np.random.Generator) -> np.ndarray:
         ch[s0 : s0 + len(note), 1] += note * amp * (1.0 + 0.3 * pan)
     ch = butter_lp(ch, 980.0, SR, 2)
 
+    bolt_st = stereo_delay_pad(bolt, 4, 0.97)
     mix = np.zeros((n, 2), dtype=np.float64)
-    mix[:, 0] = bolt * 0.62 + wind_l * w_env * 0.34 + ch[:, 0]
-    mix[:, 1] = np.roll(bolt, 4) * 0.60 + wind_r * w_env * 0.34 + ch[:, 1]
+    mix[:, 0] = bolt_st[:, 0] * 0.62 + wind_l * w_env * 0.34 + ch[:, 0]
+    mix[:, 1] = bolt_st[:, 1] * 0.60 + wind_r * w_env * 0.34 + ch[:, 1]
     mix = acoustic_reverb(mix, SR, wet=0.26, rt60=1.25, damp_hz=4200.0)
-    mix[-int(0.08 * SR) :] *= np.linspace(1.0, 0.0, int(0.08 * SR))[:, None]
     return mix
 
 
@@ -521,7 +579,7 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
         strike_ms=2.0,
     )
     place_body[pin_st : pin_st + len(pin)] += pin * 0.55
-    save_wav_stereo(OUT_DIR / "sfx_place.wav", acoustic_reverb(place_body, SR, wet=0.14, rt60=0.45, damp_hz=3200.0), peak_db=-2.2)
+    save_wav_stereo(OUT_DIR / "sfx_place.wav", acoustic_reverb(place_body, SR, wet=0.14, rt60=0.45, damp_hz=3200.0), peak_db=-2.2, fade_out_ms=55.0)
 
     # sfx_invalid: muted wooden-metal mechanical double-knock (NO harsh buzzer!)
     dur = 0.21
@@ -560,7 +618,7 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
     )
     ins = lock * 0.65
     ins[chime_st : chime_st + len(jade)] += jade * 0.58
-    save_wav_stereo(OUT_DIR / "sfx_insure.wav", acoustic_reverb(ins, SR, wet=0.22, rt60=0.9, damp_hz=5400.0), peak_db=-2.0)
+    save_wav_stereo(OUT_DIR / "sfx_insure.wav", acoustic_reverb(ins, SR, wet=0.22, rt60=0.9, damp_hz=5400.0), peak_db=-2.0, fade_out_ms=100.0)
 
     # sfx_fire_ballista: kinetic mechanical rail-bolt release + tight supersonic air whip
     dur = 0.15
@@ -612,18 +670,20 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
     snap = butter_hp(rng.standard_normal(n), 3800.0, SR, 2) * np.exp(-t / 0.014) * 0.35
     save_wav_stereo(OUT_DIR / "sfx_crit.wav", acoustic_reverb(shatter + snap, SR, wet=0.18, rt60=0.75, damp_hz=6800.0), peak_db=-2.0)
 
-    # sfx_kill: brittle obsidian/ice crumble + airy ash/snow scatter
+    # sfx_kill: brittle obsidian/ice crumble + low-mid punch + airy ash/snow scatter (+6dB loudness lift)
     dur = 0.21
     n = int(SR * dur)
     t = np.arange(n, dtype=np.float64) / SR
     crumble = np.zeros(n, dtype=np.float64)
-    for ms, amp, f_lo, f_hi in [(0, 0.70, 900, 3800), (14, 0.50, 1600, 6200), (31, 0.35, 2400, 8200)]:
+    for ms, amp, f_lo, f_hi in [(0, 0.90, 650, 3800), (13, 0.72, 1400, 6200), (28, 0.52, 2200, 8200)]:
         s0 = int(ms * 0.001 * SR)
         rem = n - s0
-        seg = butter_bp(rng.standard_normal(rem), f_lo, f_hi, SR, 2) * np.exp(-np.arange(rem) / (0.018 * SR))
+        seg = butter_bp(rng.standard_normal(rem), f_lo, f_hi, SR, 2) * np.exp(-np.arange(rem) / (0.028 * SR))
         crumble[s0:] += seg * amp
-    scatter = butter_bp(pink_noise(n, rng), 1800.0, 7400.0, SR, 2) * np.exp(-t / 0.065) * 0.34
-    save_wav_mono(OUT_DIR / "sfx_kill.wav", crumble + scatter, peak_db=-2.6)
+    thud = np.sin(2.0 * math.pi * (175.0 * np.exp(-t / 0.030) + 62.0) * t) * np.exp(-t / 0.050) * 0.62
+    scatter = butter_bp(pink_noise(n, rng), 1400.0, 6800.0, SR, 2) * np.exp(-t / 0.078) * 0.48
+    kill_sig = np.tanh((crumble + thud + scatter) * 1.45)
+    save_wav_mono(OUT_DIR / "sfx_kill.wav", kill_sig, peak_db=-0.9, fade_out_ms=50.0)
 
     # sfx_wall_hit: massive reinforced-concrete gate impact + gravel debris + steel shudder
     dur = 0.38
@@ -634,7 +694,7 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
     gravel = butter_bp(rng.standard_normal(n), 1400.0, 5800.0, SR, 2) * np.exp(-t / 0.045) * 0.35
     rebar = modal_strike(dur, [(168.0, 0.26, 0.09), (389.0, 0.16, 0.06)], rng, strike_noise_hz=(400.0, 2200.0), strike_ms=6.0)
     wall = boom + stone + gravel + rebar * 0.45
-    save_wav_stereo(OUT_DIR / "sfx_wall_hit.wav", acoustic_reverb(wall, SR, wet=0.20, rt60=0.85, damp_hz=2600.0), peak_db=-1.2)
+    save_wav_stereo(OUT_DIR / "sfx_wall_hit.wav", acoustic_reverb(wall, SR, wet=0.20, rt60=0.85, damp_hz=2600.0), peak_db=-1.2, fade_out_ms=80.0)
 
     # sfx_refine: acoustic glass-harp & frosted bell harmonic arpeggio (D5 -> F#5 -> A5 -> D6)
     dur = 0.82
@@ -648,7 +708,7 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
         voice = tone * 0.62 + bell * 0.38
         ref[s0 : s0 + len(voice), 0] += voice * (0.78 - 0.32 * pan)
         ref[s0 : s0 + len(voice), 1] += voice * (0.78 + 0.32 * pan)
-    save_wav_stereo(OUT_DIR / "sfx_refine.wav", acoustic_reverb(ref, SR, wet=0.30, rt60=1.4, damp_hz=5800.0), peak_db=-1.8)
+    save_wav_stereo(OUT_DIR / "sfx_refine.wav", acoustic_reverb(ref, SR, wet=0.30, rt60=1.4, damp_hz=5800.0), peak_db=-1.8, fade_out_ms=110.0)
 
     # sfx_upgrade: heavy hydraulic forge latch + forged steel ring + acoustic triad swell
     dur = 0.65
@@ -660,13 +720,13 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
         strike_noise_hz=(900.0, 5200.0),
         strike_ms=4.0,
     )
-    up = np.stack([forge, np.roll(forge, 6)], axis=1)
+    up = stereo_delay_pad(forge, 6, 0.98)
     for st_s, hz, pan in [(0.07, 440.0, -0.25), (0.15, 659.25, 0.25)]:
         s0 = int(st_s * SR)
         note = karplus_plucked(hz, (n - s0) / SR, rng, brightness=0.42, damping=0.9976)
         up[s0 : s0 + len(note), 0] += note * 0.35 * (0.8 - 0.25 * pan)
         up[s0 : s0 + len(note), 1] += note * 0.35 * (0.8 + 0.25 * pan)
-    save_wav_stereo(OUT_DIR / "sfx_upgrade.wav", acoustic_reverb(up, SR, wet=0.28, rt60=1.2, damp_hz=5200.0), peak_db=-1.8)
+    save_wav_stereo(OUT_DIR / "sfx_upgrade.wav", acoustic_reverb(up, SR, wet=0.28, rt60=1.2, damp_hz=5200.0), peak_db=-1.8, fade_out_ms=110.0)
 
     # sfx_extract: luminous felt-piano + wind-breeze triumph chord (D4 -> A4 -> D5 -> F#5 -> A5)
     dur = 1.25
@@ -688,7 +748,7 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
     breeze_env = (1.0 - np.exp(-t / 0.14)) * np.exp(-t / 0.55)
     ext[:, 0] += dynamic_resonant_bp(pink_noise(n, rng), 520.0 + 700.0 * t, np.full(n, 2.5)) * breeze_env * 0.22
     ext[:, 1] += dynamic_resonant_bp(pink_noise(n, rng), 560.0 + 700.0 * t, np.full(n, 2.5)) * breeze_env * 0.22
-    save_wav_stereo(OUT_DIR / "sfx_extract.wav", acoustic_reverb(ext, SR, wet=0.36, rt60=1.8, damp_hz=5600.0), peak_db=-1.6)
+    save_wav_stereo(OUT_DIR / "sfx_extract.wav", acoustic_reverb(ext, SR, wet=0.36, rt60=1.8, damp_hz=5600.0), peak_db=-1.6, fade_out_ms=120.0)
 
     # sfx_fail: solemn deep cast-bronze fortress bell toll + cold wind exhale
     dur = 1.35
@@ -711,27 +771,168 @@ def build_gameplay_sfx(rng: np.random.Generator) -> None:
     )
     sigh_l = dynamic_resonant_bp(brown_noise(n, rng), 340.0 - 160.0 * (t / dur), np.full(n, 2.2)) * np.exp(-t / 0.55) * 0.32
     sigh_r = dynamic_resonant_bp(brown_noise(n, rng), 320.0 - 150.0 * (t / dur), np.full(n, 2.2)) * np.exp(-t / 0.55) * 0.32
-    fail = np.stack([bell * 0.72 + sigh_l, np.roll(bell, 12) * 0.70 + sigh_r], axis=1)
-    save_wav_stereo(OUT_DIR / "sfx_fail.wav", acoustic_reverb(fail, SR, wet=0.38, rt60=2.0, damp_hz=3000.0), peak_db=-1.8)
+    bell_st = stereo_delay_pad(bell, 12, 0.97)
+    fail = np.stack([bell_st[:, 0] * 0.72 + sigh_l, bell_st[:, 1] * 0.70 + sigh_r], axis=1)
+    save_wav_stereo(OUT_DIR / "sfx_fail.wav", acoustic_reverb(fail, SR, wet=0.34, rt60=1.8, damp_hz=3000.0, width=0.38), peak_db=-1.8, fade_out_ms=120.0)
+
+
+def build_extra_sfx(rng: np.random.Generator) -> list[Path]:
+    """8 compact mono 44.1 kHz physical-modeling foley cues (<=250 KB raw total)."""
+    created: list[Path] = []
+
+    # 1. sfx_boss_horn (0.78s, ~68.8 KB): deep bronze-brass abyssal foghorn + sub wind growl
+    dur = 0.78
+    n = int(SR * dur)
+    t = np.arange(n, dtype=np.float64) / SR
+    f0 = 73.42 * (1.0 + 0.03 * np.exp(-t / 0.14) - 0.04 * (t / dur))  # D2 solemn drop
+    phase = 2.0 * math.pi * np.cumsum(f0) / SR
+    brass = np.zeros(n, dtype=np.float64)
+    for k, amp in [(1, 0.85), (2, 0.62), (3, 0.42), (4, 0.25), (5, 0.16), (6, 0.10)]:
+        brass += amp * np.sin(k * phase + 0.2 * k)
+    horn_env = (1.0 - np.exp(-t / 0.075)) * np.exp(-np.maximum(0.0, t - 0.28) / 0.26)
+    brass_raw = np.tanh(brass * 1.18)
+    brass = (
+        butter_lp(brass_raw, 1050.0, SR, 2) * 0.72
+        + dynamic_resonant_bp(brass_raw, 280.0 + 340.0 * horn_env, np.full(n, 1.4)) * 0.38
+    ) * horn_env
+    breath = dynamic_resonant_bp(brown_noise(n, rng), 180.0 + 220.0 * horn_env, np.full(n, 2.0)) * horn_env * 0.42
+    p = OUT_DIR / "sfx_boss_horn.wav"
+    save_wav_mono(p, brass + breath, peak_db=-1.2, fade_in_ms=10.0, fade_out_ms=120.0)
+    created.append(p)
+
+    # 2. sfx_wave_clear (0.56s, ~49.4 KB): ascending frosted glass triad D5 -> A5 -> D6
+    dur = 0.56
+    n = int(SR * dur)
+    wc = np.zeros(n, dtype=np.float64)
+    for st_s, hz, amp in [(0.0, 587.33, 0.44), (0.075, 880.0, 0.40), (0.155, 1174.66, 0.36)]:
+        s0 = int(st_s * SR)
+        rem = n - s0
+        ch = modal_strike(rem / SR, [(hz, 0.55, 0.24), (hz * 2.0, 0.20, 0.14), (hz * 2.756, 0.10, 0.09)], rng, (2400, 6800), 2.5)
+        wc[s0:] += ch * amp
+    p = OUT_DIR / "sfx_wave_clear.wav"
+    save_wav_mono(p, butter_lp(wc, 6800.0, SR, 2), peak_db=-1.8, fade_out_ms=100.0)
+    created.append(p)
+
+    # 3. sfx_hp_alarm (0.34s, ~30.0 KB): muffled low sub-heartbeat double-pulse + bulkhead warning knock
+    dur = 0.34
+    n = int(SR * dur)
+    t = np.arange(n, dtype=np.float64) / SR
+    alarm = np.zeros(n, dtype=np.float64)
+    for st_s, gain, base_hz in [(0.0, 1.0, 64.0), (0.135, 0.78, 56.0)]:
+        s0 = int(st_s * SR)
+        rem = n - s0
+        ts = np.arange(rem, dtype=np.float64) / SR
+        thump = np.sin(2.0 * math.pi * (base_hz + 48.0 * np.exp(-ts / 0.022)) * ts) * np.exp(-ts / 0.055)
+        knock = modal_strike(rem / SR, [(195.0, 0.36, 0.028), (442.0, 0.22, 0.018)], rng, (480, 2100), 4.0)
+        alarm[s0:] += (thump * 0.85 + knock * 0.42) * gain
+    p = OUT_DIR / "sfx_hp_alarm.wav"
+    save_wav_mono(p, butter_lp(alarm, 2200.0, SR, 2), peak_db=-1.5, fade_out_ms=65.0)
+    created.append(p)
+
+    # 4. sfx_extract_tick (0.14s, ~12.3 KB): taut chronometer escapement tick + subtle steel ping
+    dur = 0.14
+    tick = modal_strike(
+        dur,
+        [(980.0, 0.36, 0.016), (2240.0, 0.42, 0.012), (3890.0, 0.28, 0.008), (5420.0, 0.12, 0.005)],
+        rng,
+        strike_noise_hz=(2200.0, 7600.0),
+        strike_ms=1.8,
+    )
+    p = OUT_DIR / "sfx_extract_tick.wav"
+    save_wav_mono(p, tick, peak_db=-2.2, fade_out_ms=40.0)
+    created.append(p)
+
+    # 5. sfx_railgun_heavy (0.34s, ~30.0 KB): electromagnetic rail crack + deep recoil + barrel ring
+    dur = 0.34
+    n = int(SR * dur)
+    t = np.arange(n, dtype=np.float64) / SR
+    sub = np.sin(2.0 * math.pi * (165.0 * np.exp(-t / 0.032) + 40.0) * t) * np.exp(-t / 0.092) * 0.90
+    crack = butter_bp(rng.standard_normal(n), 1800.0, 9200.0, SR, 2) * np.exp(-t / 0.024) * 0.65
+    sweep = dynamic_resonant_bp(rng.standard_normal(n), 4200.0 * np.exp(-t / 0.055) + 280.0, np.full(n, 2.2)) * np.exp(-t / 0.080) * 0.55
+    barrel = modal_strike(dur, [(145.0, 0.45, 0.075), (368.0, 0.32, 0.055), (1240.0, 0.20, 0.028)], rng, (900, 5600), 3.5)
+    rail = np.tanh((sub + crack + sweep + barrel * 0.48) * 1.32)
+    p = OUT_DIR / "sfx_railgun_heavy.wav"
+    save_wav_mono(p, rail, peak_db=-1.2, fade_out_ms=75.0)
+    created.append(p)
+
+    # 6. sfx_arc_zap (0.20s, ~17.6 KB): air-ionizing spark snap + short coil resonance
+    dur = 0.20
+    n = int(SR * dur)
+    t = np.arange(n, dtype=np.float64) / SR
+    burst = np.zeros(n, dtype=np.float64)
+    for ms, g, f0 in [(0, 1.0, 2900.0), (22, 0.62, 3700.0), (51, 0.42, 2400.0)]:
+        s0 = int(ms * 0.001 * SR)
+        rem = n - s0
+        ts = np.arange(rem, dtype=np.float64) / SR
+        cr = butter_bp(rng.standard_normal(rem), f0 * 0.6, min(11000.0, f0 * 2.4), SR, 2) * np.exp(-ts / 0.015)
+        burst[s0:] += cr * g
+    fm_freq = 1450.0 * np.exp(-t / 0.055) + 320.0 + 380.0 * np.sin(2.0 * math.pi * 68.0 * t)
+    coil = np.sin(2.0 * math.pi * np.cumsum(fm_freq) / SR) * np.exp(-t / 0.058) * 0.42
+    p = OUT_DIR / "sfx_arc_zap.wav"
+    save_wav_mono(p, np.tanh((burst + coil) * 1.2), peak_db=-1.8, fade_out_ms=48.0)
+    created.append(p)
+
+    # 7. sfx_ice_shatter (0.28s, ~24.7 KB): crystalline multi-shard ice fracture burst + modal tinkles
+    dur = 0.28
+    n = int(SR * dur)
+    t = np.arange(n, dtype=np.float64) / SR
+    ice = butter_hp(rng.standard_normal(n), 3200.0, SR, 2) * np.exp(-t / 0.018) * 0.48
+    for st_s, f_base, amp in [(0.0, 1760.0, 0.45), (0.019, 2637.0, 0.36), (0.041, 3520.0, 0.28), (0.068, 4186.0, 0.22)]:
+        s0 = int(st_s * SR)
+        rem = n - s0
+        shard = modal_strike(
+            rem / SR,
+            [(f_base, 0.55, 0.055), (f_base * 1.48, 0.32, 0.038), (f_base * 2.13, 0.16, 0.022)],
+            rng,
+            (3200, 10500),
+            1.8,
+        )
+        ice[s0:] += shard * amp
+    p = OUT_DIR / "sfx_ice_shatter.wav"
+    save_wav_mono(p, ice, peak_db=-1.8, fade_out_ms=65.0)
+    created.append(p)
+
+    # 8. sfx_socket_snap (0.11s, ~9.7 KB): tactile titanium magnetic pin-detent socket snap
+    dur = 0.11
+    n = int(SR * dur)
+    snap = modal_strike(
+        dur,
+        [(185.0, 0.52, 0.018), (640.0, 0.36, 0.014), (2180.0, 0.30, 0.009), (4120.0, 0.18, 0.005)],
+        rng,
+        strike_noise_hz=(1400.0, 6800.0),
+        strike_ms=2.2,
+    )
+    pin_st = int(0.016 * SR)
+    pin = modal_strike((n - pin_st) / SR, [(1540.0, 0.28, 0.009), (3260.0, 0.20, 0.006)], rng, (2400, 7200), 1.6)
+    snap[pin_st:] += pin * 0.62
+    p = OUT_DIR / "sfx_socket_snap.wav"
+    save_wav_mono(p, snap, peak_db=-2.0, fade_out_ms=36.0)
+    created.append(p)
+
+    return created
 
 
 def build_all() -> None:
     rng = np.random.default_rng(20261214)
 
     # 1. Hero Snow-Submersion Transition & Tactile Mechanical UI Foley
-    save_wav_stereo(OUT_DIR / "sfx_snow_transition.wav", build_snow_transition(rng), SR, peak_db=-1.2)
-    save_wav_mono(OUT_DIR / "sfx_ui_hover.wav", build_ui_hover(rng), SR, peak_db=-4.0)
-    save_wav_stereo(OUT_DIR / "sfx_ui_click.wav", build_ui_click(rng), SR, peak_db=-2.4)
-    save_wav_stereo(OUT_DIR / "sfx_ui_modal_open.wav", build_ui_modal_open(rng), SR, peak_db=-2.5)
-    save_wav_stereo(OUT_DIR / "sfx_ui_modal_close.wav", build_ui_modal_close(rng), SR, peak_db=-2.8)
-    save_wav_stereo(OUT_DIR / "sfx_ui_launch.wav", build_ui_launch(rng), SR, peak_db=-1.6)
+    save_wav_stereo(OUT_DIR / "sfx_snow_transition.wav", build_snow_transition(rng), SR, peak_db=-1.2, fade_out_ms=120.0)
+    save_wav_mono(OUT_DIR / "sfx_ui_hover.wav", build_ui_hover(rng), SR, peak_db=-4.0, fade_out_ms=24.0)
+    save_wav_stereo(OUT_DIR / "sfx_ui_click.wav", build_ui_click(rng), SR, peak_db=-2.4, fade_out_ms=36.0)
+    save_wav_stereo(OUT_DIR / "sfx_ui_modal_open.wav", build_ui_modal_open(rng), SR, peak_db=-2.5, fade_out_ms=60.0)
+    save_wav_stereo(OUT_DIR / "sfx_ui_modal_close.wav", build_ui_modal_close(rng), SR, peak_db=-2.8, fade_out_ms=55.0)
+    save_wav_stereo(OUT_DIR / "sfx_ui_launch.wav", build_ui_launch(rng), SR, peak_db=-1.6, fade_out_ms=100.0)
 
     # 2. All 13 Gameplay Physical Foley SFX
     build_gameplay_sfx(rng)
 
+    # 3. 8 Compact New Physical-Modeling SFX
+    extras = build_extra_sfx(rng)
+
     wavs = sorted(OUT_DIR.glob("sfx_*.wav"))
     total_kb = sum(p.stat().st_size for p in wavs) / 1024.0
-    print(f"Generated {len(wavs)} physical-modeling acoustic WAVs ({total_kb:.1f} KB total) in {OUT_DIR}")
+    extra_kb = sum(p.stat().st_size for p in extras) / 1024.0
+    print(f"Generated {len(wavs)} physical-modeling acoustic WAVs ({total_kb:.1f} KB total; {len(extras)} new = {extra_kb:.1f} KB) in {OUT_DIR}")
 
 
 if __name__ == "__main__":

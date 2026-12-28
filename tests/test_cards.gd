@@ -118,6 +118,7 @@ func test_white_cards_and_unified_2250_cap() -> bool:
 	world.overload.heat = 550
 	world.grid[12].prd_miss_count = 3
 	world.grid[12].cooldown = 1
+	world.grid[12].cooldown_milli = 1000
 	var rng_probe := SimRng.new(world.combat_rng.state)
 	rng_probe.next_milli()
 	rng_probe.next_range_int(1000, 1000)
@@ -132,6 +133,7 @@ func test_white_cards_and_unified_2250_cap() -> bool:
 	world.cards.gcd = 0
 	world.overload.heat = 550
 	world.grid[12].cooldown = 9
+	world.grid[12].cooldown_milli = 9000
 	var prism := _give(700102)
 	send("PLAY_CARD", {"card_uid": prism.card_uid, "target_type": "TURRET", "target_cell": 12})
 	if world.grid[12].cooldown != 0:
@@ -146,6 +148,7 @@ func test_white_cards_and_unified_2250_cap() -> bool:
 	var breach := _give(700103)
 	send("PLAY_CARD", {"card_uid": breach.card_uid, "target_type": "CELL", "target_cell": 11})
 	world.grid[12].cooldown = 1
+	world.grid[12].cooldown_milli = 1000
 	var gun: Dictionary = world._turrets[0]
 	var b_shot: Dictionary = only(step(1), "TURRET_FIRED")[0].payload
 	var ratio: int = 1000 * data.rules.defense_k / (100 * (1000 - 350) / 1000 + data.rules.defense_k)
@@ -157,12 +160,14 @@ func test_white_cards_and_unified_2250_cap() -> bool:
 	world.cards.gcd = 0
 	world.overload.heat = 550
 	world.grid[12].cooldown = 8
+	world.grid[12].cooldown_milli = 8000
 	var rp := _give(700002)
 	send("PLAY_CARD", {"card_uid": rp.card_uid, "target_type": "CELL", "target_cell": 19})
 	if world.grid[12].cooldown != 0:
 		return false
 	step(1)
-	if world.grid[12].cooldown != maxi(data.rules.min_attack_interval_ticks, gun.interval * 1000 / 1380):
+	var want_iv_milli := maxi(data.rules.min_attack_interval_ticks * 1000, gun.interval_milli * 1000 / 1380)
+	if world.grid[12].cooldown_milli != want_iv_milli:
 		return false
 	world.cards.active_fx.clear()
 	world.cards.gcd = 0
@@ -194,6 +199,7 @@ func test_white_cards_and_unified_2250_cap() -> bool:
 	var fm := _give(700101)
 	send("PLAY_CARD", {"card_uid": fm.card_uid, "target_type": "ENEMY", "target_enemy_uid": 1, "target_lane_milli": 5000})
 	world.grid[12].cooldown = 1
+	world.grid[12].cooldown_milli = 1000
 	var cap_shot: Dictionary = only(step(1), "TURRET_FIRED")[0].payload
 	var d2_cap: int = gun.d2 * 2250 / 1000
 	var d3_cap: int = d2_cap * (1000 + (gun.crit_damage if cap_shot.is_crit else 0)) / 1000
@@ -217,6 +223,7 @@ func test_purple_echo_volley_and_thermal_conduit() -> bool:
 	world.enemies[1].lane_pos_milli = 3000
 	world.enemies[0].hp = 10
 	world.grid[12].cooldown = 8
+	world.grid[12].cooldown_milli = 8000
 	var echo_card := _give(700201)
 	send("PLAY_CARD", {"card_uid": echo_card.card_uid, "target_type": "TURRET", "target_cell": 12})
 	if world.grid[12].cooldown != 0:
@@ -303,6 +310,7 @@ func test_purple_phantom_bridge_resonance_sigil_and_forge_amplify() -> bool:
 		world.enemies.append({"enemy_uid": uid, "enemy_id": 400001, "hp": 10, "max_hp": 10,
 			"lane_pos_milli": 5000 - (uid - 10) * 100, "speed": 10, "wall_damage": 1, "defense": 0, "slow_milli": 0, "slow_ticks": 0})
 	world.grid[12].cooldown = 1
+	world.grid[12].cooldown_milli = 1000
 	var rs := _give(700204)
 	send("PLAY_CARD", {"card_uid": rs.card_uid, "target_type": "TURRET", "target_cell": 12})
 	var kp_ev := step(1)
@@ -310,7 +318,7 @@ func test_purple_phantom_bridge_resonance_sigil_and_forge_amplify() -> bool:
 	# Only 1 kill pulse (pulse kills of 11, 12, 13 must NOT recursively trigger more pulses!)
 	if pulses.size() != 1 or pulses[0].payload.killed_enemy_uid != 10 or pulses[0].payload.target_uids != [11, 12, 13]:
 		return false
-	if world.grid[12].cooldown != world._turrets[0].interval * 500 / 1000:
+	if world.grid[12].cooldown_milli != world._turrets[0].interval_milli * 500 / 1000:
 		return false
 	# 3. FORGE_AMPLIFY: refines 1 relic + wave_cap=1 + skipped in extraction!
 	easy_waves()

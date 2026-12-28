@@ -139,7 +139,6 @@ static func open(cards: RefCounted, world: RefCounted, events: Array) -> void:
 			has_gold = true
 		chosen.append(cid)
 		offers.append({"slot": slot, "card_id": cid, "rarity": actual_rarity})
-	cards.pity_counter = 0 if has_gold else cards.pity_counter + 1
 	cards.draft_offer = offers
 	events.append(world._event("EVT_DRAFT_OFFERED", {
 		"wave": world.wave, "extraction": world.extraction_active,
@@ -169,6 +168,8 @@ static func pick(cards: RefCounted, world: RefCounted, p: Dictionary, events: Ar
 	else:
 		hand_index = cards.hand.size()
 		cards.hand.append(card)
+	var had_gold: bool = cards.draft_offer.any(func(o): return o.rarity == "GOLD")
+	cards.pity_counter = 0 if had_gold else cards.pity_counter + 1
 	cards.draft_offer.clear()
 	events.append(world._event("EVT_DRAFT_PICKED", {
 		"slot": slot, "card_uid": card.card_uid, "card_id": card.card_id,
@@ -180,9 +181,12 @@ static func pick(cards: RefCounted, world: RefCounted, p: Dictionary, events: Ar
 static func skip(cards: RefCounted, world: RefCounted, events: Array) -> void:
 	var rules: Dictionary = cards._rules
 	var vented := 0
-	if not cards.is_heat_locked():
+	if not cards.is_heat_locked() and world.overload.heat >= 100:
 		vented = mini(world.overload.heat, rules.skip_vent_milli)
 		world.overload.heat -= vented
+	var had_gold: bool = cards.draft_offer.any(func(o): return o.rarity == "GOLD")
+	if had_gold:
+		cards.pity_counter = 0
 	var before_res: int = cards.resonance_milli
 	cards.resonance_milli = mini(rules.resonance_cap_milli, before_res + rules.skip_resonance_milli)
 	var gain: int = cards.resonance_milli - before_res

@@ -106,6 +106,7 @@ func test_gold_stasis_shatter_stop_true_damage_and_diag_exclusion() -> bool:
 		return false
 	# Stop turret firing for the rest of stasis so we can verify exact shatter damage, hash sensitivity, lethal kill & damage_by_module exclusion!
 	world.grid[12].cooldown = 999
+	world.grid[12].cooldown_milli = 999000
 	var h_before := world.compute_state_hash()
 	world.cards.active_fx[0].stasis_recorded[1] = recorded_before + 1
 	if world.compute_state_hash() == h_before:

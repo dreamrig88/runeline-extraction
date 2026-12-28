@@ -100,11 +100,13 @@ func test_last_tick_breach_precedes_success() -> bool:
 	advance()
 	advance()
 	send("EXTRACT")
-	step(399)
-	world.wall_hp = 1
+	step(250)
+	world.wall_hp = 999
 	world._turrets.clear()
+	step(149)
 	if world.enemies.is_empty():
 		return false
+	world.wall_hp = 1
 	world.enemies.front().lane_pos_milli = data.rules.lane_length_milli - 1
 	step(1)
 	return world.summary.outcome == "FAILED_VAULT_ONLY" and world.extraction_ticks_left == 0

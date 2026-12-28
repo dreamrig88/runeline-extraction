@@ -42,6 +42,8 @@ func reserve(count: int) -> void:
 		print_ink.shader = FLASH
 		print_ink.set_shader_parameter("threat", THREAT)
 		print_ink.set_shader_parameter("ink", ThemeFactory.COL_INK)
+		print_ink.set_shader_parameter("bounce_col", CombatVfxSystem.ALLY)
+		print_ink.set_shader_parameter("bounce_amt", 0.14)
 		sprite.material = print_ink
 		sprite.show_behind_parent = true
 		sprite.hide()
@@ -67,32 +69,42 @@ static func extent(e: Dictionary) -> float:
 	return 116.0 if e.is_elite else 88.0
 
 func place(stage: Control, tex: Texture2D, e: Dictionary, base: Vector2, shake: Vector2, t: float) -> void:
+	if tex == null:
+		return
 	var side := extent(e) * CombatStageRenderer.stage_scale(stage.size)
 	var flying := int(e.enemy_id) in [400003, 400004, 400006, 400008, 400010]
 	var speed := float(e.speed) * (1.0 - float(e.slow_milli) * 0.001) / 40.0
-	var phase := t * (2.8 + speed) + float(e.phase)
-	var bob := sin(phase) * (5.5 if flying else 2.3)
-	var pos := base + Vector2(float(e.hit_push), bob)
-	var hit := clampf(e.hit_flash / 0.13, 0, 1) * (0.3 if reduced_motion else 1.0)
-	var stretch := sin(hit * 5.5 - 1.5) * hit * 0.19
-	var breath := 1.0 + cos(phase) * 0.022
-	var lean := sin(phase) * 0.039 + speed * -0.037 + hit * 0.09
+	var motion_t := 0.0 if reduced_motion else t
+	var phase := motion_t * (2.8 + speed) + float(e.phase)
+	var bob := 0.0 if reduced_motion else sin(phase) * (5.5 if flying else 2.3)
+	var pos := base + Vector2(0.0 if reduced_motion else float(e.hit_push), bob)
+	var is_crit := bool(e.get("hit_is_crit", false))
+	var hit_norm := clampf(float(e.hit_flash) / (0.16 if is_crit else 0.13), 0.0, 1.0)
+	var hit := hit_norm * (0.35 if reduced_motion else 1.0)
+	var stretch := 0.0 if reduced_motion else sin(hit * 5.5 - 1.5) * hit * 0.19
+	var breath := 1.0 if reduced_motion else (1.0 + cos(phase) * 0.022)
+	var lean := 0.0 if reduced_motion else (sin(phase) * 0.039 + speed * -0.037 + hit * 0.09)
 	var scale := Vector2(1 - stretch, 1 + stretch) * breath
 	if e.boss:
-		_orbits(stage, pos, side * 0.43, t)
+		_orbits(stage, pos, side * 0.43, motion_t)
 	if int(e.defense) >= 55:
-		_barrier(stage, pos, side * 0.46, t, hit)
+		_barrier(stage, pos, side * 0.46, motion_t, hit)
 	if int(e.slow_milli) > 0:
 		var radius := side * 0.48
-		stage.draw_arc(pos, radius, t, t + TAU, 7, Color(ThemeFactory.COL_INK, 0.76), 4, true)
-		stage.draw_arc(pos, radius, t, t + TAU, 7, FROST, 2.5, true)
+		stage.draw_arc(pos, radius, motion_t, motion_t + TAU, 7, Color(ThemeFactory.COL_INK, 0.76), 4, true)
+		stage.draw_arc(pos, radius, motion_t, motion_t + TAU, 7, FROST, 2.5, true)
 	var actor := _actors[_used]
 	_used += 1
 	actor.texture = tex
 	actor.position = shake + pos
 	actor.scale = scale * side / tex.get_width()
 	actor.rotation = lean
-	actor.material.set_shader_parameter("flash", hit * hit * (0.68 if e.boss else 0.90))
+	var flash_peak := (0.68 if e.boss else 0.90) * (1.28 if is_crit else 1.0)
+	var bcol: Color = e.get("bounce_col", CombatVfxSystem.ALLY)
+	var bamt := clampf(0.14 + float(e.get("bounce_amt", 0.0)), 0.0, 1.0)
+	actor.material.set_shader_parameter("flash", hit * hit * flash_peak)
+	actor.material.set_shader_parameter("bounce_col", bcol)
+	actor.material.set_shader_parameter("bounce_amt", bamt)
 	actor.show()
 	if e.boss:
 		_boss = e
@@ -260,18 +272,36 @@ func draw_hud(defs: Dictionary, vfx: CombatVfxSystem, combat: bool, warning: flo
 		draw_colored_polygon(bpoly, Color(0.06, 0.10, 0.19, 0.88))
 		draw_polyline(PackedVector2Array([bpoly[0], bpoly[1], bpoly[2], bpoly[3], bpoly[4], bpoly[5], bpoly[0]]), Color(0.32, 0.72, 1.0, 0.75), 1.1, true)
 		draw_rect(Rect2(pill.position.x + 1, pill.position.y + 2, 3, pill.size.y - cut - 4), Color("38b6ff"))
-		var blink := 0.55 + 0.45 * sin(t * 4.0)
+		var blink := 0.85 if reduced_motion else (0.55 + 0.45 * sin(t * 4.0))
 		draw_circle(pill.position + Vector2(14, pill.size.y * 0.5), 3.0, Color("59dcff", blink))
 		draw_string(font, pill.position + Vector2(22, 17), "PREP // 整备中", HORIZONTAL_ALIGNMENT_LEFT, 86, 12, Color("eef5ff"))
 
-static func draw_ground_shadows(stage: Control, enemies: Dictionary, shake: Vector2) -> void:
+static func draw_ground_shadows(stage: Control, enemies: Dictionary, shake: Vector2, horizon_y: float = -1.0) -> void:
+	var h := horizon_y
+	if h < 0.0:
+		var theme: String = str(stage.get("_current_bg_theme"))
+		var fracs: Dictionary = stage.SKY_FRACTIONS
+		h = roundf(stage.size.y * float(fracs.get(theme, 0.785)))
+	var floor_top := h + 8.0
+	var floor_bot := maxf(floor_top + 4.0, stage.size.y - 10.0)
+	var ink := ThemeFactory.COL_INK
 	for enemy in enemies.values():
 		var airborne := int(enemy.enemy_id) in [400003, 400004, 400006, 400008, 400010]
-		var ground: Vector2 = stage._enemy_screen_pos(enemy)
+		var actor_pos: Vector2 = stage._enemy_screen_pos(enemy)
 		var span := extent(enemy) * CombatStageRenderer.stage_scale(stage.size)
-		ground.y = stage.size.y * 0.72 if airborne else ground.y + span * 0.40
-		stage.draw_set_transform(shake + ground, 0.0, Vector2(1.0, 0.24))
-		stage.draw_circle(Vector2.ZERO, span * (0.36 if airborne else 0.42), Color(ThemeFactory.COL_INK, 0.21))
-		if not airborne:
-			stage.draw_circle(Vector2.ZERO, span * 0.28, Color(ThemeFactory.COL_INK, 0.30))
+		var ground := Vector2(actor_pos.x, actor_pos.y + span * 0.40)
+		if airborne:
+			# Anchor airborne shadow onto the active floor band below horizon (never floating in sky).
+			ground.y = clampf(h + (floor_bot - h) * (0.28 + 0.24 * float(enemy.y_lane)), floor_top, floor_bot)
+		else:
+			ground.y = clampf(ground.y, floor_top, floor_bot)
+		var alt := maxf(0.0, ground.y - actor_pos.y)
+		var alt_scale := clampf(1.0 - alt / maxf(stage.size.y * 0.68, 1.0), 0.44, 1.0) if airborne else 1.0
+		var r_base := span * (0.37 * alt_scale if airborne else 0.41)
+		var core_a := 0.39 * alt_scale if airborne else 0.45
+		stage.draw_set_transform(shake + ground, 0.0, Vector2(1.0, 0.23))
+		# Soft outer feather ring + mid falloff + crisp grounded AO core (0.38-0.46)
+		stage.draw_circle(Vector2.ZERO, r_base * 1.46, Color(ink, core_a * 0.24))
+		stage.draw_circle(Vector2.ZERO, r_base * 1.12, Color(ink, core_a * 0.54))
+		stage.draw_circle(Vector2.ZERO, r_base * 0.72, Color(ink, core_a))
 	stage.draw_set_transform(shake, 0.0, Vector2.ONE)
