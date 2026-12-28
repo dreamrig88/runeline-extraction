@@ -279,6 +279,10 @@ func _rebuild_stash(arm: Dictionary, active_dive: bool) -> void:
 	else:
 		_sell_btn.text = str(det["sell"])
 		TechChrome.style_button(_sell_btn, "dark", 6.0, Vector2(6, 4))
+		var dis_sb := TechChrome.make_chamfer("dark", 6.0, Vector2(6, 4), Color("3d4c66"))
+		dis_sb.fill_color = Color("101828", 0.90)
+		_sell_btn.add_theme_stylebox_override("disabled", dis_sb)
+		_sell_btn.add_theme_color_override("font_disabled_color", Color("7a8ca8"))
 	_insure_btn.tooltip_text = "投保预付 %d%% 不可退；城门失守且未消耗时退还 %d%% 灵髓，物品仍遗失。" % [_prem_pct(), _ref_pct()]
 
 

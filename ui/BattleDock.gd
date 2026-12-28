@@ -49,7 +49,7 @@ func _style_cta_buttons(compact_land: bool) -> void:
 	extract.add_theme_color_override("font_hover_color", ThemeFactory.COL_INK)
 	extract.add_theme_color_override("font_pressed_color", ThemeFactory.COL_WHITE)
 	extract.add_theme_color_override("font_focus_color", ThemeFactory.COL_INK)
-	extract.add_theme_color_override("font_disabled_color", Color("8f9cb5"))
+	extract.add_theme_color_override("font_disabled_color", Color("c4d1e6"))
 	TechChrome.style_button(launch, "klein", 9.0, pad)
 	extract.add_theme_font_size_override("font_size", 14)
 	launch.add_theme_font_size_override("font_size", 14 if compact_land else 15)
