@@ -25,6 +25,7 @@ func exercise(main: Control) -> bool:
 	if main._dock.undo.visible or not main._dock._inverse.is_empty():
 		return _fail("skipping a tutorial must not offer to undo the automatic restore")
 	seq = main._sim.last_seq
+	TutorialOverlay.reset_tutorial_seen()
 	guide.pending = true
 	guide.reset_run()
 	guide.check_phase("PREP")
@@ -66,11 +67,16 @@ func exercise(main: Control) -> bool:
 	guide.overlay._next.pressed.emit()
 	if guide.paused or guide._step != 3 or main._sim.phase != "COMBAT":
 		return _fail("first combat must play without pausing")
-	if guide.is_visible():
-		return _fail("a running first wave must leave the overload controls exposed")
+	if not guide.is_visible() or not guide.overlay._card.visible or guide.overlay._skip.visible:
+		return _fail("step 3 must show non-blocking live tip card without skip")
+	if guide.overlay.mouse_filter != Control.MOUSE_FILTER_IGNORE or guide.overlay._has_point(board.get_global_transform_with_canvas() * board._cell_rect(19).get_center()):
+		return _fail("step 3 live tip must leave overload controls exposed")
 	guide.tick_combat(4.01)
+	if not guide.is_visible() or TutorialOverlay.seen():
+		return _fail("step 3 must not silently auto-dismiss or mark seen after 4s")
+	guide.overlay._next.pressed.emit()
 	if guide.is_visible() or guide.pending or not TutorialOverlay.seen():
-		return _fail("first wave must retire and persist the guide")
+		return _fail("dismissing step 3 live tip must retire and persist the guide")
 	touch.position = board.get_global_transform_with_canvas() * board._cell_rect(19).get_center()
 	touch.pressed = true
 	view.push_input(touch, true)

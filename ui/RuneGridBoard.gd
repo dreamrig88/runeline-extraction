@@ -195,9 +195,9 @@ func get_icon_for_template(template_id: int) -> Texture2D:
 	return _icons.get(template_id, null)
 
 func _process(delta: float) -> void:
-	if not is_visible_in_tree():
+	if reduced_motion or not is_visible_in_tree():
 		return
-	if _combat or not _links.is_empty() or not _preview_links.is_empty() or _last_hover_cell >= 0:
+	if _combat or not _links.is_empty() or not _preview_links.is_empty() or _last_hover_cell >= 0 or _card_src >= 0:
 		_link_time += delta
 		queue_redraw()
 
@@ -265,9 +265,12 @@ func _draw() -> void:
 	var sockets := {}
 	for link in _links:
 		if link.kind == "BUFF_TURRET":
-			var target: int = link.to_cell
-			var slot := CombatStageRenderer.turret_slot(target, _grid_map[target].template_id)
-			sockets[slot] = bool(sockets.get(slot, false)) or target in _juice._charges
+			var target := int(link.to_cell)
+			if not _grid_map.has(target):
+				continue
+			var slot := CombatStageRenderer.turret_slot(target, int(_grid_map[target].get("template_id", 0)))
+			var charged := (_juice != null) and _juice.is_charged(target)
+			sockets[slot] = bool(sockets.get(slot, false)) or charged
 	var powered_count := 0
 	for item_v in _grid_map.values():
 		var item_d: Dictionary = item_v
@@ -306,13 +309,14 @@ func _draw() -> void:
 			GridJuiceLayer.draw_corner_brackets(self, rect.grow(pulse_grow), 8.5, bd, 2.0)
 
 	# 4. Crisp Klein-Blue & Archival Ink Circuit Links (draw nameplates & overload stamps above wires!)
-	_juice.draw_conduits(_links, _preview_links, _link_time)
+	if _juice != null:
+		_juice.draw_conduits(_links, _preview_links, _link_time)
 	if _combat:
 		CardVfxLayer.draw_board_fx(self, _active_card_fx, _link_time, reduced_motion, _heat_locked)
 	for cell in _grid_map:
 		if not (_dragging and cell == _drag_from_cell):
 			_draw_name(_cell_rect(cell), _grid_map[cell], cs, font)
-	if _combat:
+	if _combat and _juice != null:
 		_juice.draw_overload_overlay(_link_time)
 
 	if _combat and _card_src >= 0:
@@ -342,25 +346,22 @@ func _draw_cell_item(rect: Rect2, item: Dictionary, cs: float, font: Font, is_se
 	var tex: Texture2D = _icons.get(tid, null)
 	RuneGridChrome.draw_sprite_and_badge(self, rect, cs, tex, item, role_col, _combat)
 
-	if not _combat:
-		pass
-
 	if kind == "RELIC" and cracked and font:
-		draw_string(font, Vector2(rect.position.x + maxf(22.0, cs * 0.24), rect.position.y + 15), "裂", HORIZONTAL_ALIGNMENT_LEFT, 18, 10, Color("ff808b"))
+		draw_string(font, Vector2(rect.position.x + maxf(22.0, cs * 0.24), rect.position.y + 15), "裂", HORIZONTAL_ALIGNMENT_LEFT, 18, 11, Color("ff808b"))
 	if insured and _vault_lock_tex != null:
 		var lsz := clampf(cs * 0.24, 13.0, 20.0)
 		draw_texture_rect(_vault_lock_tex, Rect2(Vector2(rect.end.x - lsz - 3.0, rect.position.y + 3.0), Vector2(lsz, lsz)), false)
 	elif kind == "RELIC":
 		var rdef: Dictionary = _relic_defs.get(tid, {})
 		if not bool(rdef.get("insurable", true)) and font:
-			draw_string(font, Vector2(rect.end.x - 26.0, rect.position.y + 14.0), "禁保", HORIZONTAL_ALIGNMENT_RIGHT, 22, 9, Color("ff808b"))
+			draw_string(font, Vector2(rect.end.x - 28.0, rect.position.y + 14.0), "禁保", HORIZONTAL_ALIGNMENT_RIGHT, 26, 11 if cs >= 68.0 else 10, Color("ff808b"))
 	elif kind == "MODULE" and not active and font:
-		var tag := Rect2(rect.end.x - 30, rect.position.y + 3, 27, 15)
+		var tag := Rect2(rect.end.x - 32.0, rect.position.y + 3.0, 29.0, 16.0)
 		draw_rect(tag, ThemeFactory.COL_CRIMSON)
-		draw_string(font, tag.position + Vector2(0, 11), "断电", HORIZONTAL_ALIGNMENT_CENTER, 27, 10, Color.WHITE)
+		draw_string(font, tag.position + Vector2(0, 12.0), "断电", HORIZONTAL_ALIGNMENT_CENTER, 29, 11, Color.WHITE)
 	elif kind == "MODULE" and active and not _combat and font and _mod_card_tags.has(tid):
 		var pip := Rect2(rect.end.x - 18.0, rect.position.y + 4.0, 14.0, 14.0)
-		draw_rect(pip, Color(ThemeFactory.COL_KLEIN, 0.92)); draw_string(font, pip.position + Vector2(0.0, 11.0), str(_mod_card_tags[tid]), HORIZONTAL_ALIGNMENT_CENTER, 14.0, 9, Color.WHITE)
+		draw_rect(pip, Color(ThemeFactory.COL_KLEIN, 0.92)); draw_string(font, pip.position + Vector2(0.0, 11.0), str(_mod_card_tags[tid]), HORIZONTAL_ALIGNMENT_CENTER, 14.0, 10, Color.WHITE)
 
 func _draw_name(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
 	var kind: String = item.kind
@@ -372,15 +373,18 @@ func _draw_name(rect: Rect2, item: Dictionary, cs: float, font: Font) -> void:
 	var role_col := RuneGridChrome.role_color(kind, active, cracked, mdef)
 	if font and cs >= 58.0:
 		var label_txt := ""
+		var rdef: Dictionary = _relic_defs.get(tid, {}) if kind == "RELIC" else {}
 		if kind == "RELIC":
-			var rdef: Dictionary = _relic_defs.get(tid, {})
 			var nm := str(rdef.get("name", "奇物"))
 			label_txt = ("%s★%d" % [nm, stacks]) if stacks > 0 else nm
 		else:
 			label_txt = str(mdef.get("name", "模块"))
-		var fsz := 12 if cs >= 92.0 else (11 if cs >= 76.0 else 10)
-		if stacks > 0 and font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > cs - 16.0:
-			label_txt = "%s★%d" % [str(_relic_defs[tid].name).right(2), stacks]
+		var fsz := 12 if cs >= 92.0 else 11
+		if kind == "RELIC" and font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > cs - 12.0:
+			var snm := RuneGridChrome.relic_short_name(rdef)
+			label_txt = ("%s★%d" % [snm, stacks]) if stacks > 0 else snm
 		RuneGridChrome.draw_nameplate(self, rect, cs, label_txt, role_col, cracked, active or kind == "RELIC", font)
 	elif font and kind == "RELIC" and stacks > 0:
-		draw_string(font, Vector2(rect.position.x + 5, rect.end.y - (7 if _combat else 3)), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, int(cs - 6), 10, Color("f5cf6b"))
+		var srect := Rect2(rect.position.x + 2.0, rect.end.y - (18.0 if _combat else 14.0), 26.0, 13.0)
+		draw_rect(srect, Color(0.055, 0.071, 0.102, 0.85), true)
+		draw_string(font, srect.position + Vector2(2.0, 10.5), "★%d" % stacks, HORIZONTAL_ALIGNMENT_LEFT, 24, 10, Color("f5cf6b"))

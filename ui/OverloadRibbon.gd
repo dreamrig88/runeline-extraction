@@ -7,9 +7,9 @@ const GOLD_HI := Color("fff1be")
 const INK := ThemeFactory.COL_INK
 const ALERT := Color("ff6556")
 const READY := Color("80eed3")
-const KLEIN_GHOST := Color("4f7cff")
+const KLEIN_GHOST := Color("2f5bff")
 const VENT_ICE := Color("4ec4e8")
-const REDLINE_STAMP := Color("d12638")
+const REDLINE_STAMP := ThemeFactory.COL_CRIMSON
 const PURPLE := Color("b896ff")
 const DENIAL := {
 	"OVERLOAD_UNPOWERED": "未接通炮台",
@@ -261,7 +261,7 @@ func _draw_unified_pc(state: Array, heat: int, cut: int, hot: bool, accent: Colo
 
 	var vrect := Rect2(7.0, 4.0, vw, size.y - 8.0)
 	draw_rect(vrect, Color(GOLD, 0.16) if locked else Color(0.28, 0.42, 0.72, 0.14))
-	_label("VALVE", vrect.position.x, y - 14.0, vw, 9, GOLD if locked else Color("7ccfff"))
+	_label("VALVE", vrect.position.x, y - 14.0, vw, 10, GOLD if locked else Color("7ccfff"))
 	_label("过载阀", vrect.position.x, y + 3.0, vw, 12 if compact else 14, Color.WHITE)
 	_label("免熔" if locked else ("余%d次" % _snapshot.overload_charges), vrect.position.x, y + 21.0, vw, 11 if compact else 13, GOLD)
 
@@ -271,25 +271,25 @@ func _draw_unified_pc(state: Array, heat: int, cut: int, hot: bool, accent: Colo
 	var bx := start + (66.0 if compact else 72.0)
 	if locked:
 		var lticks := int(_snapshot.get("cards_heat_lock_ticks", 0))
-		var ltxt := "炽·涅槃锁热" if w >= 195.0 else "锁热%.0fs" % (float(lticks) / 20.0)
-		var lw := 76.0 if w >= 195.0 else 50.0
-		draw_rect(Rect2(bx, 8.0, lw, 15.0), REDLINE_STAMP)
-		draw_rect(Rect2(bx, 8.0, lw, 15.0), GOLD, false, 1.0)
-		_label(ltxt, bx, 19.0, lw, 10, GOLD_HI)
+		var ltxt := "炽·涅槃锁热" if w >= 195.0 else (("锁热%.0fs" % (float(lticks) / 20.0)) if w >= 145.0 else "锁热")
+		var lw := 86.0 if w >= 195.0 else (56.0 if w >= 145.0 else 36.0)
+		draw_rect(Rect2(bx, 7.0, lw, 16.0), REDLINE_STAMP)
+		draw_rect(Rect2(bx, 7.0, lw, 16.0), GOLD, false, 1.0)
+		_label(ltxt, bx, 19.0, lw, 11, GOLD_HI)
 		bx += lw + 4.0
 	elif redline:
-		draw_rect(Rect2(bx, 8.0, 52.0, 15.0), REDLINE_STAMP)
-		_label("炽·红区", bx, 19.0, 52.0, 10, Color.WHITE)
-		bx += 56.0
-	if dbl > 0 and bx + 44.0 <= start + w:
-		draw_rect(Rect2(bx, 8.0, 44.0, 15.0), Color("36260b"))
-		draw_rect(Rect2(bx, 8.0, 44.0, 15.0), GOLD, false, 1.0)
-		_label("双发×%d" % dbl, bx, 19.0, 44.0, 10, GOLD_HI)
-		bx += 48.0
-	if keep_rl > 0 and bx + 44.0 <= start + w:
-		draw_rect(Rect2(bx, 8.0, 44.0, 15.0), Color("2d1a48"))
-		draw_rect(Rect2(bx, 8.0, 44.0, 15.0), PURPLE, false, 1.0)
-		_label("保炽×%d" % keep_rl, bx, 19.0, 44.0, 10, Color("f0e4ff"))
+		draw_rect(Rect2(bx, 7.0, 56.0, 16.0), REDLINE_STAMP)
+		_label("炽·红区", bx, 19.0, 56.0, 11, Color.WHITE)
+		bx += 60.0
+	if dbl > 0 and bx + 50.0 <= start + w:
+		draw_rect(Rect2(bx, 7.0, 50.0, 16.0), Color("36260b"))
+		draw_rect(Rect2(bx, 7.0, 50.0, 16.0), GOLD, false, 1.0)
+		_label("双发×%d" % dbl, bx, 19.0, 50.0, 11, GOLD_HI)
+		bx += 54.0
+	if keep_rl > 0 and bx + 50.0 <= start + w:
+		draw_rect(Rect2(bx, 7.0, 50.0, 16.0), Color("2d1a48"))
+		draw_rect(Rect2(bx, 7.0, 50.0, 16.0), PURPLE, false, 1.0)
+		_label("保炽×%d" % keep_rl, bx, 19.0, 50.0, 11, Color("f0e4ff"))
 
 	if _ghost_active and _ghost_delta != 0 and not locked:
 		var after := clampi(heat + _ghost_delta, 0, 1000)
@@ -308,8 +308,8 @@ func _draw_unified_pc(state: Array, heat: int, cut: int, hot: bool, accent: Colo
 	var res_col := Color("7ce8ff") if res >= 100 else Color("a8bad8")
 	var pity_col := GOLD if pity >= pmax - 1 else Color("c8d4ea")
 	if w < 135.0:
-		_label("振%d" % res, start, 64.0, w * 0.52, 10, res_col, HORIZONTAL_ALIGNMENT_LEFT)
-		_label("保%d/%d" % [pity, pmax], start, 64.0, w, 10, pity_col, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label("振%d" % res, start, 64.0, w * 0.52, 11, res_col, HORIZONTAL_ALIGNMENT_LEFT)
+		_label("保%d/%d" % [pity, pmax], start, 64.0, w, 11, pity_col, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		_label("热谐振 %d/%d" % [res, rcap], start, 64.0, w * 0.56, 11, res_col, HORIZONTAL_ALIGNMENT_LEFT)
 		var pip_area := float(pmax) * 8.0 + 4.0
@@ -337,10 +337,10 @@ func _draw_portrait_strip(state: Array, heat: int, cut: int, hot: bool, accent: 
 	_label(ltxt, 6.0, 15.0, 52.0, 11, GOLD if locked else (ALERT if (hot or redline) else Color.WHITE), HORIZONTAL_ALIGNMENT_LEFT)
 	var pity := int(_snapshot.get("draft_pity_counter", 0))
 	var pmax := maxi(1, int(_snapshot.get("draft_pity_threshold", 3)))
-	var right_w := 124.0 if size.x >= 440.0 else 96.0
+	var right_w := 134.0 if size.x >= 440.0 else 104.0
 	var track_x := 60.0
-	var track_w := maxf(70.0, size.x - track_x - right_w - 6.0)
+	var track_w := maxf(68.0, size.x - track_x - right_w - 6.0)
 	_draw_thermal_bar(track_x, 3.0, track_w, 8.0, heat, cut, hot, locked)
 	_draw_resonance_bar(track_x, 14.0, track_w, 4.0)
 	var rtxt := "双发×%d" % dbl if dbl > 0 else ("保炽×%d" % keep_rl if keep_rl > 0 else ("保底%d/%d" % [pity, pmax] if size.x < 440.0 else ("%s · 保%d/%d" % [state[0], pity, pmax])))
-	_label(rtxt, size.x - right_w - 4.0, 15.0, right_w, 10, GOLD if (dbl > 0 or locked) else (PURPLE if keep_rl > 0 else accent), HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(rtxt, size.x - right_w - 4.0, 15.0, right_w, 11, GOLD if (dbl > 0 or locked) else (PURPLE if keep_rl > 0 else accent), HORIZONTAL_ALIGNMENT_RIGHT)

@@ -21,7 +21,7 @@ var stage_frozen := false
 var tutorial := Button.new()
 var manual := Button.new()
 var armory := Button.new()
-var launch := HomeLandmark.new(1, "INITIATE DIVE", "接入深渊", "开始游戏 · LAUNCH EXPEDITION")
+var launch := HomeLandmark.new(1, "INITIATE DIVE", "接入深渊", "整备军械库 · ARMORY")
 var workshop := HomeLandmark.new(2, "CORE WORKSHOP", "核心改装", "")
 var archive := HomeLandmark.new(3, "ARCHIVE LOG", "档案", "档案回溯 · 战绩与蓝图")
 var settings := HomeLandmark.new(4, "SYSTEM CONFIG", "设置", "终端校准 · 音频与显示")
@@ -344,8 +344,8 @@ func _place_controls() -> void:
 	var right_y := _left.position.y + (_left.size.y + 4.0 if stacked else 0.0)
 	_right.position = Vector2(size.x - _safe_end.x - margin_r - _right.size.x, right_y)
 	_status.size.x = maxf(_right.size.x, 226.0)
-	# Place metadata in the clean top-right snow pocket (y=154 on 1280x720, below rail on ultrawide/mobile).
-	var status_y := _right.position.y + (36.0 if (_portrait or compact or _ultrawide) else 136.0)
+	# Place metadata in the clean top-right snow pocket (normalized across aspect ratios, below rail on ultrawide/mobile).
+	var status_y := _right.position.y + (36.0 if (_portrait or compact or _ultrawide) else clampf(roundf(area.y * 0.189), 96.0, 180.0))
 	_status.position = Vector2(size.x - _safe_end.x - margin_r - _status.size.x, status_y)
 	var seal := smoothstep(0.08, 0.75, _entrance)
 	_signature.modulate.a = seal
@@ -382,17 +382,23 @@ func retract_controls() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _preview or _entrance == 0.0:
 		return
-	if not reduced_motion and not stage_frozen:
+	var pref_reduced := reduced_motion or bool(TutorialOverlay._preferences().get("reduced_motion", false))
+	var animate := not pref_reduced and not stage_frozen
+	if animate:
 		_time += delta
 		stage.step_motion(delta, _entrance == 1.0 and mouse_behavior_recursive != MOUSE_BEHAVIOR_DISABLED)
 	cover.scale = Vector2.ONE * stage.get_core_scale()
 	var owner_control := get_viewport().gui_get_focus_owner()
 	var navigating := owner_control is HomeLandmark and owner_control.has_focus(true)
+	var dirty_mark := false
 	for mark in _landmarks:
 		var active := _entrance == 1.0 and (mark == owner_control if navigating else mark.is_hovered())
-		var value := move_toward(mark.highlight, 1.0 if active else 0.0, 1.0 if reduced_motion else delta * 6.0)
+		var value := move_toward(mark.highlight, 1.0 if active else 0.0, 1.0 if pref_reduced else delta * 6.0)
+		if not is_equal_approx(value, mark.highlight):
+			dirty_mark = true
 		mark.set_light(value, _time)
-	_air.queue_redraw()
+	if animate or dirty_mark:
+		_air.queue_redraw()
 
 func _draw_air() -> void:
 	var center := stage.get_core_center()

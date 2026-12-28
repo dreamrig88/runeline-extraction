@@ -11,6 +11,7 @@ var _shakes: Dictionary = {}
 var _pulses: Array[Dictionary] = []
 var _waves: Array[Dictionary] = []
 var _prev_link_sig: String = ""
+var _active_link_set: Dictionary = {}
 var _prev_active: Dictionary = {}
 var _initialized: bool = false
 var _pending_blueprint_snap: bool = false
@@ -18,16 +19,23 @@ var _last_action_cell: int = -1
 var _resonance := {}
 var _charge_started := 0.0
 var _charges := []
+var _charge_set: Dictionary = {}
 var _offline := -1
 var _ascending := false
 
-func sync_battle(snapshot: Dictionary) -> void:
-	if _charges.is_empty() and not snapshot.overload_cells.is_empty():
-		_charge_started = _board._link_time
-	_charges = snapshot.overload_cells
-	_offline = snapshot.overload_offline_cell
-	_ascending = snapshot.extraction_active
+func is_charged(cell: int) -> bool:
+	return _charge_set.has(cell)
 
+func sync_battle(snapshot: Dictionary) -> void:
+	var next_charges: Array = snapshot.get("overload_cells", [])
+	if _charges.is_empty() and not next_charges.is_empty() and _board != null:
+		_charge_started = _board._link_time
+	_charges = next_charges
+	_charge_set.clear()
+	for c in _charges:
+		_charge_set[int(c)] = true
+	_offline = int(snapshot.get("overload_offline_cell", -1))
+	_ascending = bool(snapshot.get("extraction_active", false))
 
 func bind_board(board: RuneGridBoard) -> void:
 	_board = board
@@ -37,16 +45,10 @@ func bind_board(board: RuneGridBoard) -> void:
 	set_process(false)
 
 func reset() -> void:
-	_springs.clear()
-	_shakes.clear()
-	_pulses.clear()
-	_waves.clear()
-	_prev_link_sig = ""
-	_prev_active.clear()
-	_resonance.clear()
-	_initialized = false
-	_pending_blueprint_snap = false
-	_last_action_cell = -1
+	_springs.clear(); _shakes.clear(); _pulses.clear(); _waves.clear()
+	_prev_link_sig = ""; _active_link_set.clear(); _prev_active.clear(); _resonance.clear()
+	_charges = []; _charge_set.clear(); _offline = -1; _ascending = false; _charge_started = 0.0
+	_initialized = false; _pending_blueprint_snap = false; _last_action_cell = -1
 	set_process(false)
 	queue_redraw()
 
@@ -80,8 +82,11 @@ func trigger_invalid(cell: int) -> void:
 
 func on_snapshot_updated(grid_map: Dictionary, links: Array) -> void:
 	var parts := PackedStringArray()
+	_active_link_set.clear()
 	for lk in links:
-		parts.append("%d>%d:%s" % [int(lk.get("from_cell", -1)), int(lk.get("to_cell", -1)), str(lk.get("kind", ""))])
+		var key := "%d>%d:%s" % [int(lk.get("from_cell", -1)), int(lk.get("to_cell", -1)), str(lk.get("kind", ""))]
+		parts.append(key)
+		_active_link_set[key] = true
 	parts.sort()
 	var sig := "|".join(parts)
 	if sig != _prev_link_sig:
@@ -191,7 +196,7 @@ func apply_events(events: Array) -> void:
 							trigger_invalid(target)
 
 func cell_visual(cell: int) -> Dictionary:
-	if _board.reduced_motion:
+	if _board == null or _board.reduced_motion:
 		return {"scale": 1.0, "offset": Vector2.ZERO}
 	var sc := 1.0
 	var off := Vector2.ZERO
@@ -199,7 +204,7 @@ func cell_visual(cell: int) -> Dictionary:
 		var sp: Dictionary = _springs[cell]
 		var u := clampf(float(sp["t"]) / float(sp["dur"]), 0.0, 1.0)
 		sc = 1.0 - 0.15 * exp(-10.5 * u) * cos(u * PI * 2.5)
-	if cell in _charges:
+	if _charge_set.has(cell):
 		off = Vector2(sin(_board._link_time * 56.0 + cell), cos(_board._link_time * 43.0)) * 0.78
 	if _shakes.has(cell):
 		var sh: Dictionary = _shakes[cell]
@@ -295,11 +300,13 @@ func _draw() -> void:
 
 ## Called from the board's draw pass so a dragged icon stays above the circuits.
 func draw_conduits(links: Array, preview: Array, clock: float) -> void:
+	if _board == null:
+		return
 	var predicting := _board._last_hover_cell >= 0 and (_board._dragging or _board._bench_drag or \
 		_board._selected_bench_id > 0 or (_board._selected_cell >= 0 and _board._selected_cell != _board._last_hover_cell))
 	var strength := 0.45 + 0.20 * sin(clock * 4.5)
 	for cell in _resonance:
-		if cell in _charges:
+		if _charge_set.has(cell):
 			continue
 		var frame := _board._cell_rect(cell)
 		var ink: Color = _resonance[cell]
@@ -314,7 +321,8 @@ func draw_conduits(links: Array, preview: Array, clock: float) -> void:
 		_board.draw_rect(frame.grow(-2), Color(ink, strength), false, 1.6)
 	if predicting:
 		for link in preview:
-			var changed: bool = link not in links or _board._last_hover_cell in [link.from_cell, link.to_cell]
+			var lkey := "%d>%d:%s" % [int(link.from_cell), int(link.to_cell), str(link.kind)]
+			var changed: bool = (not _active_link_set.has(lkey)) or (_board._last_hover_cell == int(link.from_cell) or _board._last_hover_cell == int(link.to_cell))
 			_draw_conduit(link, clock, changed)
 	else:
 		for link in links:
@@ -340,7 +348,7 @@ func _draw_conduit(link: Dictionary, clock: float, preview: bool) -> void:
 	var end := b - inset + side
 	if forward.y < 0:
 		end.y = b.y + source.size.y * 0.5 - 1
-	if fc in _charges and tc in _charges:
+	if _charge_set.has(fc) and _charge_set.has(tc):
 		var travel := 1.0 if _board.reduced_motion else clampf((clock - _charge_started) / 0.08 - (1 if link.kind == "BUFF_TURRET" else 0), 0.0, 1.0)
 		_board.draw_line(start, end, ThemeFactory.COL_KLEIN, 3.0)
 		if travel > 0.0:
@@ -388,16 +396,19 @@ func draw_overload_overlay(clock: float) -> void:
 	_draw_overload(clock)
 
 func _draw_overload(clock: float) -> void:
+	if _board == null:
+		return
 	for cell in _board._grid_map:
 		var item: Dictionary = _board._grid_map[cell]
 		var rect := _board._cell_rect(cell)
 		if cell == _offline:
-			var width := minf(rect.size.x - 4, 42)
-			var stamp := Rect2(rect.get_center() - Vector2(width * 0.5, 11), Vector2(width, 22))
-			_board.draw_rect(rect, Color(ThemeFactory.COL_CRIMSON, 0.24))
-			_board.draw_rect(stamp.grow(2), Color.WHITE)
+			var width := minf(rect.size.x - 6.0, 34.0)
+			var stamp := Rect2(rect.end.x - width - 3.0, rect.position.y + 3.0, width, 16.0) if rect.size.x >= 52.0 else Rect2(rect.position.x + 2.0, rect.end.y - 16.0, rect.size.x - 4.0, 15.0)
+			_board.draw_rect(rect, Color(ThemeFactory.COL_CRIMSON, 0.16))
+			_board.draw_rect(rect.grow(-1.0), ThemeFactory.COL_CRIMSON, false, 2.0)
+			_board.draw_rect(stamp.grow(1.0), Color.WHITE)
 			_board.draw_rect(stamp, ThemeFactory.COL_CRIMSON)
-			_board.draw_string(_board.get_theme_default_font(), stamp.position + Vector2(0, 16), "过热", HORIZONTAL_ALIGNMENT_CENTER, int(width), 14, Color.WHITE)
+			_board.draw_string(_board.get_theme_default_font(), stamp.position + Vector2(0, 12.0), "过热", HORIZONTAL_ALIGNMENT_CENTER, int(stamp.size.x), 11, Color.WHITE)
 		elif _ascending and item.kind == "RELIC":
 			var labeled := rect.size.x >= 58
 			var center := rect.get_center() - Vector2(0, 7 if labeled else 0)
@@ -408,7 +419,7 @@ func _draw_overload(clock: float) -> void:
 			_board.draw_arc(center, r, 0, TAU, 42, Color(Color.WHITE, glow), 2, true)
 			var pt := center + Vector2.from_angle(clock * 3.0) * r
 			CombatVfxSystem.draw_cross_flare(_board, pt, 8, 10, Color("ffe79f"))
-		if cell in _charges:
+		if _charge_set.has(cell):
 			var delay := int(_board._module_defs.get(item.template_id, {}).get("dag_tier", 0)) * 0.075
 			if not _board.reduced_motion and clock - _charge_started < delay:
 				continue

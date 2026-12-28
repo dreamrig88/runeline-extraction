@@ -14,8 +14,9 @@ var reduced_motion := false
 var _vp_size := Vector2(1280, 720); var _insets := {}; var _layout := {}; var _offer_sig := ""
 var _offers: Array = []; var _dropped_relics: Array = []; var _relic_map := {}; var _title_text := ""
 var _on_pick_offer := Callable()
+var _fly_target_cb := Callable()
 var _modal_active := false; var _intro_playing := false; var _claiming := false; var _claimed_idx := -1
-var _hover_slot := -1; var _hover_relic := -1; var _revealed := [false, false, false]
+var _hover_slot := -1; var _hover_relic := -1; var _flip_done := [false, false, false]
 var _tilts := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]; var _target_tilts := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 var _relic_scales: Array[float] = []; var _cutin_age := -1.0; var _gold_flash := 0.0
 var _flip_fx: Array[Dictionary] = []; var _cast_fx: Array[Dictionary] = []; var _loot_fx: Array[Dictionary] = []
@@ -50,6 +51,9 @@ func _ready() -> void:
 func set_viewport_metrics(vp_size: Vector2, insets: Dictionary) -> void:
 	_vp_size = vp_size; _insets = insets; _relayout()
 
+func set_fly_target_provider(cb: Callable) -> void:
+	_fly_target_cb = cb
+
 
 func get_cards() -> Array[WeaponOfferCard]: return _cards
 func get_layout() -> Dictionary: return _layout
@@ -62,6 +66,7 @@ func hide_instant() -> void:
 	_kill_tweens()
 	_modal_active = false; _intro_playing = false; _claiming = false; _claimed_idx = -1
 	_offer_sig = ""; _hover_slot = -1; _hover_relic = -1; _cutin_age = -1.0; _gold_flash = 0.0
+	_flip_done = [false, false, false]
 	_flip_fx.clear(); _cast_fx.clear(); _loot_fx.clear(); _fly_data.clear(); _dissolve_cards.clear()
 	for wc in _cards:
 		wc.visible = false
@@ -118,15 +123,15 @@ func _start_open_choreography() -> void:
 	for i in 3:
 		var wc := _cards[i]
 		if not wc.visible or i >= slots.size():
-			_revealed[i] = true; continue
+			_flip_done[i] = true; continue
 		var r: Rect2 = slots[i]
 		wc.size = r.size; wc.pivot_offset = r.size * 0.5; wc.set_dissolve(0.0); wc.set_hover(0.0)
 		wc.set_seam_glow(0.0); wc.set_tilt(Vector2.ZERO); wc.modulate = Color.WHITE; wc.rotation = 0.0; wc.z_index = 1
 		if instant:
-			wc.set_face_down(false); wc.position = r.position; wc.scale = Vector2.ONE; _revealed[i] = true
+			wc.set_face_down(false); wc.position = r.position; wc.scale = Vector2.ONE; _flip_done[i] = true
 		else:
 			wc.set_face_down(true); wc.position = Vector2((size.x - r.size.x) * 0.5, size.y + 96.0)
-			wc.scale = Vector2(0.64, 0.64); wc.rotation = (float(i) - 1.0) * 0.14; _revealed[i] = false
+			wc.scale = Vector2(0.64, 0.64); wc.rotation = (float(i) - 1.0) * 0.14; _flip_done[i] = false
 	for i in _dropped_relics.size():
 		_relic_scales.append(1.0 if instant else 0.0)
 	if instant:
@@ -142,28 +147,35 @@ func _start_open_choreography() -> void:
 			if ridx < _relic_scales.size(): _relic_scales[ridx] = v
 		, 0.15, 1.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	var flip_cursor := 0.46; var last_flip_end := 0.50
+	var extra_hold := 0.0; var last_flip_end := 0.50
 	for i in mini(3, mini(_offers.size(), slots.size())):
 		var wc := _cards[i]; var r: Rect2 = slots[i]; var tier := wc.get_tier()
-		var dtw := _new_tween()
-		dtw.tween_interval(0.16 + float(i) * 0.08)
-		dtw.tween_callback(func() -> void: AudioManager.play_sfx("sfx_pick", 0.94 + float(i) * 0.06, -4.5))
-		dtw.set_parallel(true)
-		dtw.tween_property(wc, "position", r.position, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		dtw.tween_property(wc, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		dtw.tween_property(wc, "rotation", 0.0, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		var deal_delay := 0.16 + float(i) * 0.08
 		if tier == "GOLD":
-			flip_cursor += 0.15
-		var flip_at := flip_cursor; flip_cursor += 0.10; last_flip_end = maxf(last_flip_end, flip_at + 0.26); var idx := i
-		var ftw := _new_tween()
-		ftw.tween_interval(maxf(0.01, flip_at - 0.06))
-		ftw.tween_method(wc.set_seam_glow, 0.0, 1.0 if tier != "WHITE" else 0.55, 0.06)
-		ftw.tween_property(wc, "scale:x", 0.02, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		ftw.tween_callback(func() -> void: _on_flip_midpoint(idx, tier))
-		ftw.tween_property(wc, "scale:x", 1.0, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		ftw.tween_method(wc.set_sweep, 0.0, 1.25, 0.34)
-		ftw.tween_callback(func() -> void: wc.set_seam_glow(0.0))
-	var end_tw := _new_tween(); end_tw.tween_interval(last_flip_end); end_tw.tween_callback(func() -> void: _intro_playing = false)
+			extra_hold += 0.15
+		var flip_gap := maxf(0.02, 0.04 + extra_hold)
+		var idx := i; last_flip_end = maxf(last_flip_end, deal_delay + 0.26 + flip_gap + 0.30)
+		var tw := _new_tween()
+		tw.tween_interval(deal_delay)
+		tw.tween_callback(func() -> void: AudioManager.play_sfx("sfx_pick", 0.94 + float(idx) * 0.06, -4.5))
+		tw.set_parallel(true)
+		tw.tween_property(wc, "position", r.position, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.tween_property(wc, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.tween_property(wc, "rotation", 0.0, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.chain()
+		tw.set_parallel(false)
+		tw.tween_interval(flip_gap)
+		tw.tween_method(wc.set_seam_glow, 0.0, 1.0 if tier != "WHITE" else 0.55, 0.06)
+		tw.tween_property(wc, "scale:x", 0.02, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func() -> void: _on_flip_midpoint(idx, tier))
+		tw.tween_property(wc, "scale:x", 1.0, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.tween_method(wc.set_sweep, 0.0, 1.25, 0.34)
+		tw.tween_callback(func() -> void:
+			wc.set_seam_glow(0.0); _flip_done[idx] = true
+			if _flip_done[0] and _flip_done[1] and _flip_done[2]:
+				_intro_playing = false
+		)
+	var end_tw := _new_tween(); end_tw.tween_interval(last_flip_end + 0.06); end_tw.tween_callback(func() -> void: _intro_playing = false)
 
 
 func _trigger_relic_drop(ridx: int) -> void:
@@ -178,7 +190,7 @@ func _trigger_relic_drop(ridx: int) -> void:
 func _on_flip_midpoint(idx: int, tier: String) -> void:
 	if idx >= _cards.size():
 		return
-	_cards[idx].set_face_down(false); _revealed[idx] = true
+	_cards[idx].set_face_down(false)
 	var slots: Array = _layout.get("slots", [])
 	if idx >= slots.size():
 		return
@@ -202,16 +214,32 @@ func skip_intro_if_playing() -> bool:
 	for i in mini(3, mini(_offers.size(), slots.size())):
 		var wc := _cards[i]; var r: Rect2 = slots[i]
 		wc.set_face_down(false); wc.set_seam_glow(0.0); wc.position = r.position; wc.size = r.size
-		wc.pivot_offset = r.size * 0.5; wc.scale = Vector2.ONE; wc.rotation = 0.0; _revealed[i] = true
+		wc.pivot_offset = r.size * 0.5; wc.scale = Vector2.ONE; wc.rotation = 0.0; _flip_done[i] = true
 	for j in _relic_scales.size():
 		_relic_scales[j] = 1.0
 	_redraw_all(); return true
 
 
+func _resolve_fly_target() -> Vector2:
+	if _fly_target_cb.is_valid():
+		var pt: Variant = _fly_target_cb.call()
+		if pt is Vector2:
+			return pt
+	var parent_node := get_parent()
+	if parent_node != null:
+		var bench_node: Variant = parent_node.get("_bench_scroll")
+		if bench_node is Control and (bench_node as Control).is_visible_in_tree():
+			return get_global_transform_with_canvas().affine_inverse() * (bench_node as Control).get_global_rect().get_center()
+		var dock_node: Variant = parent_node.get("_dock")
+		if dock_node is Control and (dock_node as Control).is_visible_in_tree():
+			return get_global_transform_with_canvas().affine_inverse() * (dock_node as Control).get_global_rect().get_center()
+	return Vector2(size.x * 0.34, size.y - 44.0)
+
+
 func pick_offer(offer_idx: int) -> void:
 	if not _modal_active or _claiming or offer_idx < 0 or offer_idx >= _offers.size():
 		return
-	if _intro_playing:
+	if _intro_playing or not _flip_done[offer_idx]:
 		skip_intro_if_playing(); return
 	_modal_active = false; _claiming = true; _claimed_idx = offer_idx; _hover_slot = -1; _hover_relic = -1
 	if _is_instant():
@@ -219,11 +247,11 @@ func pick_offer(offer_idx: int) -> void:
 
 	_kill_tweens()
 	var picked := _cards[offer_idx]; picked.set_face_down(false); picked.z_index = 6
-	var p0 := picked.position + picked.size * 0.5; var p3 := Vector2(size.x * 0.34, size.y - 44.0)
+	var p0 := picked.position + picked.size * 0.5; var p3 := _resolve_fly_target()
 	var tier := picked.get_tier()
 	var bcol := Color("f5c451") if tier == "GOLD" else (Color("b896ff") if tier == "PURPLE" else Color("6cb8ff"))
 	_cast_fx.append({"pos": p0, "size": maxf(270.0, picked.size.x * 1.42), "color": bcol, "age": 0.0, "dur": 18.0 / 30.0})
-	AudioManager.play_sfx("sfx_place", 1.14, -1.0)
+	AudioManager.play_sfx("sfx_place", 1.14, -1.0); AudioManager.play_ui_close()
 
 	_fly_data = {"card": picked, "t": 0.0, "pop": 0.07, "dur": 0.34,
 		"p0": p0, "p1": p0 + Vector2(0.0, -96.0), "p2": p3 + Vector2(-70.0 if p3.x > p0.x else 70.0, -90.0), "p3": p3}
@@ -262,7 +290,7 @@ func _process(delta: float) -> void:
 		var smooth := 1.0 - exp(-14.0 * delta); var slots: Array = _layout.get("slots", [])
 		for i in mini(3, mini(_offers.size(), slots.size())):
 			var wc := _cards[i]; wc.step_fx(delta)
-			if not _revealed[i]:
+			if not _flip_done[i]:
 				continue
 			var hov := (i == _hover_slot)
 			_tilts[i] = (_tilts[i] as Vector2).lerp(_target_tilts[i] if hov else Vector2.ZERO, smooth)
@@ -314,7 +342,7 @@ func _relayout() -> void:
 		var slots: Array = _layout["slots"]
 		for i in mini(3, slots.size()):
 			var r: Rect2 = slots[i]; _cards[i].size = r.size; _cards[i].pivot_offset = r.size * 0.5
-			if _revealed[i]: _cards[i].position = r.position
+			if _flip_done[i]: _cards[i].position = r.position
 	_redraw_all()
 
 
@@ -328,14 +356,17 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	var slots: Array = _layout["slots"]; var rrects: Array = _layout["relic_rects"]
 	if event is InputEventMouseMotion:
+		var prev_slot := _hover_slot; var prev_relic := _hover_relic
 		_hover_slot = -1; _hover_relic = -1
 		for j in rrects.size():
 			if (rrects[j] as Rect2).has_point(event.position): _hover_relic = j; break
 		if _hover_relic < 0 and not _intro_playing:
 			for i in mini(3, mini(_offers.size(), slots.size())):
 				var r: Rect2 = slots[i]
-				if r.has_point(event.position):
+				if _flip_done[i] and r.has_point(event.position):
 					_hover_slot = i; _target_tilts[i] = ((event.position - r.get_center()) / (r.size * 0.5)).clamp(Vector2(-1, -1), Vector2(1, 1)); break
+		if (_hover_slot >= 0 and _hover_slot != prev_slot) or (_hover_relic >= 0 and _hover_relic != prev_relic):
+			AudioManager.play_ui_hover()
 		return
 	var pressed: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) or (event is InputEventScreenTouch and event.pressed)
 	if not pressed:

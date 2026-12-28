@@ -2,6 +2,41 @@ class_name BenchTrayPanel
 extends RefCounted
 ## Specimen card factory and bottom bench tray controller extracted from scenes/Main.gd (M1-3).
 
+const TEX_BENCH_EMPTY: Texture2D = preload("res://assets/art/board_c/bench_slot_empty.png")
+
+class IconSlotWell extends Control:
+	var _shadow_alpha := 0.42
+	func setup(sz: float, is_relic: bool) -> void:
+		custom_minimum_size = Vector2.ONE * sz
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_shadow_alpha = 0.34 if is_relic else 0.46
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color(0.08, 0.11, 0.18, 0.14))
+		draw_rect(r, Color(0.10, 0.14, 0.22, 0.32), false, 1.0)
+		var c := Vector2(size.x * 0.5, size.y * 0.84)
+		var rx := size.x * 0.34
+		var ry := maxf(2.6, size.y * 0.085)
+		draw_set_transform(c, 0.0, Vector2(rx, ry))
+		draw_circle(Vector2.ZERO, 1.32, Color(0.05, 0.07, 0.12, _shadow_alpha * 0.32))
+		draw_circle(Vector2.ZERO, 0.92, Color(0.05, 0.07, 0.12, _shadow_alpha))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func _make_empty_slot_style() -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = TEX_BENCH_EMPTY
+	sb.texture_margin_left = 14.0
+	sb.texture_margin_right = 14.0
+	sb.texture_margin_top = 12.0
+	sb.texture_margin_bottom = 12.0
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = 8.0
+	sb.content_margin_top = 4.0
+	sb.content_margin_bottom = 4.0
+	sb.modulate_color = Color(0.76, 0.83, 0.94, 0.92)
+	return sb
+
 var first_relic_card: Button = null
 
 var _bench_box: HBoxContainer
@@ -46,12 +81,12 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 			unplaced_relics += 1
 
 	if unplaced_relics > 0:
-		_bench_hint_lbl.text = "  暂存栏　·　%d 件奇物未上阵，无法带出" % unplaced_relics
-		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_CRIMSON)
-		_bench_hint_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_CRIMSON_BG, ThemeFactory.COL_CRIMSON, 0, 0, 2))
+		_bench_hint_lbl.text = "  暂存栏　·　%d 件奇物未上阵，无法带出  " % unplaced_relics
+		_bench_hint_lbl.add_theme_color_override("font_color", Color("ffe6e9"))
+		_bench_hint_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color("5a1722"), ThemeFactory.COL_CRIMSON, 0, 1, 2))
 	else:
 		_bench_hint_lbl.text = "  暂存栏　·　%d 件组件" % bench.size()
-		_bench_hint_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK_SOFT)
+		_bench_hint_lbl.add_theme_color_override("font_color", Color("e6edf7"))
 		_bench_hint_lbl.remove_theme_stylebox_override("normal")
 
 	if bench.is_empty():
@@ -61,8 +96,9 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size.y = 66
 		empty.text = "暂存栏空置" if _grid_board._combat else "暂存栏空置    ·    点选阵眼组件后可卸回，或用鼠标右键直接收回"
-		empty.add_theme_color_override("font_color", ThemeFactory.COL_MUTED)
-		empty.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_PAPER, ThemeFactory.COL_LINE_SUBTLE, 0, 1, 4))
+		empty.add_theme_font_size_override("font_size", 12)
+		empty.add_theme_color_override("font_color", Color("d5dfee"))
+		empty.add_theme_stylebox_override("normal", _make_empty_slot_style())
 		_bench_box.add_child(empty)
 
 	# Keep unplaced loot in view without reordering the simulation bench.
@@ -80,7 +116,12 @@ func refresh(bench: Array, is_prep: bool, selected_bench_id: int, on_toggle: Cal
 		if is_prep:
 			preload("res://ui/BuildGuide.gd").decorate(btn, _grid_board.build_hints.get(iid, {}), false)
 			_grid_board.bind_card(btn, b)
+		btn.mouse_entered.connect(func() -> void:
+			if not btn.disabled:
+				AudioManager.play_ui_hover()
+		)
 		btn.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
 			if on_toggle.is_valid():
 				on_toggle.call(iid, tid, kind)
 		)
@@ -167,8 +208,16 @@ static func make_specimen_card(
 	var blue := ThemeFactory.COL_KLEIN
 	var ink := ThemeFactory.COL_INK
 	var tint := ThemeFactory.COL_KLEIN_TINT
-	btn.add_theme_stylebox_override("normal", TechChrome.make_chamfer("light" if not selected else "light_hover", 7.0, Vector2(4, 3), stripe))
-	btn.add_theme_stylebox_override("hover", TechChrome.make_chamfer("light_hover", 7.0, Vector2(4, 3), blue))
+	var norm_var := ("relic_cracked" if cracked else "relic") if relic else "light"
+	var hov_var := ("relic_cracked_hover" if cracked else "relic_hover") if relic else "light_hover"
+	var norm_sb := TechChrome.make_chamfer(norm_var if not selected else hov_var, 7.0, Vector2(4, 3), blue if selected else stripe)
+	norm_sb.fill_color = (paper.lerp(tint, 0.20) if relic else tint) if selected else paper
+	if selected:
+		norm_sb.border_width = 2.0
+		norm_sb.border_color = blue
+	var hov_sb := TechChrome.make_chamfer(hov_var, 7.0, Vector2(4, 3), blue)
+	btn.add_theme_stylebox_override("normal", norm_sb)
+	btn.add_theme_stylebox_override("hover", hov_sb)
 	btn.add_theme_stylebox_override("pressed", TechChrome.make_chamfer("klein", 7.0, Vector2(4, 3), Color("8ae6ff")))
 	btn.add_theme_stylebox_override("disabled", TechChrome.make_chamfer("disabled", 7.0, Vector2(4, 3)))
 
@@ -181,13 +230,17 @@ static func make_specimen_card(
 	rule.color = stripe
 	rule.custom_minimum_size.x = 4
 	row.add_child(rule)
+	var icon_sz := 58.0 if reward else 42.0
+	var well := IconSlotWell.new()
+	well.setup(icon_sz, relic)
+	row.add_child(well)
 	var icon := TextureRect.new()
 	icon.texture = icon_provider.call(tid) as Texture2D
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2.ONE * (58 if reward else 40)
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(icon)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 2)
+	icon.offset_bottom = -3.0
+	well.add_child(icon)
 
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -211,7 +264,7 @@ static func make_specimen_card(
 		var luid := int(item.get("loadout_uid", 0))
 		if not relic and luid > 0:
 			var lins := bool(item.get("loadout_insured", false))
-			btn.custom_minimum_size.x = 186.0 if lins else 174.0
+			btn.custom_minimum_size.x = 198.0 if lins else 182.0
 			var title_row := HBoxContainer.new()
 			title_row.add_theme_constant_override("separation", 4)
 			column.add_child(title_row)
@@ -222,7 +275,7 @@ static func make_specimen_card(
 			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			badge.add_theme_font_size_override("font_size", 9)
+			badge.add_theme_font_size_override("font_size", 11)
 			badge.add_theme_color_override("font_color", Color("f5c451") if lins else Color("e0f2ff"))
 			badge.add_theme_stylebox_override("normal", ThemeFactory.make_box(
 				Color("2a1d08") if lins else Color("10245c"),

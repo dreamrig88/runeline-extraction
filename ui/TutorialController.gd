@@ -44,11 +44,9 @@ func reset_run() -> void:
 	_before_dps = 0
 	_first_combat_elapsed = 0.0
 
-func tick_combat(delta: float) -> void:
-	if pending and not _replay and _step == 3:
-		_first_combat_elapsed += delta
-		if _first_combat_elapsed >= 4.0:
-			finish()
+func tick_combat(_delta: float) -> void:
+	# X-P0-1: Never silently auto-dismiss step 3 or persist tutorial_seen after 4s.
+	pass
 
 func replay() -> void:
 	_ctx.grid_board._pointer.cancel()
@@ -124,7 +122,7 @@ func show_step(step: int) -> void:
 			targets = [board, _ctx.telemetry_lbl, _ctx.start_btn]
 		else:
 			targets = [stage, _ctx.top_hp_lbl, _ctx.speed_btn]
-	var action := ["帮我放", "开始第一波", "自由交火"][step - 1] as String
+	var action := ["帮我放", "开始第一波", "知道了"][step - 1] as String
 	if _replay:
 		action = "下一步" if step < 3 else "完成教学"
 	overlay.present(step, targets, anchor, board, _ctx.rules, action, not _replay)

@@ -8,9 +8,9 @@ extends ColorRect
 const C := preload("res://ui/LoadoutArmoryChrome.gd")
 
 var reduced_motion := false
-var _module_map := {}; var _card_map := {}; var _snapshot := {}
+var _module_map := {}; var _card_map := {}; var _snapshot := {}; var _loadout_rules := {}
 var _dispatch_cb := Callable(); var _deploy_cb := Callable(); var _toast_cb := Callable()
-var _selected_uid := 0; var _vp_size := Vector2(1280, 720); var _insets := {}
+var _selected_uid := 0; var _sell_armed_uid := 0; var _vp_size := Vector2(1280, 720); var _insets := {}
 var _portrait := false; var _short_land := false
 var _cutin_age := -1.0; var _bursts: Array[Dictionary] = []
 
@@ -43,11 +43,17 @@ func _ready() -> void:
 
 
 func configure(module_map: Dictionary, cards_data: Dictionary,
-		dispatch_cb: Callable, deploy_cb: Callable, toast_cb: Callable) -> void:
+		dispatch_cb: Callable, deploy_cb: Callable, toast_cb: Callable, loadout_rules: Dictionary = {}) -> void:
 	_module_map = module_map; _card_map.clear()
 	for c in cards_data.get("cards", []):
 		_card_map[int(c["id"])] = c
+	_loadout_rules = loadout_rules if not loadout_rules.is_empty() else (PlatformAdapter.load_json_resource("res://data/loadout.json").get("loadout_rules", {}) as Dictionary)
 	_dispatch_cb = dispatch_cb; _deploy_cb = deploy_cb; _toast_cb = toast_cb
+
+
+func _prem_pct() -> int: return int(_loadout_rules.get("insurance_premium_milli", 120)) / 10
+func _ref_pct() -> int: return int(_loadout_rules.get("insurance_refund_milli", 700)) / 10
+func _maint_pct() -> int: return int(_loadout_rules.get("maintenance_fee_milli", 150)) / 10
 
 
 func _build_tree() -> void:
@@ -86,6 +92,7 @@ func _build_tree() -> void:
 	_shelf_grid.add_theme_constant_override("h_separation", 8); _shelf_grid.add_theme_constant_override("v_separation", 8); shelf_scroll.add_child(_shelf_grid)
 	for i in 6:
 		var tile := LoadoutItemTile.new(); tile.name = "ShelfTile%d" % i
+		tile.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 		tile.slot_clicked.connect(_on_shelf_clicked); _shelf_grid.add_child(tile); _tiles.append(tile)
 
 	_stash_panel = PanelContainer.new(); _stash_panel.size_flags_horizontal = SIZE_EXPAND_FILL; _stash_panel.size_flags_vertical = SIZE_EXPAND_FILL
@@ -102,17 +109,17 @@ func _build_tree() -> void:
 	_detail_lbl.custom_minimum_size = Vector2(0, 38); d_vb.add_child(_detail_lbl)
 	var act_row := HBoxContainer.new(); act_row.add_theme_constant_override("separation", 6); d_vb.add_child(act_row)
 	_equip_btn = C.make_btn("装备", "klein", 12, Vector2(0, 34), _on_toggle_equip, 6.0, Vector2(6, 4)); _equip_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_equip_btn)
-	_insure_btn = C.make_btn("战备险 +20%", "amber", 12, Vector2(0, 34), _on_toggle_insure, 6.0, Vector2(6, 4)); _insure_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_insure_btn)
+	_insure_btn = C.make_btn("战备险 +%d%%" % _prem_pct(), "amber", 12, Vector2(0, 34), _on_toggle_insure, 6.0, Vector2(6, 4)); _insure_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_insure_btn)
 	_sell_btn = C.make_btn("出售 +50%", "dark", 12, Vector2(0, 34), _on_sell_selected, 6.0, Vector2(6, 4)); _sell_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_sell_btn)
 
 	# 3. Footer Risk Strip & Dual Deploy CTAs
 	_footer = PanelContainer.new(); _footer.add_theme_stylebox_override("panel", C.make_panel_style(C.CRIMSON, Vector2(12, 7))); _root_vb.add_child(_footer)
 	_foot_box = BoxContainer.new(); _foot_box.add_theme_constant_override("separation", 10); _footer.add_child(_foot_box)
 	var risk_vb := VBoxContainer.new(); risk_vb.size_flags_horizontal = SIZE_EXPAND_FILL; risk_vb.add_theme_constant_override("separation", 2); _foot_box.add_child(risk_vb)
-	risk_vb.add_child(C.make_lbl("撤离带回(武装15%维修 · 未用策令免损) · 失守未保全部遗失", 12, Color("ffb3bc"), true))
-	_sum_lbl = C.make_lbl("当前空仓：携带 9 件免费起手武装跑刀下潜", 11, C.SUB_TXT, true); risk_vb.add_child(_sum_lbl)
+	risk_vb.add_child(C.make_lbl("撤离带回(武装%d%%维修 · 未用策令免损) · 失守未保全部遗失（Lv.3 预算上限 %d）" % [_maint_pct(), int((_loadout_rules.get("budget_by_grid_level", {}) as Dictionary).get("3", 6))], 12, Color("ffb3bc"), true))
+	_sum_lbl = C.make_lbl("当前空仓：携带 9 件免费起手武装轻装潜入", 11, C.SUB_TXT, true); risk_vb.add_child(_sum_lbl)
 	var cta_row := HBoxContainer.new(); cta_row.add_theme_constant_override("separation", 8); cta_row.size_flags_vertical = SIZE_SHRINK_CENTER; _foot_box.add_child(cta_row)
-	_naked_btn = C.make_btn("跑刀直下", "dark", 13, Vector2(104, 42), _on_naked_deploy, 7.0, Vector2(10, 6)); cta_row.add_child(_naked_btn)
+	_naked_btn = C.make_btn("轻装潜入", "dark", 13, Vector2(104, 42), _on_naked_deploy, 7.0, Vector2(10, 6)); cta_row.add_child(_naked_btn)
 	_deploy_btn = C.make_btn("携装下潜 · DEPLOY", "klein", 15, Vector2(198, 42), _on_deploy, 9.0, Vector2(14, 6)); _deploy_btn.size_flags_horizontal = SIZE_EXPAND_FILL; cta_row.add_child(_deploy_btn)
 
 	_vfx_front = Control.new(); _vfx_front.name = "ArmoryVfxFront"; _vfx_front.mouse_filter = MOUSE_FILTER_IGNORE; _vfx_front.z_index = 10
@@ -127,6 +134,7 @@ func open(snapshot: Dictionary) -> void:
 	if not instant:
 		for tile in _tiles:
 			tile.trigger_sweep()
+	_sell_armed_uid = 0; AudioManager.play_ui_open()
 	TransitionDirector.set_modal_open(self, true, _frame, _blur_mat, instant, not instant)
 
 
@@ -134,7 +142,8 @@ func dismiss(instant := false) -> void:
 	if not visible:
 		return
 	var fast := instant or reduced_motion or DisplayServer.get_name() == "headless"
-	_cutin_age = -1.0; _bursts.clear()
+	_sell_armed_uid = 0; _cutin_age = -1.0; _bursts.clear()
+	AudioManager.play_ui_close()
 	TransitionDirector.set_modal_open(self, false, _frame, _blur_mat, fast, not fast)
 
 
@@ -246,18 +255,31 @@ func _rebuild_stash(arm: Dictionary, active_dive: bool) -> void:
 	_stash_hdr_lbl.text = "仓存 %d/%d · 已携 %d · 险 %d/%d" % [stash.size(), int(arm.get("stash_max", 16)), eq_cnt,
 		1 if int(arm.get("insured_uid", 0)) > 0 else 0, int(arm.get("max_insured", 1))]
 	if stash.is_empty():
-		var empty := C.make_lbl("仓存空置 · 点选左侧货架购入武装或策令（自动装备），也可空仓跑刀下潜。", 12, C.SUB_TXT)
+		var empty := C.make_lbl("仓存空置 · 点选左侧货架购入武装或策令（自动装备），也可空仓轻装潜入。", 12, C.SUB_TXT)
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; empty.custom_minimum_size.y = 48; _stash_list.add_child(empty)
 	else:
 		for it in stash:
 			_stash_list.add_child(C.make_stash_row(it, int(it.get("stash_uid", 0)) == _selected_uid, _short_land, _module_map, _card_map, select_stash_uid))
 
 	var has_item := not sel_item.is_empty()
+	if not has_item or int(sel_item.get("stash_uid", 0)) != _sell_armed_uid:
+		_sell_armed_uid = 0
 	for b in [_equip_btn, _insure_btn, _sell_btn]:
 		b.disabled = active_dive or not has_item
-	var det := C.format_detail(sel_item, active_dive, _module_map, _card_map)
-	_detail_lbl.text = str(det["text"]); _equip_btn.text = str(det["equip"]); _insure_btn.text = str(det["insure"]); _sell_btn.text = str(det["sell"])
-	_insure_btn.tooltip_text = "投保预付 20% 不可退；城门失守退还 50% 灵髓，物品仍遗失。"
+	var det := C.format_detail(sel_item, active_dive, _module_map, _card_map, _prem_pct(), _ref_pct())
+	_detail_lbl.text = str(det["text"]); _equip_btn.text = str(det["equip"]); _insure_btn.text = str(det["insure"])
+	if _sell_armed_uid > 0:
+		_sell_btn.text = "确认出售 +%d" % int(sel_item.get("sell_value", 0))
+		var warn_sb := TechChrome.make_chamfer("dark", 6.0, Vector2(6, 4), C.CRIMSON)
+		warn_sb.fill_color = Color("3a121c", 0.96)
+		_sell_btn.add_theme_stylebox_override("normal", warn_sb)
+		_sell_btn.add_theme_stylebox_override("hover", warn_sb)
+		_sell_btn.add_theme_color_override("font_color", Color("ffb3bc"))
+		_sell_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	else:
+		_sell_btn.text = str(det["sell"])
+		TechChrome.style_button(_sell_btn, "dark", 6.0, Vector2(6, 4))
+	_insure_btn.tooltip_text = "投保预付 %d%% 不可退；城门失守且未消耗时退还 %d%% 灵髓，物品仍遗失。" % [_prem_pct(), _ref_pct()]
 
 
 func _draw_budget() -> void:
@@ -316,13 +338,26 @@ func _dispatch(cmd: String, payload: Dictionary) -> void:
 	if _dispatch_cb.is_valid(): _dispatch_cb.call(cmd, payload)
 
 
-func _on_shelf_clicked(slot_idx: int) -> void: _dispatch("CMD_LOADOUT_BUY", {"slot_index": slot_idx, "auto_equip": true})
+func _on_shelf_clicked(slot_idx: int) -> void:
+	AudioManager.play_ui_click()
+	_dispatch("CMD_LOADOUT_BUY", {"slot_index": slot_idx, "auto_equip": true})
 func _on_reroll() -> void: _dispatch("CMD_LOADOUT_REROLL", {})
 func _on_sell_selected() -> void:
-	if _selected_uid > 0: _dispatch("CMD_LOADOUT_SELL", {"stash_uid": _selected_uid})
+	if _selected_uid <= 0: return
+	var it := _selected_item()
+	var rarity := str(it.get("rarity", "WHITE"))
+	if rarity in ["PURPLE", "GOLD"] and _sell_armed_uid != _selected_uid:
+		_sell_armed_uid = _selected_uid
+		if _toast_cb.is_valid(): _toast_cb.call("高阶战备 · 再次点击确认出售", 2.0)
+		_rebuild_stash(_snapshot.get("armory", {}), str(_snapshot.get("phase", "HUB")) != "HUB")
+		return
+	_sell_armed_uid = 0
+	_dispatch("CMD_LOADOUT_SELL", {"stash_uid": _selected_uid})
 
 
 func select_stash_uid(uid: int) -> void:
+	if uid != _selected_uid:
+		_sell_armed_uid = 0
 	_selected_uid = uid
 	if not _snapshot.is_empty():
 		_rebuild_stash(_snapshot.get("armory", {}), str(_snapshot.get("phase", "HUB")) != "HUB")

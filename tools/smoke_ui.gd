@@ -3,6 +3,7 @@ extends SceneTree
 ## 验证 Main.tscn 实例化、封面预览、主页四大弹窗、开局布阵、交火、奖励与撤离结算零报错。
 
 const SAVE_PATH := "user://save_v1.json"
+const SAVE_BAK_PATH := "user://save_v1.bak.json"
 const PREFS_PATH := "user://ui_prefs.json"
 
 func _initialize() -> void:
@@ -35,11 +36,13 @@ func _run_smoke() -> void:
 		(player as AudioStreamPlayer).stop()
 
 	var save_bak := _backup_file(SAVE_PATH)
+	var rolling_bak := _backup_file(SAVE_BAK_PATH)
 	var prefs_bak := _backup_file(PREFS_PATH)
 
 	var ok := await _exercise_ui()
 
 	_restore_file(SAVE_PATH, save_bak)
+	_restore_file(SAVE_BAK_PATH, rolling_bak)
 	_restore_file(PREFS_PATH, prefs_bak)
 
 	if not ok:

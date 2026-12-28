@@ -2,11 +2,13 @@ class_name DirectiveRailHelper
 extends RefCounted
 ## Target resolution, scope calculation, layout geometry, and overlay preview/tether renderer for DirectiveRail (M7).
 
-const INK := Color("0d1324")
-const KLEIN := Color("0e2eff")
+const S := preload("res://ui/DirectiveCardStyle.gd")
+const INK := Color("131a29")
+const KLEIN := Color("1430ff")
 const VENT_ICE := Color("2a7fa8")
 const VERMILION := Color("d12638")
-const GOLD := Color("f5c451")
+const GOLD := Color("d4982a")
+const GOLD_TEXT := Color("f5c451")
 const PURPLE := Color("b896ff")
 
 
@@ -120,9 +122,30 @@ static func draw_portrait_valve(cv: Control, vr: Rect2, snap: Dictionary) -> voi
 	var accent := Color("ff6556") if bool(snap.get("overload_risky", false)) else Color("80eed3")
 	cv.draw_rect(vr, INK); cv.draw_rect(Rect2(vr.position, Vector2(3.0, vr.size.y)), GOLD if locked else accent)
 	cv.draw_rect(vr, Color(GOLD if locked else accent, 0.75), false, 1.2)
-	cv.draw_string(font, vr.position + Vector2(0, 17), "VALVE", HORIZONTAL_ALIGNMENT_CENTER, vr.size.x, 9, Color("7ccfff"))
+	cv.draw_string(font, vr.position + Vector2(0, 17), "VALVE", HORIZONTAL_ALIGNMENT_CENTER, vr.size.x, 10, Color("7ccfff"))
 	cv.draw_string(font, vr.position + Vector2(0, 38), "过载阀", HORIZONTAL_ALIGNMENT_CENTER, vr.size.x, 12 if vr.size.x >= 54.0 else 11, Color.WHITE)
-	cv.draw_string(font, vr.position + Vector2(0, 58), "锁热" if locked else ("余%d次" % int(snap.get("overload_charges", 0))), HORIZONTAL_ALIGNMENT_CENTER, vr.size.x, 11, GOLD)
+	cv.draw_string(font, vr.position + Vector2(0, 58), "锁热" if locked else ("余%d次" % int(snap.get("overload_charges", 0))), HORIZONTAL_ALIGNMENT_CENTER, vr.size.x, 11, GOLD_TEXT)
+
+
+static func use_compact_strip(rail: Control, portrait: bool) -> bool:
+	if portrait or rail == null:
+		return false
+	var vp := rail.get_viewport_rect().size
+	if vp.y < 460.0:
+		return true
+	return bool(rail.get("_compact_land"))
+
+
+static func compact_preview_rect(rail: Control, r_local: Rect2) -> Rect2:
+	var vp := rail.get_viewport_rect().size
+	var bound_x := vp.x
+	var root_ctrl := rail.get_tree().current_scene as Control if rail.is_inside_tree() else null
+	if root_ctrl != null and root_ctrl.size.x > 100.0:
+		bound_x = minf(bound_x, root_ctrl.size.x)
+	var sw := minf(352.0, maxf(280.0, bound_x - 16.0))
+	var sh := 84.0
+	var anchor: Vector2 = rail.get_global_transform_with_canvas() * Vector2(r_local.position.x + r_local.size.x * 0.5, r_local.position.y - 6.0)
+	return Rect2(Vector2(clampf(roundf(anchor.x - sw * 0.5), 8.0, bound_x - sw - 8.0), maxf(28.0, roundf(anchor.y - sh - 8.0))), Vector2(sw, sh))
 
 
 static func sync_preview_card(card: DirectiveCardView, rail: Control, show: bool, entry: Dictionary,
@@ -130,17 +153,75 @@ static func sync_preview_card(card: DirectiveCardView, rail: Control, show: bool
 		aim_elapsed: float, aim_max_sec: float) -> void:
 	if card == null:
 		return
-	card.visible = show
-	if not show:
+	if not show or use_compact_strip(rail, portrait):
+		card.visible = false
 		return
 	var vp := rail.get_viewport_rect().size
-	var pw := 168.0 if (portrait or vp.y < 460.0) else 206.0
+	card.visible = true
+	var pw := 168.0 if portrait else 206.0
 	var ph := floorf(pw / 0.706)
 	var anchor: Vector2 = rail.get_global_transform_with_canvas() * Vector2(r_local.position.x + r_local.size.x * 0.5, r_local.position.y - 6.0)
 	card.size = Vector2(pw, ph)
 	card.position = Vector2(clampf(roundf(anchor.x - pw * 0.5), 8.0, vp.x - pw - 8.0), maxf(26.0, anchor.y - ph - 14.0))
 	card.set_card(def, entry, bool(entry.get("redline_active", false))); card.set_hover(0.65)
 	card.set_bullet_time(-1.0)
+
+
+static func draw_compact_preview_strip(cv: Control, r: Rect2, entry: Dictionary, def: Dictionary) -> void:
+	var font := cv.get_theme_default_font()
+	var rarity := str(def.get("rarity", entry.get("rarity", "WHITE")))
+	var pal: Dictionary = S.PALETTE.get(rarity, S.PALETTE["WHITE"])
+	var rl := bool(entry.get("redline_active", false))
+	var accent: Color = pal["accent"]
+	var cut := 7.0
+	var poly := PackedVector2Array([
+		r.position, Vector2(r.end.x - cut, r.position.y), Vector2(r.end.x, r.position.y + cut),
+		r.end, Vector2(r.position.x + cut, r.end.y), Vector2(r.position.x, r.end.y - cut),
+	])
+	var sh := PackedVector2Array()
+	for pt in poly:
+		sh.append(pt + Vector2(2.0, 3.0))
+	cv.draw_colored_polygon(sh, Color("070a12", 0.52))
+	cv.draw_colored_polygon(poly, pal["bg_rl"] if rl else pal["bg"])
+	cv.draw_rect(Rect2(r.position.x + 1.0, r.position.y + 1.0, r.size.x - cut - 1.0, 3.0), accent)
+	var well := Rect2(r.position.x + 7.0, r.position.y + 10.0, 62.0, 62.0)
+	cv.draw_rect(well, Color(pal["well"], 0.94))
+	cv.draw_rect(well, Color(accent, 0.45), false, 1.0)
+	var etex := S.emblem_tex(str(def.get("emblem", "")))
+	if etex != null:
+		cv.draw_texture_rect(etex, well.grow(-4.0), false)
+	var stex := S.seal_tex(rarity)
+	if stex != null:
+		cv.draw_texture_rect(stex, Rect2(well.position - Vector2(2.0, 2.0), Vector2(16.0, 16.0)), false)
+	var right_w := 74.0
+	var tx := well.end.x + 8.0
+	var tw := maxf(80.0, r.end.x - tx - right_w - 8.0)
+	cv.draw_string(font, Vector2(tx, r.position.y + 23.0), str(def.get("name", "策令")),
+		HORIZONTAL_ALIGNMENT_LEFT, tw, 14, pal["title"])
+	var meta := "%s · %s" % [str(S.RARITY_CN.get(rarity, "")), str(S.TARGET_CN.get(str(def.get("target_type", "GLOBAL")), "全局"))]
+	cv.draw_string(font, Vector2(tx, r.position.y + 40.0), "%s  //  %s" % [meta, str(def.get("tag", ""))],
+		HORIZONTAL_ALIGNMENT_LEFT, tw, 11, pal["body"])
+	var rl_r := Rect2(tx, r.position.y + 52.0, tw, 20.0)
+	cv.draw_rect(rl_r, Color(VERMILION, 0.24 if rl else 0.12))
+	cv.draw_rect(rl_r, Color(VERMILION, 0.85 if rl else 0.44), false, 1.0)
+	cv.draw_rect(Rect2(rl_r.position, Vector2(18.0, 20.0)), VERMILION)
+	cv.draw_string(font, Vector2(rl_r.position.x, rl_r.end.y - 4.0), "炽", HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, Color.WHITE)
+	var rl_fg := VERMILION if rarity == "WHITE" else Color("ffe8eb")
+	cv.draw_string(font, Vector2(rl_r.position.x + 22.0, rl_r.end.y - 4.0), S.redline_summary(def),
+		HORIZONTAL_ALIGNMENT_LEFT, maxf(40.0, rl_r.size.x - 24.0), 11, rl_fg)
+	var delta := int(entry.get("redline_heat_delta", def.get("redline_heat_delta_milli", 0)) if rl else entry.get("heat_delta", def.get("heat_delta_milli", 0)))
+	var htxt := "锁热 950" if str(def.get("code", "")) == "ASH_PROTOCOL" else (("▽%d 热" % absi(delta)) if delta < 0 else ("+%d 热" % delta))
+	var px := r.end.x - right_w - 6.0
+	var pr := Rect2(px, r.position.y + 18.0, right_w, 26.0)
+	cv.draw_rect(pr, S.COOL_BG if delta < 0 else pal["pill_bg"])
+	cv.draw_rect(pr, S.COOL_BD if delta < 0 else pal["pill_bd"], false, 1.2)
+	cv.draw_string(font, Vector2(pr.position.x, pr.end.y - 7.0), htxt, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 11, S.COOL_FG if delta < 0 else pal["pill_fg"])
+	var pleft := int(entry.get("plays_left", -1))
+	if pleft >= 0:
+		cv.draw_string(font, Vector2(px, pr.end.y + 18.0), "余 %d 次" % pleft,
+			HORIZONTAL_ALIGNMENT_CENTER, right_w, 11, VERMILION if pleft == 0 else accent)
+	var loop := PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[5], poly[0]])
+	cv.draw_polyline(loop, VERMILION if rl else accent, 1.6, true)
 
 
 static func draw_draft_button(cv: Control, r: Rect2, snap: Dictionary, portrait: bool, hover: bool, pulse_t: float) -> void:
@@ -159,7 +240,7 @@ static func draw_draft_button(cv: Control, r: Rect2, snap: Dictionary, portrait:
 	var loop := PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[5], poly[0]])
 	cv.draw_polyline(loop, GOLD if (avail and (hover or pulse > 0.5)) else (KLEIN if avail else Color("434d64")), 1.8 if avail else 1.0, true)
 	var mid_y := r.position.y + r.size.y * 0.5
-	cv.draw_string(font, Vector2(r.position.x, mid_y - 12.0), "DRAFT" if not portrait else "D", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 9, GOLD if avail else Color("6c7690"))
+	cv.draw_string(font, Vector2(r.position.x, mid_y - 12.0), "DRAFT" if not portrait else "D", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, GOLD_TEXT if avail else Color("6c7690"))
 	cv.draw_string(font, Vector2(r.position.x, mid_y + 5.0), "征调", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14 if r.size.x >= 60.0 else 12, Color.WHITE if avail else Color("7c869e"))
 	cv.draw_string(font, Vector2(r.position.x, mid_y + 22.0), "%d/%d%s" % [left, cmax, " [D]" if (not portrait and r.size.x >= 80.0) else ""],
 		HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, Color("fff1be") if avail else Color("5c657c"))
@@ -167,14 +248,17 @@ static func draw_draft_button(cv: Control, r: Rect2, snap: Dictionary, portrait:
 
 static func draw_tether_overlay(overlay: Control, card_top: Vector2, entry: Dictionary, def: Dictionary,
 		board: RuneGridBoard, tcell: int, drag_active: bool, drag_pos: Vector2,
-		aim_usable: bool, aim_elapsed: float, aim_max_sec: float, portrait: bool, aim_key_mode: bool, preview_rect := Rect2()) -> void:
+		aim_usable: bool, aim_elapsed: float, aim_max_sec: float, portrait: bool, aim_key_mode: bool,
+		preview_rect := Rect2(), show_compact_strip := false) -> void:
 	var rl := bool(entry.get("redline_active", false))
 	var rarity := str(def.get("rarity", "WHITE"))
-	var col := VERMILION if rl else (GOLD if rarity == "GOLD" else (PURPLE if rarity == "PURPLE" else (VENT_ICE if int(entry.get("heat_delta", 0)) < 0 else KLEIN)))
+	var col := VERMILION if rl else (GOLD_TEXT if rarity == "GOLD" else (PURPLE if rarity == "PURPLE" else (VENT_ICE if int(entry.get("heat_delta", 0)) < 0 else KLEIN)))
 	if tcell >= 0 and board != null and board.is_visible_in_tree() and board.has_method("cell_global_center"):
 		var dst: Vector2 = board.cell_global_center(tcell)
 		draw_bezier(overlay, card_top, dst, col, 1.35 if aim_usable else 1.0)
 		overlay.draw_circle(dst, 4.0, col)
+	if show_compact_strip and preview_rect.size.x > 10.0:
+		draw_compact_preview_strip(overlay, preview_rect, entry, def)
 	if drag_active:
 		draw_bezier(overlay, card_top, drag_pos, col, 1.5)
 		overlay.draw_circle(drag_pos, 5.0, col)

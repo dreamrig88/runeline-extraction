@@ -1,28 +1,29 @@
 class_name ThemeFactory
 extends RefCounted
-## Bluepoch (深蓝互动) Editorial × Risograph Klein-Blue Printmaking UI Theme.
-## Archival warm paper (#eeede8) + Raw concrete stone (#dfdfd9) + Carbon ink (#0d0f14)
-## + International Klein Blue (#1430ff) hero punch + hard-edge offset print shadows (zero blur, 0px radius).
+## Deep-Sea Industrial Blueprint UI Theme.
+## Cool archival steel shell (#e6e9ef) + Slate concrete (#d8dde6) + Deep gunmetal (#131a29/#1a2335)
+## + International Klein Blue (#1430ff/#2f5bff) + Antique gold (#d4982a) + Vermilion (#d12638).
 
 const TYPEFACE := preload("res://assets/fonts/DeskSansSC.ttf")
 
-const COL_PAPER := Color("eeede8")       # Warm archival uncoated paper
-const COL_PAPER_CARD := Color("f5f4ef")  # Bright editorial folio card
-const COL_STONE := Color("deded7")       # Concrete stone surface
-const COL_INK := Color("0d0f14")         # Deep carbon print ink (text & borders)
-const COL_INK_SOFT := Color("242833")    # Dark graphite secondary ink
-const COL_MUTED := Color("626773")       # Editorial archival caption gray
-const COL_LINE := Color("161922")        # Crisp 1-1.5px structural ink rule
-const COL_LINE_SUBTLE := Color("b4b6b0") # Light concrete grid line
+const COL_PAPER := Color("e6e9ef")       # Cool archival steel shell
+const COL_PAPER_CARD := Color("f0f3f7")  # Crisp lifted blueprint card surface
+const COL_STONE := Color("d8dde6")       # Slate concrete surface
+const COL_INK := Color("131a29")         # Deep gunmetal print ink (text & borders)
+const COL_INK_SOFT := Color("1a2335")    # Elevated gunmetal secondary ink
+const COL_MUTED := Color("566277")       # Cool slate archival caption gray
+const COL_LINE := Color("1a2335")        # Crisp 1-1.5px structural gunmetal rule
+const COL_LINE_SUBTLE := Color("aeb7c7") # Subtle slate grid line
 
-# Hero & Surgical Accents (Matched directly to user's 6 Klein-Blue Risograph collage artworks!)
-const COL_KLEIN := Color("1430ff")       # International Klein Blue (hero accent!)
+# Hero & Surgical Accents
+const COL_KLEIN := Color("1430ff")       # International Klein Blue (hero accent)
+const COL_KLEIN_BRIGHT := Color("2f5bff")# Hover / active luminous Klein
 const COL_KLEIN_DEEP := Color("0c20b8")  # Deep ultramarine pressed state
-const COL_KLEIN_TINT := Color("e4e8ff")  # Subtle Klein paper wash
-const COL_OCHRE := Color("9a863a")       # Archival antique stamp gold (relic value)
-const COL_OCHRE_BG := Color("efe9d2")    # Warm relic archival card tint
-const COL_CRIMSON := Color("d12638")     # Print vermilion (danger / breach / crit)
-const COL_CRIMSON_BG := Color("f7e2e4")  # Alert paper wash
+const COL_KLEIN_TINT := Color("e0e7ff")  # Subtle cool Klein tint wash
+const COL_OCHRE := Color("d4982a")       # Antique industrial stamp gold (relic accent)
+const COL_OCHRE_BG := Color("f3ead1")    # Warm relic gold card tint
+const COL_CRIMSON := Color("d12638")     # Vermilion (danger / breach / cracked / crit)
+const COL_CRIMSON_BG := Color("f6dfe2")  # Cracked crimson alert card wash
 const COL_TEAL := Color("147a6a")        # Archival cyan-emerald (refining / wall repair)
 
 # Legacy-compatible aliases so existing scripts compile seamlessly while taking new palette!
@@ -33,23 +34,10 @@ const COL_SURFACE := COL_KLEIN_TINT
 const COL_LINE_BRIGHT := COL_INK
 const COL_WHITE := Color("ffffff")
 const COL_GOLD := COL_OCHRE
-const COL_GOLD_BRIGHT := Color("7d6822")
+const COL_GOLD_BRIGHT := Color("7d5916")
 const COL_JADE := COL_TEAL
 const COL_CYAN := COL_KLEIN
 const COL_TEXT := COL_INK
-
-# StyleBoxFlat skips its shadow pass when shadow_size is zero. Print a second
-# solid rectangle so small offsets stay sharp at every canvas scale.
-class PrintBox extends StyleBox:
-	var face: StyleBoxFlat
-	var offset: Vector2
-
-	func _draw(canvas: RID, rect: Rect2) -> void:
-		RenderingServer.canvas_item_add_rect(canvas, Rect2(rect.position + offset, rect.size), COL_INK)
-		face.draw(canvas, rect)
-
-	func _get_draw_rect(rect: Rect2) -> Rect2:
-		return Rect2(rect.position, rect.size + offset)
 
 static func heading(label: Label, pixels: int, tracking: int = 0) -> void:
 	var face := FontVariation.new()
@@ -105,6 +93,8 @@ static func make_print_box(bg: Color, border: Color, border_w: int = 1, pad: int
 	box.chamfer_bl = 7.0 if pad >= 4 else 5.0
 	box.accent_color = COL_KLEIN if bg != COL_KLEIN else Color("8ae6ff")
 	box.accent_width = 3.0 if shadow_px > 0 else 2.0
+	box.highlight_color = Color(1.0, 1.0, 1.0, 0.42 if bg.get_luminance() > 0.4 else 0.24)
+	box.tick_color = Color(0.10, 0.14, 0.22, 0.44) if bg.get_luminance() > 0.4 else Color(0.55, 0.84, 1.0, 0.56)
 	box.show_ticks = shadow_px > 0
 	box.pad_l = float(pad) + 2.0
 	box.pad_r = float(pad) + 2.0
@@ -115,7 +105,7 @@ static func make_print_box(bg: Color, border: Color, border_w: int = 1, pad: int
 
 static func style_primary_button(btn: Button, bg: Color, border: Color, text_col: Color = COL_INK) -> void:
 	btn.add_theme_stylebox_override("normal", make_print_box(bg, border, 1, 7, 2))
-	btn.add_theme_stylebox_override("hover", make_print_box(COL_KLEIN, Color("8ae6ff"), 1, 7, 3))
+	btn.add_theme_stylebox_override("hover", make_print_box(COL_KLEIN_BRIGHT, Color("8ae6ff"), 1, 7, 3))
 	btn.add_theme_stylebox_override("pressed", make_print_box(COL_KLEIN_DEEP, Color("8ae6ff"), 1, 7, 0))
 	btn.add_theme_stylebox_override("disabled", TechChrome.make_chamfer("disabled", 6.0, Vector2(8, 6)))
 	btn.add_theme_color_override("font_color", text_col)

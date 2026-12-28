@@ -23,10 +23,27 @@ const COL_SHELL_BOT := Color("dce1e8")
 const COL_LABEL_BAR := Color(0.055, 0.071, 0.102, 0.90)
 const COL_TEXT_BRIGHT := Color("f2f5fa")
 const COL_STEEL_TEXT := Color("444e5e")
-const COL_INDEX_LIGHT := Color("b4c0d2")
+const COL_INDEX_LIGHT := Color("dde6f4")
+const COL_EMPTY_HINT := Color("c6d2e5")
 const COL_SLATE_DIM := Color("586478")
 
 static var _frame_box: StyleBoxTexture
+static var _dot_tex: ImageTexture
+
+static func relic_short_name(spec: Dictionary) -> String:
+	return str(spec.get("short_name", str(spec.get("name", "奇物")).right(2)))
+
+static func _get_dot_tex() -> ImageTexture:
+	if _dot_tex != null:
+		return _dot_tex
+	var img := Image.create(22, 22, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var dot := Color("1c2434", 0.09)
+	for dx in 2:
+		for dy in 2:
+			img.set_pixel(18 + dx, 18 + dy, dot)
+	_dot_tex = ImageTexture.create_from_image(img)
+	return _dot_tex
 
 static func _get_frame_box() -> StyleBoxTexture:
 	if _frame_box != null:
@@ -67,9 +84,7 @@ static func draw_shell_and_chassis(
 	board.draw_polygon(
 		PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)]),
 		PackedColorArray([COL_SHELL_TOP, COL_SHELL_TOP.darkened(0.02), COL_SHELL_BOT.darkened(0.02), COL_SHELL_BOT]))
-	for gx in range(18, int(sz.x) - 8, 22):
-		for gy in range(18, int(sz.y) - 8, 22):
-			board.draw_rect(Rect2(gx, gy, 1.5, 1.5), Color("1c2434", 0.085), true)
+	board.draw_texture_rect(_get_dot_tex(), Rect2(Vector2.ZERO, sz), true)
 	board.draw_rect(Rect2(0.5, 0.5, sz.x - 1.0, sz.y - 1.0), Color("5c6678"), false, 1.5)
 	board.draw_rect(Rect2(3.5, 3.5, sz.x - 7.0, sz.y - 7.0), Color("8c96a6", 0.45), false, 1.0)
 	board.draw_rect(Rect2(0, 0, minf(56.0, sz.x * 0.2), 4.0), ThemeFactory.COL_KLEIN, true)
@@ -141,7 +156,7 @@ static func draw_shell_and_chassis(
 		var title := "ARRAY // %d×%d  深海阵列配电盘" % [cols, rows] if frame.size.x >= 340.0 else "ARRAY // %d×%d" % [cols, rows]
 		board.draw_string(font, Vector2(frame.position.x + 11.0, hy + 2.0), title, HORIZONTAL_ALIGNMENT_LEFT, int(frame.size.x * 0.62), 12, ThemeFactory.COL_INK)
 		var stat := "POWERED %d/%d" % [powered_count, total_cells]
-		board.draw_string(font, Vector2(frame.end.x - 130.0, hy + 2.0), stat, HORIZONTAL_ALIGNMENT_RIGHT, 130, 10, COL_STEEL_TEXT)
+		board.draw_string(font, Vector2(frame.end.x - 134.0, hy + 2.0), stat, HORIZONTAL_ALIGNMENT_RIGHT, 134, 11, COL_STEEL_TEXT)
 		var ry := frame.position.y - 7.0
 		board.draw_line(Vector2(frame.position.x, ry), Vector2(frame.end.x, ry), Color("606c80", 0.60), 1.0)
 		var tx := frame.position.x
@@ -155,14 +170,14 @@ static func draw_shell_and_chassis(
 	if sz.y - frame.end.y >= 26.0 and frame.size.x >= 260.0:
 		var fy := frame.end.y + 8.0
 		board.draw_line(Vector2(frame.position.x, fy), Vector2(frame.end.x, fy), Color("606c80", 0.55), 1.0)
-		board.draw_string(font, Vector2(frame.position.x, fy + 16.0), "POWER BUS // 03 → 左门三联炮座", HORIZONTAL_ALIGNMENT_LEFT, 220, 10, COL_STEEL_TEXT)
-		if frame.size.x >= 390.0:
+		board.draw_string(font, Vector2(frame.position.x, fy + 16.0), "POWER BUS // 03 → 左门三联炮座", HORIZONTAL_ALIGNMENT_LEFT, 236, 11, COL_STEEL_TEXT)
+		if frame.size.x >= 410.0:
 			var lx := frame.end.x
 			for entry in [["蚀炎/断电", Color("e03a46")], ["急速/奇物", COL_GOLD], ["供能/催化", COL_KLEIN_ACCENT]]:
 				var lbl: String = entry[0]
-				var tw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+				var tw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 				lx -= tw
-				board.draw_string(font, Vector2(lx, fy + 16.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, int(tw + 4.0), 10, COL_STEEL_TEXT)
+				board.draw_string(font, Vector2(lx, fy + 16.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, int(tw + 4.0), 11, COL_STEEL_TEXT)
 				lx -= 11.0
 				board.draw_rect(Rect2(lx, fy + 8.0, 7.0, 7.0), entry[1], true)
 				lx -= 12.0
@@ -172,12 +187,13 @@ static func draw_empty_socket(board: Control, rect: Rect2, c: int, cs: float, is
 	if is_hover:
 		board.draw_rect(rect.grow(-1.0), Color(bd, 0.20), true)
 		board.draw_rect(rect.grow(-0.5), bd, false, 2.0)
-	if font != null and cs >= 52.0:
+	if font != null and cs >= 40.0:
 		# Offset inward past the top-left metallic locking clamp for crisp legibility
 		var coord := "%s%d" % [char(65 + (c % 8)), int(c / 8) + 1]
-		board.draw_string(font, rect.position + Vector2(cs * 0.145, cs * 0.14 + 9.0), coord, HORIZONTAL_ALIGNMENT_LEFT, 32, 10, COL_INDEX_LIGHT)
+		var cfsz := 11 if cs >= 64.0 else 10
+		board.draw_string(font, rect.position + Vector2(maxf(5.0, cs * 0.145), maxf(13.0, cs * 0.14 + 9.5)), coord, HORIZONTAL_ALIGNMENT_LEFT, 32, cfsz, COL_INDEX_LIGHT)
 	if font != null and cs >= 88.0:
-		board.draw_string(font, Vector2(rect.position.x + 6.0, rect.end.y - cs * 0.14), "待装阵列", HORIZONTAL_ALIGNMENT_CENTER, int(cs - 12.0), 10, Color("8b98ae"))
+		board.draw_string(font, Vector2(rect.position.x + 6.0, rect.end.y - cs * 0.14), "待装阵列", HORIZONTAL_ALIGNMENT_CENTER, int(cs - 12.0), 11, COL_EMPTY_HINT)
 
 static func draw_occupied_socket(
 		board: Control, rect: Rect2, item: Dictionary, mdef: Dictionary,
@@ -256,17 +272,24 @@ static func draw_sprite_and_badge(
 				c + Vector2(s * 0.22, -s), c + Vector2(-s * 0.58, s * 0.08), c + Vector2(s * 0.04, s * 0.08),
 				c + Vector2(-s * 0.24, s), c + Vector2(s * 0.62, -s * 0.12), c + Vector2(-s * 0.04, -s * 0.12),
 			]), Color.WHITE if active else Color("d0d6e2"))
+	elif cs >= 30.0:
+		# 8x6 compact role dot preserves powered/relic legibility below 50px
+		var r := clampf(cs * 0.09, 3.0, 4.5)
+		var dc := Vector2(rect.end.x - r - 3.0, rect.end.y - r - 3.0)
+		var dcol := (COL_CRIMSON if cracked else COL_GOLD) if kind == "RELIC" else (ThemeFactory.COL_KLEIN if active else COL_CRIMSON)
+		board.draw_circle(dc, r + 1.2, Color("0d111a", 0.92))
+		board.draw_circle(dc, r, dcol)
 
 static func draw_nameplate(
 		board: Control, rect: Rect2, cs: float, label_txt: String,
 		role_col: Color, cracked: bool, active: bool, font: Font) -> void:
 	if font == null or cs < 58.0:
 		return
-	var bar_h := clampf(cs * 0.165, 16.0, 22.0)
+	var bar_h := clampf(cs * 0.19, 16.0, 22.0)
 	var bar_rect := Rect2(
-		rect.position.x + maxf(4.0, cs * 0.068),
+		rect.position.x + maxf(3.0, cs * 0.068),
 		rect.end.y - bar_h - maxf(3.0, cs * 0.062),
-		cs - maxf(8.0, cs * 0.136),
+		cs - maxf(6.0, cs * 0.136),
 		bar_h)
 	board.draw_rect(bar_rect, COL_LABEL_BAR, true)
 	# Crisp high-contrast role accent rule along top edge of nameplate (>=2 physical px even when downscaled on mobile)
@@ -274,7 +297,7 @@ static func draw_nameplate(
 	var rule_h := 3.0 if (vp.x < 960.0 or cs < 82.0) else 2.0
 	var rule_col := COL_CRIMSON if (cracked or not active) else role_col
 	board.draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x, rule_h)), rule_col, true)
-	var fsz := 12 if cs >= 92.0 else (11 if cs >= 76.0 else 10)
+	var fsz := 12 if cs >= 92.0 else 11
 	var txt_col := Color("ffcfd4") if cracked else (COL_TEXT_BRIGHT if active else Color("d8b4b8"))
 	var baseline := bar_rect.position.y + (bar_rect.size.y + float(fsz)) * 0.5 - 1.5
 	board.draw_string(font, Vector2(bar_rect.position.x + 2.0, baseline), label_txt, HORIZONTAL_ALIGNMENT_CENTER, int(bar_rect.size.x - 4.0), fsz, txt_col)

@@ -78,7 +78,7 @@ func _apply_battle_mode(portrait: bool) -> void:
 	var portrait_cards := portrait and _combat and _cards_unlocked
 
 	hud_stack.add_theme_constant_override("separation", 3 if portrait else 0)
-	hud_row1.add_theme_constant_override("separation", 5 if (portrait or _compact_land) else 9)
+	hud_row1.add_theme_constant_override("separation", 4 if (portrait or _compact_land) else 9)
 	hud_row2.add_theme_constant_override("separation", 6 if portrait_cards else 8)
 	hud_row2.visible = portrait
 	hud_row3.visible = portrait
@@ -87,7 +87,7 @@ func _apply_battle_mode(portrait: bool) -> void:
 		_place_children(hud_row1, [top_wave, mute_btn, tut_btn, help_btn])
 		if portrait_cards:
 			_place_children(hud_row2, [top_hp, top_mult, speed_btn])
-			speed_btn.custom_minimum_size = Vector2(56, 30)
+			speed_btn.custom_minimum_size = Vector2(58, 40)
 			speed_btn.add_theme_font_size_override("font_size", 14)
 		else:
 			_place_children(hud_row2, [top_hp, top_mult])
@@ -100,7 +100,7 @@ func _apply_battle_mode(portrait: bool) -> void:
 		top_wave.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		top_wave.clip_text = true
 		top_wave.add_theme_font_size_override("font_size", 13)
-		top_hp.custom_minimum_size = Vector2(118, 30)
+		top_hp.custom_minimum_size = Vector2(118, 32)
 		top_hp.add_theme_font_size_override("font_size", 13)
 		top_mult.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top_mult.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -109,8 +109,8 @@ func _apply_battle_mode(portrait: bool) -> void:
 		top_mult.add_theme_font_size_override("font_size", 13)
 		telemetry.custom_minimum_size = Vector2(0, 20)
 		telemetry.add_theme_font_size_override("normal_font_size", 12)
-		mute_btn.custom_minimum_size = Vector2(54, 30)
-		tut_btn.custom_minimum_size = Vector2(60, 30)
+		mute_btn.custom_minimum_size = Vector2(54, 40)
+		tut_btn.custom_minimum_size = Vector2(60, 40)
 		help_btn.custom_minimum_size = Vector2(54, 42)
 	else:
 		_place_children(hud_row1, [top_wave, top_hp, top_mult, telemetry, mute_btn, tut_btn, help_btn])
@@ -120,7 +120,7 @@ func _apply_battle_mode(portrait: bool) -> void:
 		top_wave.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if _compact_land else TextServer.OVERRUN_NO_TRIMMING
 		top_wave.clip_text = _compact_land
 		top_wave.add_theme_font_size_override("font_size", 12 if _compact_land else 14)
-		top_hp.custom_minimum_size = Vector2(106 if _compact_land else 128, 30 if _compact_land else 34)
+		top_hp.custom_minimum_size = Vector2(104 if _compact_land else 128, 30 if _compact_land else 34)
 		top_hp.add_theme_font_size_override("font_size", 12 if _compact_land else 14)
 		top_mult.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _compact_land else Control.SIZE_SHRINK_BEGIN
 		top_mult.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -131,8 +131,8 @@ func _apply_battle_mode(portrait: bool) -> void:
 		telemetry.add_theme_font_size_override("normal_font_size", 11 if _compact_land else 14)
 		speed_btn.custom_minimum_size = Vector2(54 if _compact_land else 88, 50 if _compact_land else 54)
 		speed_btn.add_theme_font_size_override("font_size", 16 if _compact_land else 20)
-		mute_btn.custom_minimum_size = Vector2(48 if _compact_land else 62, 28)
-		tut_btn.custom_minimum_size = Vector2(52 if _compact_land else 68, 28)
+		mute_btn.custom_minimum_size = Vector2(48 if _compact_land else 62, 32 if _compact_land else 42)
+		tut_btn.custom_minimum_size = Vector2(52 if _compact_land else 68, 32 if _compact_land else 42)
 		help_btn.custom_minimum_size = Vector2(44 if _compact_land else 56, 32 if _compact_land else 42)
 
 	var stage_split: BoxContainer = _refs["stage_split"]
@@ -142,13 +142,18 @@ func _apply_battle_mode(portrait: bool) -> void:
 	stage_split.add_theme_constant_override("separation", 6)
 	combat_frame.size_flags_stretch_ratio = (0.60 if _combat else 0.56) if portrait else (1.52 if _combat else 1.35)
 	grid_panel.size_flags_stretch_ratio = 1.0
+	if not grid_panel.has_node("_tech_plate"):
+		var plate := TechChrome.attach_grain_plate(grid_panel, 1, 8.0, true)
+		plate.modulate.a = 0.22
+		if plate.material is ShaderMaterial:
+			(plate.material as ShaderMaterial).set_shader_parameter("rect_size", grid_panel.size)
 	_refs.inspector.visible = not _combat
 	hud_row3.visible = portrait and not _combat
 	telemetry.visible = not (_combat and portrait)
 	help_btn.text = "帮助"
 	for button in [mute_btn, tut_btn, help_btn]:
 		button.add_theme_font_size_override("font_size", 13 if _compact_land else 15)
-		button.custom_minimum_size.y = 32 if _compact_land else 42
+		button.custom_minimum_size.y = 32 if _compact_land else (40 if portrait and button != help_btn else 42)
 		ThemeFactory.style_primary_button(button, ThemeFactory.COL_PAPER_CARD, ThemeFactory.COL_LINE_SUBTLE)
 	if portrait:
 		top_wave.add_theme_font_size_override("font_size", 15)
@@ -156,19 +161,58 @@ func _apply_battle_mode(portrait: bool) -> void:
 		telemetry.add_theme_font_size_override("normal_font_size", 14)
 
 	var bp_tag: Label = _refs["bp_tag"]
-	bp_tag.text = " + 蓝图 " if portrait else "  +  城后蓝图  "
-	for btn: Button in _refs["bp_save_btns"]:
-		btn.custom_minimum_size = Vector2(38, 30 if portrait else 25)
-	for btn: Button in _refs["bp_load_btns"]:
-		btn.custom_minimum_size = Vector2(46 if portrait else 52, 30 if portrait else 25)
+	var bp_row := bp_tag.get_parent() as HBoxContainer
+	if bp_row != null:
+		bp_row.visible = not _combat
+		bp_row.add_theme_constant_override("separation", 3 if (_compact_land or portrait) else 4)
+	if _compact_land:
+		bp_tag.text = "蓝图"
+		bp_tag.add_theme_font_size_override("font_size", 11)
+		bp_tag.add_theme_stylebox_override("normal", TechChrome.make_chamfer("dark", 5.0, Vector2(5, 2), Color("38b6ff")))
+		for btn: Button in _refs["bp_save_btns"]:
+			btn.custom_minimum_size = Vector2(28, 26)
+			btn.add_theme_font_size_override("font_size", 11)
+			TechChrome.style_button(btn, "light", 4.0, Vector2(2, 2))
+		for btn: Button in _refs["bp_load_btns"]:
+			btn.custom_minimum_size = Vector2(36, 26)
+			btn.add_theme_font_size_override("font_size", 11)
+			btn.clip_text = true
+			btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			TechChrome.style_button(btn, "light", 4.0, Vector2(2, 2))
+	elif portrait:
+		bp_tag.text = " + 蓝图 "
+		bp_tag.add_theme_font_size_override("font_size", 11)
+		bp_tag.add_theme_stylebox_override("normal", TechChrome.make_chamfer("dark", 6.0, Vector2(6, 3), Color("38b6ff")))
+		for btn: Button in _refs["bp_save_btns"]:
+			btn.custom_minimum_size = Vector2(34, 40)
+			btn.add_theme_font_size_override("font_size", 11)
+			TechChrome.style_button(btn, "light", 5.0, Vector2(3, 3))
+		for btn: Button in _refs["bp_load_btns"]:
+			btn.custom_minimum_size = Vector2(44, 40)
+			btn.add_theme_font_size_override("font_size", 11)
+			btn.clip_text = false
+			TechChrome.style_button(btn, "light", 5.0, Vector2(3, 3))
+	else:
+		bp_tag.text = " + 城后蓝图 "
+		bp_tag.add_theme_font_size_override("font_size", 12)
+		bp_tag.add_theme_stylebox_override("normal", TechChrome.make_chamfer("dark", 6.0, Vector2(8, 3), Color("38b6ff")))
+		for btn: Button in _refs["bp_save_btns"]:
+			btn.custom_minimum_size = Vector2(38, 28)
+			btn.add_theme_font_size_override("font_size", 12)
+			TechChrome.style_button(btn, "light", 5.0, Vector2(5, 3))
+		for btn: Button in _refs["bp_load_btns"]:
+			btn.custom_minimum_size = Vector2(52, 28)
+			btn.add_theme_font_size_override("font_size", 12)
+			btn.clip_text = false
+			TechChrome.style_button(btn, "light", 5.0, Vector2(5, 3))
 
 	var inspector_lbl: Label = _refs["inspector_lbl"]
-	inspector_lbl.custom_minimum_size = Vector2(0, 62)
-	inspector_lbl.add_theme_font_size_override("font_size", 14)
+	inspector_lbl.custom_minimum_size = Vector2(0, 56 if _compact_land else 62)
+	inspector_lbl.add_theme_font_size_override("font_size", 12 if _compact_land else 14)
 	var insure_btn: Button = _refs["insure_btn"]
 	var remove_btn: Button = _refs["remove_btn"]
-	insure_btn.custom_minimum_size = Vector2(76, 36 if portrait else 32)
-	remove_btn.custom_minimum_size = Vector2(54, 36 if portrait else 32)
+	insure_btn.custom_minimum_size = Vector2(70 if _compact_land else 76, 40 if portrait else 32)
+	remove_btn.custom_minimum_size = Vector2(48 if _compact_land else 54, 40 if portrait else 32)
 
 	var dock_box: BoxContainer = _refs["dock_box"]
 	var act_row: HBoxContainer = _refs["act_row"]
@@ -176,12 +220,32 @@ func _apply_battle_mode(portrait: bool) -> void:
 	var extract_btn: Button = _refs["extract_btn"]
 	var start_btn: Button = _refs["start_wave_btn"]
 	dock_box.vertical = portrait
-	dock_box.add_theme_constant_override("separation", 6 if portrait else 10)
+	dock_box.add_theme_constant_override("separation", 4 if _compact_land else (6 if portrait else 10))
 	bench_scroll.custom_minimum_size = Vector2(0, 74 if portrait else 78)
-	act_row.custom_minimum_size = Vector2(0, 82) if portrait else Vector2(440, 0)
-	extract_btn.custom_minimum_size = Vector2(0, 80) if portrait else Vector2(212, 80)
-	start_btn.custom_minimum_size = Vector2(0, 80) if portrait else Vector2(212, 80)
-	extract_btn.add_theme_font_size_override("font_size", 16)
+	if portrait:
+		act_row.custom_minimum_size = Vector2(0, 82)
+		extract_btn.custom_minimum_size = Vector2(0, 80)
+		start_btn.custom_minimum_size = Vector2(0, 80)
+	elif _compact_land:
+		act_row.custom_minimum_size = Vector2(276, 0)
+		extract_btn.custom_minimum_size = Vector2(134, 80)
+		start_btn.custom_minimum_size = Vector2(134, 80)
+	else:
+		act_row.custom_minimum_size = Vector2(440, 0)
+		extract_btn.custom_minimum_size = Vector2(212, 80)
+		start_btn.custom_minimum_size = Vector2(212, 80)
+	var cta_fsz := 14 if (_compact_land or portrait) else 15
+	extract_btn.add_theme_font_size_override("font_size", cta_fsz)
+	start_btn.add_theme_font_size_override("font_size", cta_fsz)
+	if _compact_land:
+		extract_btn.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(ThemeFactory.COL_OCHRE_BG, ThemeFactory.COL_GOLD_BRIGHT, 1, 4, 2))
+		extract_btn.add_theme_stylebox_override("hover", ThemeFactory.make_print_box(ThemeFactory.COL_KLEIN, Color("8ae6ff"), 1, 4, 3))
+		extract_btn.add_theme_stylebox_override("pressed", ThemeFactory.make_print_box(ThemeFactory.COL_KLEIN_DEEP, Color("8ae6ff"), 1, 4, 0))
+		extract_btn.add_theme_stylebox_override("disabled", TechChrome.make_chamfer("disabled", 6.0, Vector2(4, 4)))
+		TechChrome.style_button(start_btn, "klein", 8.0, Vector2(4, 4))
+	else:
+		ThemeFactory.style_primary_button(extract_btn, ThemeFactory.COL_OCHRE_BG, ThemeFactory.COL_GOLD_BRIGHT, ThemeFactory.COL_INK)
+		ThemeFactory.style_klein_cta(start_btn)
 	if dock != null and dock.has_method("apply_layout"):
 		dock.apply_layout(portrait, _combat and _cards_unlocked, _compact_land)
 

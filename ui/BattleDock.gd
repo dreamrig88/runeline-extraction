@@ -3,6 +3,8 @@ extends PanelContainer
 ## never rewinds the simulation, touches its journal or restores a save.
 signal undo_requested(commands: Array)
 
+const TEX_DOCK_TRAY: Texture2D = preload("res://assets/art/board_c/dock_tray_panel.png")
+
 var prep := BoxContainer.new()
 var actions := HBoxContainer.new()
 var bench := HBoxContainer.new()
@@ -21,10 +23,55 @@ var _compact_land := false
 var _cards_unlocked := false
 
 
+static func _make_dock_style(pad_x: float, pad_y: float) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = TEX_DOCK_TRAY
+	sb.texture_margin_left = 40.0
+	sb.texture_margin_right = 40.0
+	sb.texture_margin_top = 18.0
+	sb.texture_margin_bottom = 18.0
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	sb.modulate_color = Color(0.56, 0.64, 0.78, 0.88)
+	return sb
+
+
+func _style_cta_buttons(compact_land: bool) -> void:
+	var pad := Vector2(8, 4)
+	extract.add_theme_stylebox_override("normal", TechChrome.make_chamfer("relic", 8.0, pad, ThemeFactory.COL_GOLD))
+	extract.add_theme_stylebox_override("hover", TechChrome.make_chamfer("relic_hover", 8.0, pad, ThemeFactory.COL_KLEIN_BRIGHT))
+	extract.add_theme_stylebox_override("pressed", TechChrome.make_chamfer("klein_hover", 8.0, pad, Color("99e6ff")))
+	extract.add_theme_stylebox_override("focus", TechChrome.make_chamfer("relic_hover", 8.0, pad, ThemeFactory.COL_KLEIN_BRIGHT))
+	extract.add_theme_stylebox_override("disabled", TechChrome.make_chamfer("dark", 8.0, pad, Color("4a5872")))
+	extract.add_theme_color_override("font_color", ThemeFactory.COL_INK)
+	extract.add_theme_color_override("font_hover_color", ThemeFactory.COL_INK)
+	extract.add_theme_color_override("font_pressed_color", ThemeFactory.COL_WHITE)
+	extract.add_theme_color_override("font_focus_color", ThemeFactory.COL_INK)
+	extract.add_theme_color_override("font_disabled_color", Color("8f9cb5"))
+	TechChrome.style_button(launch, "klein", 9.0, pad)
+	extract.add_theme_font_size_override("font_size", 14)
+	launch.add_theme_font_size_override("font_size", 14 if compact_land else 15)
+
+
+func _bind_ui_sfx(btn: Button, click_sfx := false) -> void:
+	btn.mouse_entered.connect(func() -> void:
+		if not btn.disabled:
+			AudioManager.play_ui_hover()
+	)
+	if click_sfx:
+		btn.pressed.connect(func() -> void:
+			if not btn.disabled:
+				AudioManager.play_ui_click()
+		)
+
+
 func build(ribbon: Control, directive_rail: Control, speed: Button) -> void:
 	ribbon_ctrl = ribbon
 	rail_ctrl = directive_rail
-	TechChrome.style_panel(self, "light", 8.0, Vector2(8, 6))
+	add_theme_stylebox_override("panel", _make_dock_style(8.0, 6.0))
+	TechChrome.attach_grain_plate(self, 1, 8.0, true)
 	add_child(prep)
 	var tray := VBoxContainer.new()
 	tray.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -32,18 +79,20 @@ func build(ribbon: Control, directive_rail: Control, speed: Button) -> void:
 	prep.add_child(tray)
 	var line := HBoxContainer.new()
 	tray.add_child(line)
-	hint.add_theme_font_size_override("font_size", 14)
-	hint.custom_minimum_size.y = 29
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", Color("e6edf7"))
+	hint.custom_minimum_size.y = 28
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hint.size_flags_horizontal = SIZE_EXPAND_FILL
 	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	line.add_child(hint)
 	undo.text = "撤销布阵"
-	undo.custom_minimum_size = Vector2(90, 30)
-	undo.add_theme_font_size_override("font_size", 14)
+	undo.custom_minimum_size = Vector2(90, 28)
+	undo.add_theme_font_size_override("font_size", 13)
 	ThemeFactory.style_primary_button(undo, ThemeFactory.COL_KLEIN_TINT, ThemeFactory.COL_KLEIN, ThemeFactory.COL_KLEIN_DEEP)
 	line.add_child(undo)
 	undo.hide()
+	_bind_ui_sfx(undo, true)
 	undo.pressed.connect(_restore)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -55,9 +104,11 @@ func build(ribbon: Control, directive_rail: Control, speed: Button) -> void:
 	actions.add_theme_constant_override("separation", 8)
 	for button in [extract, launch]:
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.clip_text = false
 		actions.add_child(button)
-	ThemeFactory.style_primary_button(extract, ThemeFactory.COL_OCHRE_BG, ThemeFactory.COL_GOLD_BRIGHT, ThemeFactory.COL_INK)
-	ThemeFactory.style_klein_cta(launch)
+	_style_cta_buttons(false)
+	_bind_ui_sfx(extract, true)
+	_bind_ui_sfx(launch, false)
 	TechChrome.attach_ae_beacon(launch, Vector2(0.86, 0.5), 54.0, Color("dff8ff"), 3.8)
 	add_child(live)
 	live.add_theme_constant_override("separation", 6)
@@ -67,6 +118,7 @@ func build(ribbon: Control, directive_rail: Control, speed: Button) -> void:
 	live.add_child(directive_rail)
 	speed.add_theme_font_size_override("font_size", 20)
 	speed.size_flags_vertical = SIZE_SHRINK_CENTER
+	_bind_ui_sfx(speed, true)
 	live.add_child(speed)
 	live.hide()
 
@@ -79,13 +131,14 @@ func apply_layout(portrait: bool, cards_unlocked: bool, compact_land := false) -
 	live.vertical = two_tier
 	live.add_theme_constant_override("separation", 4 if two_tier else (4 if compact_land else 6))
 	if two_tier:
-		TechChrome.style_panel(self, "light", 6.0, Vector2(4, 4))
+		add_theme_stylebox_override("panel", _make_dock_style(5.0, 5.0))
 	elif compact_land and cards_unlocked:
-		TechChrome.style_panel(self, "light", 6.0, Vector2(5, 4))
+		add_theme_stylebox_override("panel", _make_dock_style(6.0, 5.0))
 	elif cards_unlocked:
-		TechChrome.style_panel(self, "light", 8.0, Vector2(8, 5))
+		add_theme_stylebox_override("panel", _make_dock_style(8.0, 5.0))
 	else:
-		TechChrome.style_panel(self, "light", 8.0, Vector2(8, 6))
+		add_theme_stylebox_override("panel", _make_dock_style(8.0, 6.0))
+	_style_cta_buttons(compact_land)
 	if ribbon_ctrl != null and ribbon_ctrl.has_method("set_layout_mode"):
 		ribbon_ctrl.set_layout_mode(portrait, cards_unlocked, compact_land)
 	if rail_ctrl != null:

@@ -2,6 +2,10 @@ class_name HubCoordinator
 extends RefCounted
 ## Home screen, Workshop, Archive, Settings, and UI preferences coordinator extracted from Main.gd (M1-4).
 
+signal save_imported(data: Dictionary)
+
+const FPS_CAPS := [60, 120, 0]
+
 var hub_view: HomeScreen
 var workshop_overlay: HomePanel
 var archive_overlay: ArchivePanel
@@ -25,7 +29,21 @@ var _settings_audio: Button
 var _settings_speed: Button
 var _settings_display: Button
 var _settings_motion: Button
+var _settings_fps: Button
+var _settings_font: Button
+var _settings_cb: Button
+var _settings_skip_intro: Button
+var _settings_blur_pause: Button
+var _vol_sliders := {}
+var _vol_vals := {"Master": 1.0, "BGM": 1.0, "SFX": 1.0}
+var _save_box: TextEdit
+var _save_status: Label
 var reduced_motion := false
+var fps_cap := 60
+var font_scale := 1.0
+var colorblind_assist := false
+var skip_intro := false
+var auto_pause_blur := true
 
 func build(parent: Control, cb: Dictionary) -> void:
 	hub_view = HomeScreen.new()
@@ -131,30 +149,164 @@ func _draw_expansion() -> void:
 			_grid_map.draw_rect(Rect2(tile.position + Vector2(2, 4), Vector2(6, 2)), Color.WHITE)
 			_grid_map.draw_rect(Rect2(tile.position + Vector2(4, 2), Vector2(2, 6)), Color.WHITE)
 
+func _add_vol_slider(panel: HomePanel, label_text: String, bus: String, pref_key: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	panel.body.add_child(row)
+	var lbl := panel.label(row, label_text, 14, HomePanel.INK)
+	lbl.custom_minimum_size.x = 96
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = float(_vol_vals.get(bus, 1.0))
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pct := panel.label(row, "%d%%" % roundi(slider.value * 100.0), 13, HomePanel.BLUE)
+	pct.custom_minimum_size.x = 42
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	slider.value_changed.connect(func(v: float) -> void:
+		_vol_vals[bus] = v
+		pct.text = "%d%%" % roundi(v * 100.0)
+		AudioManager.set_bus_volume_linear(bus, v)
+		TutorialOverlay.merge_preferences({pref_key: v})
+	)
+	row.add_child(slider)
+	row.move_child(pct, row.get_child_count() - 1)
+	_vol_sliders[bus] = slider
+
 func _build_settings(parent: Control, cb: Dictionary) -> void:
-	settings_overlay = HomePanel.new("设置", "SYSTEM CONFIG", 540)
+	settings_overlay = HomePanel.new("设置", "SYSTEM CONFIG", 600)
 	parent.add_child(settings_overlay)
 	var panel := settings_overlay
 	_settings_audio = panel.option("音效与环境音")
 	_settings_audio.pressed.connect(cb["toggle_mute"] as Callable)
+	_add_vol_slider(panel, "主音量", "Master", "vol_master")
+	_add_vol_slider(panel, "背景音乐", "BGM", "vol_bgm")
+	_add_vol_slider(panel, "音效音量", "SFX", "vol_sfx")
 	_settings_speed = panel.option("默认战斗倍速")
 	_settings_speed.pressed.connect(cb["cycle_speed"] as Callable)
+	_settings_fps = panel.option("帧率上限")
+	_settings_fps.pressed.connect(func() -> void:
+		var idx := FPS_CAPS.find(fps_cap)
+		fps_cap = FPS_CAPS[(idx + 1) % FPS_CAPS.size()]
+		Engine.max_fps = fps_cap
+		TutorialOverlay.merge_preferences({"fps_cap": fps_cap})
+		_sync_extra_settings()
+	)
+	_settings_font = panel.option("字体缩放")
+	_settings_font.pressed.connect(func() -> void:
+		font_scale = 1.12 if font_scale < 1.05 else 1.0
+		TutorialOverlay.merge_preferences({"font_scale": font_scale})
+		_sync_extra_settings()
+	)
+	_settings_cb = panel.option("色盲辅助")
+	_settings_cb.pressed.connect(func() -> void:
+		colorblind_assist = not colorblind_assist
+		TutorialOverlay.merge_preferences({"colorblind_assist": colorblind_assist})
+		_sync_extra_settings()
+	)
 	_settings_motion = panel.option("减弱震动与闪光")
 	_settings_motion.pressed.connect(func() -> void:
 		reduced_motion = not reduced_motion
 		TutorialOverlay.merge_preferences({"reduced_motion": reduced_motion})
 		cb["sync"].call()
 	)
+	_settings_skip_intro = panel.option("跳过开场动画")
+	_settings_skip_intro.pressed.connect(func() -> void:
+		skip_intro = not skip_intro
+		TutorialOverlay.merge_preferences({"skip_intro": skip_intro})
+		_sync_extra_settings()
+	)
+	_settings_blur_pause = panel.option("失焦自动暂停")
+	_settings_blur_pause.pressed.connect(func() -> void:
+		auto_pause_blur = not auto_pause_blur
+		TutorialOverlay.merge_preferences({"auto_pause_blur": auto_pause_blur})
+		_sync_extra_settings()
+	)
 	_settings_display = panel.option("显示模式")
 	_settings_display.disabled = OS.has_feature("web")
 	_settings_display.pressed.connect(cb["toggle_fullscreen"] as Callable)
+
+	var backup := panel.card(panel.body, 10)
+	panel.label(backup, "存档备份    //    JSON EXPORT & IMPORT", 11, HomePanel.BLUE)
+	_save_box = TextEdit.new()
+	_save_box.custom_minimum_size.y = 76
+	_save_box.placeholder_text = "点击「导出」生成存档 JSON，或粘贴备份内容后点击「导入」..."
+	_save_box.add_theme_font_size_override("font_size", 11)
+	backup.add_child(_save_box)
+	var b_row := HBoxContainer.new()
+	b_row.add_theme_constant_override("separation", 8)
+	backup.add_child(b_row)
+	var exp_btn := panel.action(b_row, "导出存档 JSON")
+	exp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exp_btn.pressed.connect(_on_export_save)
+	var imp_btn := panel.action(b_row, "校验并导入", true)
+	imp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	imp_btn.pressed.connect(_on_import_save)
+	_save_status = panel.label(backup, "导出将自动复制到剪贴板。", 12, HomePanel.SLATE)
+	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
 	panel.action(panel.body, "重新演练 3 步玩法教学").pressed.connect(cb["replay_tutorial"] as Callable)
 	panel.action(panel.body, "重播雪原开场动画", true).pressed.connect(cb["return_to_title"] as Callable)
+
+func _on_export_save() -> void:
+	var raw := PlatformAdapter.export_save_json()
+	if raw.is_empty():
+		_save_status.text = "尚无已落盘存档可供导出。"
+		_save_status.add_theme_color_override("font_color", Color("9c2947"))
+		return
+	_save_box.text = raw
+	DisplayServer.clipboard_set(raw)
+	_save_status.text = "已导出 %d 字节并复制到剪贴板。" % raw.length()
+	_save_status.add_theme_color_override("font_color", HomePanel.BLUE)
+
+func _on_import_save() -> void:
+	var raw := _save_box.text.strip_edges()
+	if raw.is_empty():
+		raw = DisplayServer.clipboard_get().strip_edges()
+		_save_box.text = raw
+	var res := PlatformAdapter.import_save_json(raw, true)
+	if not bool(res.get("ok", false)):
+		_save_status.text = "导入失败：" + str(res.get("error", "格式错误"))
+		_save_status.add_theme_color_override("font_color", Color("9c2947"))
+		return
+	_save_status.text = "存档已校验并写入本地，重启或重载后生效。"
+	_save_status.add_theme_color_override("font_color", Color("147a6a"))
+	save_imported.emit(res.get("data", {}) as Dictionary)
+
+func _sync_extra_settings() -> void:
+	if _settings_fps != null:
+		_settings_fps.text = "不限" if fps_cap <= 0 else "%d FPS" % fps_cap
+	if _settings_font != null:
+		_settings_font.text = "放大 (112%)" if font_scale > 1.05 else "标准"
+	if _settings_cb != null:
+		_settings_cb.text = "色盲辅助" if colorblind_assist else "关闭"
+	if _settings_skip_intro != null:
+		_settings_skip_intro.text = "开启" if skip_intro else "关闭"
+	if _settings_blur_pause != null:
+		_settings_blur_pause.text = "开启" if auto_pause_blur else "关闭"
 
 func load_preferences(window: Window) -> int:
 	var prefs := TutorialOverlay._preferences()
 	reduced_motion = bool(prefs.get("reduced_motion", false))
 	AudioManager.set_muted(bool(prefs.get("muted", false)))
+	for pair in [["Master", "vol_master"], ["BGM", "vol_bgm"], ["SFX", "vol_sfx"]]:
+		var bus: String = pair[0]
+		var key: String = pair[1]
+		var v := clampf(float(prefs.get(key, 1.0)), 0.0, 1.0)
+		_vol_vals[bus] = v
+		AudioManager.set_bus_volume_linear(bus, v)
+		if _vol_sliders.has(bus):
+			(_vol_sliders[bus] as HSlider).set_value_no_signal(v)
+	fps_cap = int(prefs.get("fps_cap", 60))
+	if fps_cap not in FPS_CAPS:
+		fps_cap = 60
+	Engine.max_fps = fps_cap
+	font_scale = clampf(float(prefs.get("font_scale", 1.0)), 1.0, 1.2)
+	colorblind_assist = bool(prefs.get("colorblind_assist", false))
+	skip_intro = bool(prefs.get("skip_intro", false))
+	auto_pause_blur = bool(prefs.get("auto_pause_blur", true))
 	var speed := clampi(int(prefs.get("combat_speed", 1)), 1, 3)
 	if not OS.has_feature("web") and DisplayServer.get_name() != "headless" and prefs.has("fullscreen"):
 		window.mode = Window.MODE_FULLSCREEN if prefs.fullscreen else Window.MODE_WINDOWED
@@ -167,6 +319,7 @@ func sync_preferences(mute_btn: Button, speed_btn: Button, combat_speed: int, wi
 	speed_btn.text = "%dx" % combat_speed
 	_settings_speed.text = speed_btn.text
 	_settings_motion.text = "开启" if reduced_motion else "关闭"
+	_sync_extra_settings()
 	if armory_overlay != null:
 		armory_overlay.reduced_motion = reduced_motion
 	_settings_display.text = "全屏" if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else "窗口化"
@@ -262,7 +415,7 @@ func refresh(
 			if bool(it.get("equipped", false)):
 				eq_cnt += 1
 		hub_view.launch.caption = ("已携 %d 件 · 配额 %d/%d · LAUNCH" % [
-			eq_cnt, int(arm.get("budget_used", 0)), int(arm.get("budget_max", 3))]) if eq_cnt > 0 else "开始游戏 · LAUNCH EXPEDITION"
+			eq_cnt, int(arm.get("budget_used", 0)), int(arm.get("budget_max", 3))]) if eq_cnt > 0 else "整备军械库 · ARMORY"
 		hub_view.armory.tooltip_text = "深渊军械库 · 配额 %d/%d · 仓存 %d/%d" % [
 			int(arm.get("budget_used", 0)), int(arm.get("budget_max", 3)),
 			(arm.get("stash", []) as Array).size(), int(arm.get("stash_max", 16))]

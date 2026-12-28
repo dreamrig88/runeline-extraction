@@ -5,6 +5,7 @@ signal advance
 signal skip
 
 const PREFS := "user://ui_prefs.json"
+const PREFS_TMP := "user://ui_prefs.tmp"
 const TITLES := ["给蚀炎阵塔接通双路", "让两路增益汇入炮台", "首波自动交火"]
 const TAGS := ["PLACEMENT", "SYNERGY", "FIRST CONTACT"]
 const PAPER := ThemeFactory.COL_PAPER_CARD
@@ -39,14 +40,34 @@ static func seen() -> bool:
 static func mark_seen() -> void:
 	merge_preferences({"tutorial_seen": true, "tutorial_swap_hash": ""})
 
+static func reset_tutorial_seen() -> void:
+	merge_preferences({"tutorial_seen": false, "tutorial_swap_hash": ""})
+
 static func merge_preferences(changes: Dictionary) -> void:
 	var prefs := _preferences()
 	prefs.merge(changes, true)
-	var file := FileAccess.open(PREFS, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(prefs))
-	else:
+	var text := JSON.stringify(prefs)
+	var tmp := FileAccess.open(PREFS_TMP, FileAccess.WRITE)
+	if tmp == null:
 		push_warning("无法保存界面偏好")
+		return
+	tmp.store_string(text)
+	tmp.flush()
+	var write_err := tmp.get_error()
+	tmp.close()
+	if write_err != OK:
+		if FileAccess.file_exists(PREFS_TMP):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(PREFS_TMP))
+		push_warning("界面偏好写入失败")
+		return
+	var ren_err := DirAccess.rename_absolute(
+		ProjectSettings.globalize_path(PREFS_TMP),
+		ProjectSettings.globalize_path(PREFS)
+	)
+	if ren_err != OK:
+		if FileAccess.file_exists(PREFS_TMP):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(PREFS_TMP))
+		push_warning("界面偏好替换失败")
 
 func _ready() -> void:
 	hide()
@@ -101,15 +122,15 @@ func present(step: int, targets: Array[Control], anchor: Control, board: RuneGri
 	_board = board
 	_interactive = interactive
 	_gain = 0
-	if interactive and step == 3:
-		# The live ribbon teaches overloading. Never put a modal over a running wave.
-		hide()
-		return
+	var live_tip := interactive and step == 3
+	mouse_filter = MOUSE_FILTER_IGNORE if live_tip else MOUSE_FILTER_STOP
+	_skip.visible = not live_tip
+	_strip.visible = not live_tip
+	_tag.text = "LIVE TIP    /    03 OF 03    +    " + TAGS[2] if live_tip else "FIELD GUIDE    /    0%d   OF   03    +    %s" % [step, TAGS[step - 1]]
 	if interactive and step == 1:
 		ThemeFactory.style_primary_button(_next, ThemeFactory.COL_KLEIN_TINT, BLUE, BLUE)
 	else:
 		ThemeFactory.style_klein_cta(_next)
-	_tag.text = "FIELD GUIDE    /    0%d   OF   03    +    %s" % [step, TAGS[step - 1]]
 	_title.text = TITLES[step - 1]
 	_next.text = action
 	match step:
@@ -120,12 +141,15 @@ func present(step: int, targets: Array[Control], anchor: Control, board: RuneGri
 		2:
 			_body.text = "灵石炉给相邻催化器供能。炮台同时连上棱镜和调谐器，增伤与急速一起生效。"
 		3:
-			_body.text = "进入自由交火后，轻点通电格让炮台过载。高热时再按会熔断。奇物随阵赢一波可享护航倍率，过 W2 后坚守 20 秒即可归航。"
+			_body.text = "轻点通电格让炮台过载，高热再按会熔断；奇物随阵赢一波享护航倍率，过 W2 坚守 20 秒可归航。" if live_tip else "进入自由交火后，轻点通电格让炮台过载。高热时再按会熔断。奇物随阵赢一波可享护航倍率，过 W2 后坚守 20 秒即可归航。"
+	ThemeFactory.heading(_title, 18 if live_tip else 25)
+	_body.add_theme_font_size_override("font_size", 13 if live_tip else 16)
 	show()
 	_card.reset_size()
 	_strip.queue_redraw()
 	_layout()
-	_next.grab_focus()
+	if not live_tip:
+		_next.grab_focus()
 
 func show_link_result(count: int, before: int, dps: int) -> void:
 	if count == 2 and before > 0 and dps > before:
@@ -142,6 +166,8 @@ func show_link_result(count: int, before: int, dps: int) -> void:
 		_body.text = "当前全阵 DPS %.1f。蓝色导管显示已接通的线路，跳过可继续布阵。" % (dps / 1000.0)
 
 func _has_point(point: Vector2) -> bool:
+	if _interactive and _step == 3:
+		return false
 	if _interactive and _step == 1 and _board:
 		var local := point + global_position - _board.global_position
 		if _board._hit_cell(local) in [11, 10]:
@@ -153,11 +179,12 @@ func _has_point(point: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.is_pressed():
 		return
+	var live_tip := _interactive and _step == 3
 	if event.is_action("ui_cancel"):
 		# A held Escape may already have dismissed the dive in the previous frame.
 		if not event.is_echo():
 			skip.emit()
-	elif event.is_action("ui_focus_next") or event.is_action("ui_focus_prev") or event.is_action("ui_up") or event.is_action("ui_down"):
+	elif not live_tip and (event.is_action("ui_focus_next") or event.is_action("ui_focus_prev") or event.is_action("ui_up") or event.is_action("ui_down")):
 		if _next.has_focus():
 			_skip.grab_focus()
 		else:
@@ -172,35 +199,49 @@ func _process(_delta: float) -> void:
 
 func _layout() -> void:
 	# Containers can settle several frames after a phase change or window resize.
-	var center := size * 0.5
-	if _anchor:
-		center = _anchor.get_global_rect().get_center() - global_position
-	_card.custom_minimum_size.x = minf(444.0, maxf(280.0, size.x - 24.0))
+	var insets := PlatformAdapter.get_safe_area_insets()
+	var pad_l := 12.0 + float(insets.get("left", 0))
+	var pad_r := 12.0 + float(insets.get("right", 0))
+	var pad_t := 12.0 + float(insets.get("top", 0))
+	var pad_b := 12.0 + float(insets.get("bottom", 0))
+	var avail_w := maxf(240.0, size.x - pad_l - pad_r)
+	var live_tip := _interactive and _step == 3
+	_card.custom_minimum_size.x = minf(336.0 if live_tip else 444.0, avail_w)
 	_card.size = _card.get_combined_minimum_size()
-	var pos := (center - _card.size * 0.5).round()
-	pos.x = clampf(pos.x, 12.0, maxf(12.0, size.x - _card.size.x - 12.0))
-	pos.y = clampf(pos.y, 12.0, maxf(12.0, size.y - _card.size.y - 12.0))
+	var pos := Vector2.ZERO
+	if live_tip:
+		pos = Vector2(size.x - pad_r - _card.size.x, pad_t + 44.0)
+	else:
+		var center := size * 0.5
+		if _anchor:
+			center = _anchor.get_global_rect().get_center() - global_position
+		pos = (center - _card.size * 0.5).round()
+	pos.x = clampf(pos.x, pad_l, maxf(pad_l, size.x - pad_r - _card.size.x))
+	pos.y = clampf(pos.y, pad_t, maxf(pad_t, size.y - pad_b - _card.size.y))
 	_card.position = pos
 	var holes: Array[Rect2] = []
-	for target in _targets:
-		if not is_instance_valid(target) or not target.is_visible_in_tree():
-			continue
-		if _interactive and _step == 1 and target == _board:
-			for cell in [11, 10]:
-				var slot := _board._cell_rect(cell)
-				slot.position += _board.global_position - global_position
-				holes.append(slot.grow(2))
-			continue
-		var rect := target.get_global_rect()
-		rect.position -= global_position
-		rect = rect.grow(3).intersection(Rect2(Vector2.ZERO, size).grow(-2))
-		if rect.has_area():
-			holes.append(rect)
+	if not live_tip:
+		for target in _targets:
+			if not is_instance_valid(target) or not target.is_visible_in_tree():
+				continue
+			if _interactive and _step == 1 and target == _board:
+				for cell in [11, 10]:
+					var slot := _board._cell_rect(cell)
+					slot.position += _board.global_position - global_position
+					holes.append(slot.grow(2))
+				continue
+			var rect := target.get_global_rect()
+			rect.position -= global_position
+			rect = rect.grow(3).intersection(Rect2(Vector2.ZERO, size).grow(-2))
+			if rect.has_area():
+				holes.append(rect)
 	if holes != _holes:
 		_holes = holes
 		queue_redraw()
 
 func _draw() -> void:
+	if _interactive and _step == 3:
+		return
 	# Subtract each spotlight from the remaining paper. No stacked alpha seams.
 	var pieces: Array[Rect2] = [Rect2(Vector2.ZERO, size)]
 	for hole in _holes:

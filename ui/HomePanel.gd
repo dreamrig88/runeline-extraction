@@ -30,9 +30,12 @@ func _init(title: String, code: String, width: int) -> void:
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	center.mouse_filter = MOUSE_FILTER_PASS
 	_paper.custom_minimum_size.x = width
-	var face := ThemeFactory.make_box(Color("f1f5fb"), Color("d7e3f5"), 0, 1, 1)
-	face.shadow_color = Color("08162b35")
-	face.shadow_size = 18
+	var face := ThemeFactory.make_box(Color("eef3fa"), Color("2a426e"), 0, 1, 0)
+	face.border_width_top = 2
+	face.border_color = BLUE
+	face.shadow_color = Color("060e2148")
+	face.shadow_size = 4
+	face.shadow_offset = Vector2(0, 3)
 	_paper.add_theme_stylebox_override("panel", face)
 	center.add_child(_paper)
 	var layout := VBoxContainer.new()

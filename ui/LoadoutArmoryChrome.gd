@@ -109,7 +109,11 @@ static func make_btn(txt: String, variant: String, fsz: int, min_sz: Vector2, cb
 	dis.highlight_color = Color(0.35, 0.48, 0.72, 0.12); dis.tick_color = Color("354769", 0.36)
 	b.add_theme_stylebox_override("disabled", dis)
 	b.add_theme_color_override("font_disabled_color", Color("5c6e8f"))
-	b.pressed.connect(cb)
+	b.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
+	b.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		cb.call()
+	)
 	return b
 
 
@@ -134,7 +138,11 @@ static func make_stash_row(item: Dictionary, selected: bool, short_land: bool,
 	btn.add_theme_stylebox_override("hover", make_stash_row_style(rarity, selected, true))
 	btn.add_theme_stylebox_override("pressed", make_stash_row_style(rarity, true, true))
 	btn.add_theme_stylebox_override("focus", make_stash_row_style(rarity, selected, true))
-	btn.pressed.connect(func() -> void: on_select.call(uid))
+	btn.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
+	btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		on_select.call(uid)
+	)
 
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
@@ -166,23 +174,30 @@ static func make_stash_row(item: Dictionary, selected: bool, short_land: bool,
 	return btn
 
 
-static func format_detail(item: Dictionary, active_dive: bool, module_map: Dictionary, card_map: Dictionary) -> Dictionary:
+static func format_detail(item: Dictionary, active_dive: bool, module_map: Dictionary, card_map: Dictionary,
+		prem_pct := 12, ref_pct := 70) -> Dictionary:
 	if item.is_empty():
 		return {
 			"text": "探索进行中 · 本次战备配给已锁定" if active_dive else "点选左侧货架购入武装或策令 · 选中仓存条目可装备、投保或出售",
-			"equip": "装备 / 卸下", "insure": "战备险 +20%", "sell": "出售 +50%",
+			"equip": "装备 / 卸下", "insure": "战备险 +%d%%" % prem_pct, "sell": "出售 +50%",
 		}
 	var kind := str(item.get("item_kind", "MODULE"))
 	var tid := int(item.get("template_id", 0))
 	var eq := bool(item.get("equipped", false))
 	var ins := bool(item.get("insured", false))
+	var price := int(item.get("price", 0))
 	var prem := int(item.get("insurance_premium", 0))
 	var ref := int(item.get("insurance_refund", 0))
 	var maint := int(item.get("maintenance_fee", 0))
+	var loss_no_ins := price
+	var loss_ins := maxi(0, price + prem - ref)
+	var save_delta := loss_no_ins - loss_ins
 	var upkeep := ("撤离维修 -%d" % maint) if kind == "MODULE" else "未用撤离免损"
+	var loss_txt := ("失守净损 -%d（未保 -%d · 投保省 %+d）" % [loss_ins, loss_no_ins, save_delta]) if ins else ("失守净损 -%d（投保 -%d / 退 +%d）" % [loss_no_ins, prem, ref])
 	return {
-		"text": "【%s】%s · %s\n战备险 -%d（失守退 +%d · 物品仍遗失）" % [
-			item_name(kind, tid, module_map, card_map), item_tag(kind, tid, module_map, card_map, true), upkeep, prem, ref],
+		"text": "【%s】%s · %s\n%s · %s" % [
+			item_name(kind, tid, module_map, card_map), item_tag(kind, tid, module_map, card_map, true), upkeep,
+			"战备险 %d%%→退%d%%" % [prem_pct, ref_pct], loss_txt],
 		"equip": "卸下" if eq else ("装备 (%d点)" % int(item.get("budget_cost", 1))),
 		"insure": "取消险" if ins else ("战备险 -%d" % prem),
 		"sell": "出售 +%d" % int(item.get("sell_value", 0)),
@@ -196,23 +211,29 @@ static func format_footer(arm: Dictionary, active_dive: bool) -> Dictionary:
 			"deploy": "继续深渊 · RESUME", "show_naked": false,
 		}
 	var eq_mods := 0; var eq_cards := 0; var est_maint := 0; var ins_refund := 0
+	var uninsured_val := 0; var insured_net_loss := 0
 	for it in arm.get("stash", []):
 		if bool(it.get("equipped", false)):
+			var price := int(it.get("price", 0))
 			if str(it.get("item_kind", "")) == "CARD":
 				eq_cards += 1
 			else:
 				eq_mods += 1
 				est_maint += int(it.get("maintenance_fee", 0))
 			if bool(it.get("insured", false)):
-				ins_refund += int(it.get("insurance_refund", 0))
+				var ref := int(it.get("insurance_refund", 0))
+				ins_refund += ref
+				insured_net_loss += maxi(0, price + int(it.get("insurance_premium", 0)) - ref)
+			else:
+				uninsured_val += price
 	var total_eq := eq_mods + eq_cards
 	if total_eq > 0:
 		return {
-			"summary": "已配装：武装 %d (预计维修 -%d) · 策令 %d (W1起手) · 失守险赔 +%d" % [eq_mods, est_maint, eq_cards, ins_refund],
+			"summary": "已配装：武装 %d (维修 -%d) · 策令 %d · 失守净损 -%d（险赔 +%d）" % [eq_mods, est_maint, eq_cards, uninsured_val + insured_net_loss, ins_refund],
 			"deploy": "携装下潜 (%d) · DEPLOY" % total_eq, "show_naked": true,
 		}
 	return {
-		"summary": "当前空仓：携带 9 件免费起手武装跑刀下潜 · 零战备损耗",
+		"summary": "当前空仓：携带 9 件免费起手武装轻装潜入 · 零战备损耗",
 		"deploy": "携装下潜 · DEPLOY", "show_naked": true,
 	}
 

@@ -8,19 +8,11 @@ signal card_played(payload: Dictionary)
 signal draft_requested()
 
 const H := preload("res://ui/DirectiveRailHelper.gd")
+const S := preload("res://ui/DirectiveCardStyle.gd")
 const IDLE := -2; const MOUSE := -1; const DRAG_PX := 12.0
-const REJECT_TEXT := {
-	"CARD_LOCKED": "策令系统将在第 2 波解锁", "CARD_NOT_IN_HAND": "该策令已不在手中",
-	"CARD_TARGET_MISMATCH": "策令目标类型不匹配", "CARD_BAD_TARGET": "无效的目标格位",
-	"CARD_NO_TARGET": "当前战场没有可锁定目标", "CARD_SOURCE_OFFLINE": "目标模块已熔断断电",
-	"CARD_OVERHEAT": "出牌热量将超过 100% · 请先散热或泄压", "CARD_NOTHING_TO_VENT": "热量不足 15.0% · 无需泄压",
-	"CARD_WALL_TOO_LOW": "城门生命不足 · 无法施放", "CARD_WAVE_LIMIT": "本波该策令施放次数已达上限",
-	"CARD_RECYCLE_COOLDOWN": "回炉冷却中 · 请稍候", "CARD_GCD": "策令调谐间隔中",
-	"DRAFT_ACTIVE": "请先完成当前策令征调", "DRAFT_NOT_OPEN": "当前没有进行中的征调",
-	"DRAFT_NO_CHARGES": "本波征调次数已用尽", "DRAFT_BAD_SLOT": "无效的征调候选槽位",
-	"DRAFT_HAND_FULL": "手牌已满 4/4 · 请选择替换槽位", "DRAFT_BAD_REPLACE_SLOT": "无效的替换手牌槽位",
-}
+const REJECT_TEXT := S.REJECT_TEXT
 
+var reduced_motion := false
 var _card_defs := {}; var _card_rules := {}; var _module_defs := {}; var _snapshot := {}
 var _board: RuneGridBoard; var _stage: CombatStage; var _ribbon: Control
 var _overlay: Control; var _preview_card: DirectiveCardView
@@ -138,7 +130,7 @@ func get_hand_slot_global_center(slot_idx: int) -> Vector2:
 func step_aim(delta: float) -> void:
 	_pulse_time += delta
 	if _preview_card.visible:
-		_preview_card.step_fx(delta)
+		_preview_card.step_fx(delta, reduced_motion)
 	if _shake_time > 0.0:
 		_shake_time = maxf(0.0, _shake_time - delta)
 		if _shake_time <= 0.0:
@@ -164,18 +156,7 @@ func cancel_aim() -> void:
 
 
 func handle_sim_events(events: Array) -> void:
-	for evt in events:
-		var etype := str(evt.get("type", "")); var p: Dictionary = evt.get("payload", {})
-		if etype == "EVT_CARD_PLAYED":
-			var rl := bool(p.get("redline", false)); var rarity := str(p.get("rarity", "WHITE"))
-			if int(p.get("heat_delta_milli", 0)) < 0:
-				AudioManager.play_sfx("sfx_insure", 1.25 if rl else 1.08, -1.5)
-			else:
-				AudioManager.play_sfx("sfx_refine", 1.32 if rarity == "GOLD" else (1.22 if rl else 1.10), -1.0)
-				if rl or rarity == "GOLD":
-					AudioManager.play_sfx("sfx_crit", 1.06, -3.5)
-		elif etype == "EVT_CARD_RECYCLED": AudioManager.play_sfx("sfx_ui_click", 0.76, -1.0)
-		elif etype == "EVT_CARD_DRAWN": AudioManager.play_sfx("sfx_ui_hover", 1.18, -7.5)
+	S.play_sim_event_sfx(events)
 
 
 func handle_rejection(p: Dictionary) -> String:
@@ -287,7 +268,7 @@ func _gui_input(event: InputEvent) -> void:
 	if dr.has_point(event.position):
 		accept_event()
 		if int(_snapshot.get("draft_charges_left", 0)) > 0:
-			cancel_aim(); draft_requested.emit()
+			AudioManager.play_ui_click(); cancel_aim(); draft_requested.emit()
 		else:
 			AudioManager.play_sfx("sfx_invalid")
 		return
@@ -350,7 +331,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		else: start_aim_slot(idx, true)
 		get_viewport().set_input_as_handled()
 	elif k == KEY_D and int(_snapshot.get("draft_charges_left", 0)) > 0:
-		cancel_aim(); draft_requested.emit(); get_viewport().set_input_as_handled()
+		AudioManager.play_ui_click(); cancel_aim(); draft_requested.emit(); get_viewport().set_input_as_handled()
 	elif k == KEY_R and _is_m6_compat():
 		var ridx := _aim_idx if _aim_idx >= 0 else _hover_idx
 		if ridx >= 0 and ridx < _hand.size(): recycle_card_slot(ridx); get_viewport().set_input_as_handled()
@@ -412,25 +393,11 @@ func _update_preview_card() -> void:
 func _draw() -> void:
 	if not _unlocked or not visible:
 		return
-	var rects := _layout_rects(); var font := get_theme_default_font()
+	var rects := _layout_rects()
 	if _portrait:
 		H.draw_portrait_valve(self, rects["valve"], _snapshot)
-	var cards: Array = rects["cards"]; var gcd := int(_snapshot.get("cards_gcd_left", 0)); var gcd_max := maxi(1, int(_card_rules.get("card_gcd_ticks", 16)))
-	for i in cards.size():
-		var r: Rect2 = cards[i]
-		if i < _hand.size():
-			var lift := (-3.0 if _portrait else -4.0) if (i == _aim_idx or (i == _hover_idx and _aim_idx < 0)) else 0.0
-			var jx := sin(_shake_time * 48.0) * 4.0 if (i == _shake_idx and _shake_time > 0.0) else 0.0
-			var entry: Dictionary = _hand[i]; var def: Dictionary = _card_defs.get(int(entry.get("card_id", 0)), {})
-			DirectiveCardStyle.draw_compact_token(self, Rect2(r.position + Vector2(jx, lift), r.size), def, entry, {
-				"aimed": i == _aim_idx, "hovered": i == _hover_idx, "ready": _is_usable(entry),
-				"blocked": not bool(entry.get("affordable", false)),
-				"gcd_frac": float(gcd) / float(gcd_max) if gcd > 0 else 0.0,
-				"hotkey": "" if _portrait else "[%d]" % (i + 1),
-			})
-		else:
-			draw_rect(r, Color("141a28", 0.72)); draw_rect(r, Color("3c4763"), false, 1.0)
-			draw_string(font, Vector2(r.position.x, r.position.y + r.size.y * 0.5 + 4.0), "空槽 %d" % (i + 1), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("7d8aa8"))
+	S.draw_rail_slots(self, rects["cards"], _hand, _card_defs, _aim_idx, _hover_idx, _shake_idx, _shake_time,
+		int(_snapshot.get("cards_gcd_left", 0)), int(_card_rules.get("card_gcd_ticks", 16)), _portrait, _is_usable)
 	H.draw_draft_button(self, rects["draft"], _snapshot, _portrait, _draft_hover, _pulse_time)
 
 
@@ -442,6 +409,8 @@ func _draw_overlay() -> void:
 	var r_local: Rect2 = (_layout_rects()["cards"] as Array)[idx]
 	var card_top: Vector2 = get_global_transform_with_canvas() * Vector2(r_local.position.x + r_local.size.x * 0.5, r_local.position.y - 4.0)
 	var tcell := _picked_cell if _aim_idx >= 0 else H.default_cell_for(_board, _snapshot, _module_defs, entry, def)
-	var prect := Rect2(_preview_card.position, _preview_card.size) if (_preview_card != null and _preview_card.visible) else Rect2()
-	H.draw_tether_overlay(_overlay, card_top, entry, def, _board, tcell, _pointer_id != IDLE and _drag_moved, _drag_pos,
-		_aim_idx >= 0 and _aim_usable, _aim_elapsed, _aim_max_sec, _portrait, _aim_key_mode, prect)
+	var dragging := _pointer_id != IDLE and _drag_moved
+	var compact_strip := H.use_compact_strip(self, _portrait) and not dragging
+	var prect := H.compact_preview_rect(self, r_local) if compact_strip else (Rect2(_preview_card.position, _preview_card.size) if (_preview_card != null and _preview_card.visible) else Rect2())
+	H.draw_tether_overlay(_overlay, card_top, entry, def, _board, tcell, dragging, _drag_pos,
+		_aim_idx >= 0 and _aim_usable, _aim_elapsed, _aim_max_sec, _portrait, _aim_key_mode, prect, compact_strip)
