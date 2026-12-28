@@ -1,4 +1,4 @@
-<!-- state-meta: current_milestone=M9; last_updated=2026-12-27 -->
+<!-- state-meta: current_milestone=M13; last_updated=2026-12-28 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
@@ -6,11 +6,19 @@
 
 ## 1. 当前所处位置
 
-- **当前里程碑**：**`M9` — 深渊军械库 · 局前战备配给（Pre-Dive Armory & Extraction Loadout）**（已验收通过 · 分支 `feat/m9-predive-loadout`，详见 `docs/ROADMAP.md`）
+- **当前里程碑**：**`M13` — 深海工业蓝图 UI 统一、布局修复与体验打磨（Wave 2）**（分支 `feat/m12-m15-overhaul @ b1b0661`，正推进 Wave 3/4 解耦与发版收口，详见 `docs/ROADMAP.md`）
 - **当前游戏基线**：Phase 2A / `contract_version = 2.5.0` / `data_version = 2.5.0` / `save_version = 3` / Godot 4.7.2
-- **当前阻塞项**：无（`None`）
+- **当前待跟踪项**：`tools/test_m9_loadout.py:49` 断言仍对应旧版预算规则，待与 Wave 1 `data/loadout.json`（`Lv.3 = 6`）同步；M14 `Main.gd` 暂停与事件驱动音效接入进行中。
 
 ## 2. 最近已完成事项
+
+- **2026-12-28（M13 Wave 2「深海工业蓝图 UI 统一、布局修复与体验打磨」· 分支 `feat/m12-m15-overhaul @ b1b0661`）**：3 名 Worker 并行交付 27 个 UI/冒烟文件（`+1650/-605`，零触及 `sim/` 与 `Main.gd`）：
+  - **视觉 Token 与指令轨（`w2-ui-tokens`）**：`ThemeFactory`/`TechChrome` 收敛至深海工业蓝图色系并移除死 `PrintBox`；`BattleDock` 接入 `dock_tray_panel.png` 9-slice 与拉丝钛金底板；`BenchTrayPanel` 接入 `bench_slot_empty.png` 与奇物暖金/裂痕绯红纸底；`DirectiveCardStyle` 接管槽位绘制使 `DirectiveRail` 降至 `416L`；紧凑横屏 `844×390` 预览改为 `352×84` 水平条（占高 `21.5%`）。
+  - **HUD 布局与网格性能（`w2-hud-layout`）**：`BattleInspector` 增加 `失守净损 -X` 与绯红警告，双主按钮收敛为 2 行不溢出；`ResponsiveLayout` 修复 `844×390` 溢出（`bp_row min=242px`、`act_row=276px`、暂存区释放 `532px`）；`RuneGridChrome` 缓存点阵底纹并统一 `short_name`；`RuneGridBoard` 门控空闲重绘；`GridJuiceLayer`（`448L`）完善 `reset()` 与 O(1) 连线查找。
+  - **弹窗与交互修复（`w2-ux-modals`）**：`TutorialOverlay` 第 3 步改为非阻塞角落提示条与原子 `ui_prefs.json` 写入；`BattleOverlays` 修正 `炼金坩埚` 并新增策令/战备 2 页手册；`RunDiagnosis` 补齐 Top3 伤害/失守威胁/灵髓账目；`ArchivePanel` 隐藏开发字串、新增奇物图鉴与 `RLBP1` 蓝图导入导出；`HubCoordinator` 扩展三轨音量/帧率上限/字号/色盲/存档导出导入；`CardDraftOverlay`/`ArsenalRequisitionOverlay` 序列化翻牌与动态飞入终点；`LoadoutArmory` 对齐 `12%/70%/Lv.3=6`、`轻装潜入` 文案与紫/金二次确认变卖。
+
+- **2026-12-28（M12 Wave 1「底座重构、音频母带、存档强化与 3D/VFX 资产补强」· 分支 `feat/m12-m15-overhaul @ caa3afa`）**：
+  - BGM 三轨由 MP3 转码 OGG 缩减体积，补齐 8 条新音效并升级 `default_bus_layout.tres` / `AudioManager.gd`（三总线音量与 ducking）；新增 `sim/blueprint_codec.gd`（`RLBP1`）、`sim/boss_phases.gd` 与 `PlatformAdapter.gd` 原子存档/导出导入/校验状态；产出 `board_c` 新托盘/空槽与 `fortress_c` 新阴影/锚点 4 张 Blender 5.3 资产、优化 `ae_laser_impact_sheet.png` 与 `combat_flash`/`portal_match_cut` 着色器；升级 `data/loadout.json`（`12%/70%/Lv.3=6`）、`export_presets.cfg`、`platform/web_shell.html` 与 `icon.svg`。
 
 - **2026-12-27（M9「深渊军械库 · 局前战备配给」全链路交付与终审通过 · 4 人 Swarm · 分支 `feat/m9-predive-loadout @ ccf17db`）**　按制作人拍板 `AAA` 方案（撤离带回/失守爆装、预算点数 `3→4→5`、进度门控 `3白/2紫/1金` 武装+策令混合货架、复用 M7/M8 全部 3D/AE/着色器零冗余资产）；**已推 `origin/feat/m9-predive-loadout` 并刷新 `origin/gh-pages @ 47407b7`（`index.pck?v=40173524`）**，`main`（`2336206`，M5/`v2.2.0` 含 `feat/m5-fortress-rig`）暂未合并：
   - **纯确定性军械库内核（`m9-sim`，零浮点）**：新增 `sim/loadout_armory.gd`（442/450）与 `tests/test_loadout.gd`（420/450，9 组单测），`sim_world.gd` 维持 `936/950`；落实 6 项 `HUB` 命令、7 类事件（含 `EVT_LOADOUT_SETTLED`）、10 项 `LOADOUT_*` 拒发码、正交 `loadout_uid`/`loadout_insured` 徽章（不侵占 2 格奇物保险槽）、携卡直开 W1、维修费 `15%` 封顶不倒贴、失守未保遗失 & 投保 `+20%` 赔 `50%`、`CONFIRM_SUMMARY` 落库与刷新货架、`SaveV3` `|M9:` 严格隔离并逐位兼容 `2.0.0–2.4.0`。
@@ -107,8 +115,8 @@
 
 ## 3. 下一步推荐开工入口（Next Up）
 
-1. 制作人线上试玩终验 M6–M9 全链路（https://dreamrig88.github.io/runeline-extraction/ · `origin/gh-pages @ 47407b7`）：M9 局前深渊军械库（配额 `3→5`、跑刀直下、维修费 `15%` 与单件战备险赔 `50%`）、M7 策令征调（白/紫/金 15 卡 + 4 格手牌轨）、M8 战后武装与 3D 奇物征调。
-2. 确认满意后拍板是否将 `feat/m9-predive-loadout` 与滞留在 M5/`v2.2.0` 的 `main`（`2336206`，含 `feat/m5-fortress-rig`）合并，以及是否推进跨设备 WebGL 2 帧率/真机安全区复测；暂不引入付费与上架物料。
+1. 完成 Wave 3 `scenes/Main.gd` 单写集成（`BattlePauseModal.gd`、事件驱动音效、`PlatformAdapter.load_state_with_status()`、无障碍设置、BGM ducking、Wave 2 弹窗信号接线）并跑通 `python tools/check_project.py` 全 9 门禁。
+2. 完成 M15 发版验收：同步 `tools/test_m9_loadout.py:49` 对齐 `Lv.3` 预算 `6`、实测导出 Web/Windows `.pck` 与帧率/移动端安全区，拍板是否合并 `feat/m12-m15-overhaul` 至 `main` 并清理历史 `build/` 预览目录。
 
 ## 4. 长期有效关键决议
 

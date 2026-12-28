@@ -11,17 +11,13 @@
     },
     "tools/gen_icons_editorial.py": {
       "outputs": [
-        "assets/icons/mod_*.svg",
-        "assets/icons/relic_*.svg",
         "assets/icons/vault_lock.svg"
       ],
-      "description": "25 枚实体物理机械/古物图鉴版画 SVG 图标生成器"
+      "description": "保留 vault_lock.svg 版画锁标生成器（mod/relic 已全面切至 3D Blender PNG）"
     },
     "tools/gen_enemies_plp.py": {
-      "outputs": [
-        "assets/enemies/enemy_*.svg"
-      ],
-      "description": "10 种高对比度机械墨影敌人矢量 SVG 生成器"
+      "outputs": [],
+      "description": "历史敌人矢量 SVG 生成器（已全面切至 assets/art/combat/enemy_*.png）"
     },
     "tools/gen_audio.py": {
       "outputs": [
@@ -62,9 +58,7 @@
         "assets/textures/ui_editorial_fiber.png",
         "assets/vfx/tech_beam_core.png",
         "assets/vfx/ae_laser_impact_sheet.png",
-        "assets/vfx/ae_laser_impact_sheet.json",
-        "assets/vfx/ae_ui_beacon_sheet.png",
-        "assets/vfx/ae_ui_beacon_sheet.json"
+        "assets/vfx/ae_ui_beacon_sheet.png"
       ],
       "description": "AE 2024 16bpc 光栅序列 + StudioKit Texturelabs 无缝钛金/纸纹 + 零颗粒高斯激光纹理套件"
     }
@@ -185,12 +179,7 @@
       "assets/textures/ui_editorial_fiber.png"
     ],
     "icons": [
-      "assets/icons/mod_*.svg",
-      "assets/icons/relic_*.svg",
       "assets/icons/vault_lock.svg"
-    ],
-    "enemies": [
-      "assets/enemies/enemy_*.svg"
     ],
     "audio": [
       "assets/audio/bgm_title_serene.ogg",
@@ -202,7 +191,6 @@
       "assets/shaders/abyss_corridor.gdshader",
       "assets/shaders/abyss_vignette.gdshader",
       "assets/shaders/card_foil_rarity.gdshader",
-      "assets/shaders/energy_link.gdshader",
       "assets/shaders/film_grain_overlay.gdshader",
       "assets/shaders/home_ink_reveal.gdshader",
       "assets/shaders/home_signature.gdshader",
@@ -269,23 +257,14 @@
     "vfx": [
       "assets/vfx/tech_beam_core.png",
       "assets/vfx/ae_laser_impact_sheet.png",
-      "assets/vfx/ae_laser_impact_sheet.json",
       "assets/vfx/ae_ui_beacon_sheet.png",
-      "assets/vfx/ae_ui_beacon_sheet.json",
       "assets/vfx/cards/ae_draft_cutin_sheet.png",
-      "assets/vfx/cards/ae_draft_cutin_sheet.json",
       "assets/vfx/cards/ae_card_flip_purple.png",
-      "assets/vfx/cards/ae_card_flip_purple.json",
       "assets/vfx/cards/ae_card_flip_gold.png",
-      "assets/vfx/cards/ae_card_flip_gold.json",
       "assets/vfx/cards/ae_card_cast_burst.png",
-      "assets/vfx/cards/ae_card_cast_burst.json",
       "assets/vfx/cards/ae_card_buff_aura.png",
-      "assets/vfx/cards/ae_card_buff_aura.json",
       "assets/vfx/reward/ae_reward_armory_cutin.png",
-      "assets/vfx/reward/ae_reward_armory_cutin.json",
-      "assets/vfx/reward/ae_reward_loot_drop.png",
-      "assets/vfx/reward/ae_reward_loot_drop.json"
+      "assets/vfx/reward/ae_reward_loot_drop.png"
     ],
     "fonts": [
       "assets/fonts/DeskSansSC.ttf",

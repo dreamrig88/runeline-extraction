@@ -44,7 +44,7 @@ class M9LoadoutValidationTest(unittest.TestCase):
         self.assertTrue(any("insurance_refund_milli" in e for e in self._run(bad_ins)))
 
         bad_budget = copy.deepcopy(self.loadout_doc)
-        bad_budget["loadout_rules"]["budget_by_grid_level"]["3"] = 6
+        bad_budget["loadout_rules"]["budget_by_grid_level"]["3"] = 7
         errs = self._run(bad_budget)
         self.assertTrue(any("budget_by_grid_level" in e or "双曜金" in e for e in errs))
 

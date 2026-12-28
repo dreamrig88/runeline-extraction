@@ -88,10 +88,30 @@
 
 ---
 
-## M9: 深渊军械库 · 局前战备配给（当前里程碑）
+## M9: 深渊军械库 · 局前战备配给（已完成 ✅）
 
 - **制作人核心拍板（`AAA`）**：① **真撤离风险（A）**：撤离成功时携带模块完好归库（自本局奇物收益扣 15% 整数维护费，以收益封顶永不为负）、未消耗战备策令完好归库、已消耗策令永久消耗；失守时全部携带战备永久遗失，至多 1 件单局投保件（`+20%` 不可退保费）按原价 **50%** 赔付灵髓（严禁 100% 无损保装备）；9 件免费素印初始模块恒常免费反破产；② **战备预算点（A）**：白 `1` / 紫 `2` / 金 `3`，上限联动 `500002 阵眼解封`（Lv.0 `3` / Lv.1 `4` / Lv.2–3 `5`，杜绝全金碾压，并受 `4` 策令手牌上限约束）；③ **模块 + 策令进度门控轮换货架（A）**：每次 `CONFIRM_SUMMARY` 自动换新 `3白/2紫/1金`（支持 `60` 灵髓手刷，独立 `armory_rng`），按 `highest_wave_cleared` 门控（白 `>=0` / 紫 `>=2` / 金 `>=5`）。
 - **M9-1 SSOT 配表、契约与治守底座（v2.5.0 / SaveV3）**：新增 `data/loadout.json`（`loadout_rules id=600003` + 31 项 `800101..800215` 全覆盖 16 模块与 15 策令、零冗余属性、全整数定价）；其余 7 表同步升至 `2.5.0`；冻结 `CMD_LOADOUT_BUY`/`REROLL`/`EQUIP`/`UNEQUIP`/`INSURE`/`SELL`、`EVT_LOADOUT_*` 7 事件、10 项 `LOADOUT_*` 拒发码、仅限 `2.5.0` 生效的 `|M9:` 哈希尾段与 `SaveV3` 顶层 `armory`（兼容 `2.0.0–2.4.0`）；扩展 `tools/validate_data.py` 与 `tools/test_m9_loadout.py`。
 - **M9-2 确定性军械库内核与局内挂载/结算**：`sim/` 实现独立 `armory_rng`、6 项 `HUB` 命令、入局挂载（战备模块带 `loadout_uid`/`loadout_insured` 入暂存栏与奇物保险锁正交；战备策令直接入手牌轨并解锁 W1）、撤离/失守真风险结算与 `2.0.0–2.4.0` SaveV3 逐位兼容单测。
 - **M9-3 鹰角重工军械库 UI 与战备徽章表现**：`ui/` 新增 `HUB` 深渊军械库整备界面（轮换货架封印箱/购买/刷新、仓库装备/预算槽/单件投保/变卖、战备开局确认）、局内暂存栏/棋盘/策令轨 `战备`/`已保` 徽章与结算战备明细，并扩充 `tools/smoke_ui.gd` 冒烟门禁。
 - **出关 DoD**：Python 治守测全绿 + `check_project.py` 九道门禁全绿（含 M9 确定性单测、SaveV3 2.0–2.4 兼容回归与军械库 UI 冒烟）+ RTX 5060 PC/竖屏/横屏实机逐帧视觉验收通过。
+
+---
+
+## M12: 底座重构、音频母带与 3D/VFX 补强（已完成 ✅ · `caa3afa`）
+
+- **状态**：已提交于分支 `feat/m12-m15-overhaul @ caa3afa`（Wave 1）。
+- **核心交付**：BGM 三轨转码 OGG 与 8 条新音效 + 三总线/ducking `AudioManager`；`PlatformAdapter` 原子存档/导出导入/状态校验；新增 `sim/blueprint_codec.gd`（`RLBP1`）与 `sim/boss_phases.gd`；新增 `board_c`/`fortress_c` 4 张 Blender 5.3 PNG 与着色器/VFX 精简；调整军械库经济（`12%` 保费 / `70%` 退赔 / `Lv.3` 预算 `6`）；更新 `export_presets.cfg`、`platform/web_shell.html` 与 `icon.svg`。
+
+## M13: 深海工业蓝图 UI 统一、布局修复与体验打磨（当前里程碑 · `b1b0661`）
+
+- **状态**：已提交于分支 `feat/m12-m15-overhaul @ b1b0661`（Wave 2，待 Wave 3 `Main.gd` 联调收口）。
+- **核心交付**：统一 `ThemeFactory`/`TechChrome` 深海工业蓝图色板并接入 3D `dock_tray_panel`/`bench_slot_empty`；修复 `844×390` 横屏溢出与双行 CTA 按钮溢出；`RuneGridChrome`/`GridJuiceLayer` 性能缓存与状态重置加固；修复非阻塞第 3 步教学、扩充手册/诊断/图鉴（含 `RLBP1` 分享码）/设置面板与军械库防误卖二次确认。
+
+## M14: 暂停菜单、事件驱动音效与 Main.gd 解耦（进行中）
+
+- **目标**：新增 `ui/BattlePauseModal.gd` 并托管全局快捷键与暂停流程；`scenes/Main.gd` 全面改为事件驱动音效、接入 `load_state_with_status()` 与无障碍/BGM ducking，并完成 Wave 2 全部信号接线；优化 `TitleIntroOverlay.gd`（严格保留原画与雪原转场审美）。
+
+## M15: 资产压缩、CI/合规文档与发版验收（推进中）
+
+- **目标**：启用 `project.godot` Mipmap 过滤/128ms Web 音频延迟/版本与启动鲸鱼徽标；批量优化 104 张 PNG `.import` 为跨平台 Lossy WebP + Mipmap 并清理 79 项冗余旧资产（保留 `vault_lock.svg` 与 4 张锁定原画）；补齐 `.github/workflows/ci.yml`、`CREDITS.md`、`PRIVACY.md`；同步过期测试并完成全 9 门禁、Web `.pck` 体积验证与双端发版终审。

@@ -24,6 +24,19 @@ const FLAKES := 26
 const GLINTS := 24
 const TOTAL := MIST_MOTES + RIBBONS + FLAKES
 const RIBBON_VERTS := 15
+const PREBAKED_STARS := [
+	Vector2(-0.1481, -0.0590), Vector2(-0.0328, 0.1105), Vector2(0.0778, -0.1769), Vector2(-0.0168, 0.0250), Vector2(-0.1717, -0.0129), Vector2(-0.1562, 0.0618), Vector2(-0.2328, 0.1126), Vector2(0.1652, 0.0404),
+	Vector2(-0.2421, -0.0719), Vector2(0.0667, 0.1064), Vector2(-0.1217, 0.0581), Vector2(-0.2258, -0.0265), Vector2(-0.1594, 0.0773), Vector2(0.2048, 0.0672), Vector2(0.2517, 0.1119), Vector2(-0.0047, 0.0750),
+	Vector2(-0.0535, 0.0804), Vector2(0.2348, 0.0971), Vector2(0.1642, 0.1051), Vector2(-0.0518, 0.0085), Vector2(0.1136, 0.0367), Vector2(-0.1176, 0.0533), Vector2(-0.0881, 0.0395), Vector2(0.1460, -0.1197),
+	Vector2(0.2248, 0.0172), Vector2(0.1496, -0.1250), Vector2(-0.1530, -0.0684), Vector2(0.2310, 0.0458), Vector2(0.1875, 0.0482), Vector2(0.1499, -0.1183), Vector2(0.2118, 0.0126), Vector2(0.2135, -0.1907),
+	Vector2(0.0789, -0.1902), Vector2(0.2076, 0.0363), Vector2(0.1918, -0.2456), Vector2(0.2492, 0.0635), Vector2(0.2337, 0.0363), Vector2(0.2216, 0.1145), Vector2(-0.2426, -0.1084), Vector2(0.1358, -0.0355),
+	Vector2(0.1909, -0.1350), Vector2(0.2453, 0.0718), Vector2(0.1558, 0.0768), Vector2(0.2594, 0.1048), Vector2(-0.1063, 0.0076), Vector2(0.2568, 0.0513), Vector2(0.1419, -0.0768), Vector2(0.2514, 0.0676),
+	Vector2(0.2132, 0.0434), Vector2(0.1269, 0.1058), Vector2(0.0945, 0.0852), Vector2(0.1414, -0.2715), Vector2(0.1530, -0.1351), Vector2(0.1241, -0.0489), Vector2(0.1466, -0.1177), Vector2(0.1494, -0.1090)]
+const PREBAKED_GLINT_META := [
+	Vector3(-0.3428, 0.7828, 4.1489), Vector3(-0.2748, 1.2619, 2.8806), Vector3(0.1526, 0.9732, 2.5732), Vector3(-0.0458, 1.0548, 3.7731), Vector3(-0.3536, 1.3187, 2.9547), Vector3(0.3622, 1.0451, 3.4000),
+	Vector3(0.2122, 0.6529, 2.9598), Vector3(-0.1045, 1.3599, 2.5038), Vector3(-0.2237, 0.8672, 4.3736), Vector3(0.6613, 1.0242, 2.9689), Vector3(0.2227, 0.8008, 2.2146), Vector3(0.1056, 1.3695, 2.7911),
+	Vector3(-0.3852, 0.9480, 3.0349), Vector3(0.2543, 1.1480, 2.9993), Vector3(-0.1977, 1.2629, 2.6243), Vector3(0.0029, 0.7785, 4.0753), Vector3(-0.2477, 1.0762, 2.7220), Vector3(-0.0651, 0.9389, 4.0327),
+	Vector3(-0.0403, 1.2785, 3.5590), Vector3(-0.1988, 1.0865, 4.3682), Vector3(0.5213, 1.2852, 2.1759), Vector3(-0.2165, 1.3553, 3.5224), Vector3(0.2280, 1.1567, 3.0363), Vector3(0.3124, 1.0916, 3.6378)]
 
 var _material := ShaderMaterial.new()
 var _grain := ShaderMaterial.new()
@@ -56,7 +69,7 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	_material.shader = SNOW
 	_seed_storm()
-	_prompt.text = "CLICK ANYWHERE  //  轻触画面，步入雪原"
+	_prompt.text = "轻触画面，步入雪原" if DisplayServer.is_touchscreen_available() else "CLICK ANYWHERE  //  轻触画面，步入雪原"
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.add_theme_font_size_override("font_size", 13)
 	_prompt.add_theme_color_override("font_color", Color("425782"))
@@ -81,20 +94,8 @@ func _ready() -> void:
 func _seed_storm() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 915
-	var ink := LOGO.get_image()
-	_stars.resize(GLINTS + PEELED)
-	for i in _stars.size():
-		# Sample the script flourishes only, keeping the small subtitle and rule intact.
-		var left := 0.62 if i >= GLINTS and i % 3 != 2 else 0.235
-		_stars[i] = _stars[0]
-		for attempt in 256:
-			var point := Vector2(rng.randf_range(left, 0.786), rng.randf_range(0.22, 0.635))
-			if ink.get_pixelv(Vector2i(point * LOGO.get_size())).a > 0.38:
-				_stars[i] = point - Vector2(0.5, 0.5)
-				break
-	_glint_meta.resize(GLINTS)
-	for i in GLINTS:
-		_glint_meta[i] = Vector3(rng.randf_range(-0.42, 0.68), rng.randf_range(0.62, 1.38), rng.randf_range(2.1, 4.4))
+	_stars = PackedVector2Array(PREBAKED_STARS)
+	_glint_meta = PackedVector3Array(PREBAKED_GLINT_META)
 	_seeds.resize(TOTAL)
 	_wind.resize(TOTAL)
 	_swirl.resize(TOTAL)
@@ -190,9 +191,12 @@ func hub_bgm() -> String:
 	return "title" if blocks_home() and not _entering else "home"
 
 func replay_entrance() -> void:
-	show_title()
-	if visible:
-		_begin()
+	_cleanup_film(); _preview = false; _entering = false; _returning = false
+	_elapsed = 0.0; _time = 0.0; modulate.a = 1.0
+	_grain.set_shader_parameter(&"preview_frame", -1.0)
+	if DisplayServer.get_name() == "headless":
+		_seek(2.0); return
+	_progress = 0.0; mouse_filter = MOUSE_FILTER_STOP; visible = true; set_process(true); _begin()
 
 func _begin() -> void:
 	_returning = false

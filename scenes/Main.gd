@@ -27,11 +27,15 @@ var _combat_speed: int = 1
 var _selected_bench_id: int = -1
 var _selected_grid_cell: int = -1
 var _toast_timer: float = 0.0
+var _pending_load_toast: String = ""
+var _last_duck_key: String = ""
+var _last_font_scale: float = 1.0
 var _home_portal: bool = false
 var _tutorial_ctrl: TutorialController
 var _overlays: BattleOverlays
 var _bench_tray: BenchTrayPanel
 var _hub: HubCoordinator
+var _pause_modal: BattlePauseModal
 var _bench_scroll: ScrollContainer
 var _responsive := ResponsiveLayout.new()
 var _layout_refs := {}
@@ -88,12 +92,21 @@ func _ready() -> void:
 	_load_preferences()
 	_init_simulation()
 	_home_portal = DisplayServer.get_name() != "headless"
-	if _home_portal:
+	if _home_portal and not _hub.skip_intro:
 		_title_intro.show_title()
+	else:
+		_title_intro.hide()
+		_flush_pending_toast()
 	_refresh_all_views()
 
+func _exit_tree() -> void:
+	AudioManager.stop_all(false)
+
 func _apply_safe_area_margins() -> void:
-	_responsive.apply(PlatformAdapter.get_safe_area_insets(), get_viewport_rect().size)
+	var insets := PlatformAdapter.get_safe_area_insets()
+	_responsive.apply(insets, get_viewport_rect().size)
+	if _pause_modal != null:
+		_pause_modal.set_viewport_metrics(get_viewport_rect().size, insets)
 
 func _load_ssot_data() -> void:
 	_data = {
@@ -125,12 +138,7 @@ func _init_simulation() -> void:
 		_sim.init_from_data(_data)
 
 	_grid_board.bind_world(_sim)
-	var saved := PlatformAdapter.load_state_dict()
-	if not saved.is_empty() and _sim.has_method("import_save_v1"):
-		var res: Dictionary = _sim.import_save_v1(saved)
-		if not bool(res.get("ok", true)):
-			PlatformAdapter.backup_corrupt_save()
-			_show_toast("旧存档校验异常，已备份并重置新档", 3.5)
+	_pending_load_toast = BattlePauseModal.load_save_into_sim(_sim)
 
 	_last_snapshot = _sim.get_snapshot()
 	_seq = int(_last_snapshot.get("last_seq", 0))
@@ -154,7 +162,7 @@ func _dispatch_write(cmd_type: String, payload: Dictionary = {}, remember_placem
 	var events: Array = _sim.dispatch(cmd)
 	if remember_placement and _last_snapshot.get("phase") == "PREP" and not _tutorial_ctrl.pending:
 		_dock.remember(cmd_type, payload, _last_snapshot.grid, events)
-	_handle_events(events)
+	_handle_events(events, cmd_type)
 	_last_snapshot = _sim.get_snapshot()
 	if _last_snapshot.has("links"):
 		_last_links = _last_snapshot.get("links", [])
@@ -174,7 +182,7 @@ func _dispatch_preview(source_kind: String, instance_id: int, from_cell: int, to
 			return evt.get("payload", {})
 	return {}
 
-func _handle_events(events: Array) -> void:
+func _handle_events(events: Array, cmd_type: String = "") -> void:
 	for pre_evt in events:
 		if str(pre_evt.get("type", "")) == "EVT_PHASE_CHANGED" and str(pre_evt.get("payload", {}).get("to_phase", "")) == "COMBAT":
 			_combat_stage.reset_stage()
@@ -200,16 +208,14 @@ func _handle_events(events: Array) -> void:
 					_show_toast(str(p.get("detail", p.get("code", "操作被拒绝"))), 2.2)
 			"EVT_GRID_RECOMPUTED":
 				_last_links = p.get("links", [])
+				BattlePauseModal.play_event_sfx(etype, cmd_type, p)
 			"EVT_BLUEPRINT_SAVED":
 				AudioManager.play_sfx("sfx_insure", 1.1)
 				if _persist_save():
 					_show_toast("蓝图 %d 已归档（%d 件模块）" % [int(p.get("slot", 0)) + 1, int(p.get("module_count", 0))], 1.8)
 			"EVT_BLUEPRINT_APPLIED":
 				AudioManager.play_sfx("sfx_place", 1.15)
-				_selected_bench_id = -1
-				_selected_grid_cell = -1
-				_bench_tray.invalidate()
-				_grid_board.clear_selection()
+				_selected_bench_id = -1; _selected_grid_cell = -1; _bench_tray.invalidate(); _grid_board.clear_selection()
 				need_persist = true
 				_show_toast("已套用蓝图 %d（部署 %d / 跳过 %d）" % [int(p.get("slot", 0)) + 1, int(p.get("placed_count", 0)), int(p.get("skipped_count", 0))], 1.8)
 			"EVT_REWARD_OFFERED":
@@ -222,15 +228,12 @@ func _handle_events(events: Array) -> void:
 				AudioManager.play_sfx("sfx_upgrade", 1.0, 1.0)
 				need_persist = true
 			"EVT_PHASE_CHANGED":
+				BattlePauseModal.play_event_sfx(etype, cmd_type, p)
 				var to_p := str(p.get("to_phase", ""))
 				if to_p in ["HUB", "PREP", "REWARD_PICK", "RUN_SUMMARY"]:
-					need_persist = true
-					_wave_auto_drafted = false
+					need_persist = true; _wave_auto_drafted = false
 				if to_p == "COMBAT":
-					_wave_auto_drafted = false
-					_grid_board.clear_selection()
-					_selected_bench_id = -1
-					_selected_grid_cell = -1
+					_wave_auto_drafted = false; _grid_board.clear_selection(); _selected_bench_id = -1; _selected_grid_cell = -1
 	if need_persist:
 		_persist_save()
 
@@ -246,16 +249,68 @@ func _persist_save() -> bool:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
-		if _sim != null and str(_last_snapshot.get("phase", "")) != "COMBAT":
+		if _sim != null:
 			_persist_save()
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _hub != null and _hub.auto_pause_blur \
+				and not _home_portal and str(_last_snapshot.get("phase", "")) == "COMBAT" \
+				and not _title_intro.visible and not _is_battle_blocked():
+			_open_pause()
+
+func _is_battle_blocked() -> bool:
+	return _transition.is_busy() or _tutorial_ctrl.is_visible() or TransitionDirector.is_modal_open(_help_overlay) \
+		or _hub.workshop_overlay.visible or _hub.archive_overlay.visible or _hub.settings_overlay.visible \
+		or _hub.armory_overlay.visible or (_pause_modal != null and _pause_modal.is_open())
+
+func _open_pause() -> void:
+	if _pause_modal == null or _pause_modal.is_open():
+		return
+	_persist_save()
+	_pause_modal.open_pause(_last_snapshot, _combat_speed)
+
+func _on_pause_action(action: String) -> void:
+	match action:
+		"settings": _settings_overlay.present()
+		"manual":
+			var ret := bool(_last_snapshot.get("extraction_active", false))
+			_overlays.open_help((1 if ret else _combat_speed) if _last_snapshot.get("phase") == "COMBAT" else 0, ret)
+		"tutorial":
+			_pause_modal.close_pause(true)
+			_tutorial_ctrl.replay()
+		"return_home":
+			_pause_modal.hide_instant()
+			_persist_save()
+			_home_portal = true
+			_refresh_all_views()
+
+func _sync_battle_freeze() -> void:
+	var frozen := _help_overlay.visible or (_pause_modal != null and _pause_modal.visible)
+	_battle_view.process_mode = Node.PROCESS_MODE_DISABLED if frozen else Node.PROCESS_MODE_INHERIT
+	if frozen:
+		_grid_board._pointer.cancel()
+		_directives.cancel_aim()
+	_sync_bgm_duck()
+
+func _sync_bgm_duck() -> void:
+	var d := BattlePauseModal.compute_bgm_duck(_pause_modal != null and _pause_modal.is_open(),
+		TransitionDirector.is_modal_open(_help_overlay), _home_portal, _directives.is_bullet_time_active(),
+		bool(_last_snapshot.get("draft_open", false)), str(_last_snapshot.get("phase", "")))
+	if str(d["key"]) != _last_duck_key:
+		_last_duck_key = str(d["key"])
+		AudioManager.set_bgm_duck(float(d["db"]), float(d["hz"]))
+
+func _flush_pending_toast() -> void:
+	if not _pending_load_toast.is_empty():
+		_show_toast(_pending_load_toast, 3.8)
+		_pending_load_toast = ""
 
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl:
 			_toast_lbl.visible = false
-
-	if _sim == null or _tutorial_ctrl.paused or _home_portal or _help_overlay.visible or _transition.is_busy():
+	_sync_bgm_duck()
+	if _sim == null or _tutorial_ctrl.paused or _home_portal or _help_overlay.visible \
+			or (_pause_modal != null and _pause_modal.visible) or _transition.is_busy():
 		return
 	if str(_last_snapshot.get("phase", "")) == "COMBAT":
 		_tutorial_ctrl.tick_combat(delta)
@@ -296,23 +351,19 @@ func _build_ui_tree() -> void:
 		AudioManager.play_ui_click()
 		_transition.play_return_home(func() -> void: _dispatch_write("CMD_CONFIRM_SUMMARY", {}))
 	)
-	_reward_overlay = _overlays.reward_overlay
-	_summary_overlay = _overlays.summary_overlay
-	_help_overlay = _overlays.help_overlay
-	# Freeze the playfield through the closing animation, independently of tutorial pause.
-	_help_overlay.visibility_changed.connect(func() -> void:
-		_battle_view.process_mode = Node.PROCESS_MODE_DISABLED if _help_overlay.visible else Node.PROCESS_MODE_INHERIT
-		if _help_overlay.visible:
-			_grid_board._pointer.cancel()
-			_directives.cancel_aim()
+	_overlays.reward_view.set_fly_target_provider(func() -> Vector2:
+		return (_overlays.reward_view.get_global_transform_with_canvas().affine_inverse() * _bench_scroll.get_global_rect().get_center()) \
+			if _bench_scroll.is_visible_in_tree() else Vector2(_overlays.reward_view.size.x * 0.34, _overlays.reward_view.size.y - 44.0)
 	)
+	_reward_overlay = _overlays.reward_overlay; _summary_overlay = _overlays.summary_overlay; _help_overlay = _overlays.help_overlay
+	_pause_modal = BattlePauseModal.new()
+	add_child(_pause_modal)
+	move_child(_pause_modal, _settings_overlay.get_index())
+	_pause_modal.action_requested.connect(_on_pause_action)
+	_pause_modal.visibility_changed.connect(_sync_battle_freeze)
+	_help_overlay.visibility_changed.connect(_sync_battle_freeze)
 
-	_toast_lbl = Label.new()
-	_toast_lbl.visible = false; _toast_lbl.mouse_filter = MOUSE_FILTER_IGNORE; _toast_lbl.z_index = 50
-	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.anchor_left = 0.25; _toast_lbl.anchor_right = 0.75; _toast_lbl.anchor_top = 0.08; _toast_lbl.anchor_bottom = 0.08; _toast_lbl.offset_bottom = 38
-	_toast_lbl.add_theme_font_size_override("font_size", 14); _toast_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
-	_toast_lbl.add_theme_stylebox_override("normal", ThemeFactory.make_print_box(ThemeFactory.COL_INK, ThemeFactory.COL_KLEIN, 1, 8, 3))
+	_toast_lbl = BattlePauseModal.build_toast_label()
 	add_child(_toast_lbl)
 	_draft_overlay.configure(_data["cards"], _data["rules"], _directives, func(cmd: String, p: Dictionary) -> void: _dispatch_write(cmd, p))
 	add_child(_draft_overlay)
@@ -360,7 +411,33 @@ func _build_hub_view() -> void:
 	_workshop_overlay = _hub.workshop_overlay
 	_archive_overlay = _hub.archive_overlay
 	_archive_overlay.relic_map = _relic_map
+	_archive_overlay.module_map = _module_map
+	_archive_overlay.blueprint_imported.connect(_on_blueprint_imported)
+	_hub.save_imported.connect(_on_save_imported)
 	_settings_overlay = _hub.settings_overlay
+	_settings_overlay.visibility_changed.connect(func() -> void:
+		if not _settings_overlay.visible: _sync_preferences()
+	)
+
+func _on_blueprint_imported(slot: int, layout: Array) -> void:
+	if _sim == null or slot < 0 or slot >= _sim.blueprints.size():
+		return
+	if str(_last_snapshot.get("phase", "")) != "HUB":
+		_show_toast("请先返回主页再导入蓝图槽位", 2.4); return
+	var clean := BattlePauseModal.sanitize_blueprint(layout, _module_map)
+	_sim.blueprints[slot] = clean
+	if _persist_save():
+		_last_snapshot = _sim.get_snapshot()
+		if _archive_overlay.visible: _archive_overlay.inspect(_last_snapshot)
+		_show_toast("蓝图槽位 %d 已导入（%d 件模块）" % [slot + 1, clean.size()], 2.2)
+
+func _on_save_imported(_data_dict: Dictionary) -> void:
+	_pending_load_toast = "存档已导入并重载"
+	_selected_bench_id = -1; _selected_grid_cell = -1; _bench_tray.invalidate()
+	_grid_board.clear_selection(); _grid_board._juice.reset(); _combat_stage.reset_stage(); _tutorial_ctrl.reset_run()
+	_init_simulation()
+	_refresh_all_views()
+	_flush_pending_toast()
 
 func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
 	_hub_view.stage_frozen = _title_intro.is_film_active()
@@ -372,6 +449,8 @@ func _sync_home_input() -> void:
 	_hub_view.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if blocked else FOCUS_BEHAVIOR_INHERITED
 	_hub_view.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if blocked else MOUSE_BEHAVIOR_INHERITED
 	$AtmosphereVignette.visible = not (_hub_view.visible or _title_intro.visible)
+	if _hub_view.visible and not _title_intro.blocks_home():
+		_flush_pending_toast()
 
 func _return_to_title() -> void:
 	_settings_overlay.hide()
@@ -380,8 +459,8 @@ func _return_to_title() -> void:
 func _reset_archive() -> void:
 	if not _archive_overlay.visible or not _hub_view.visible:
 		return
-	var path := PlatformAdapter.SAVE_PATH
-	if FileAccess.file_exists(path) and DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+	var clr := PlatformAdapter.clear_all_save_artifacts()
+	if not bool(clr.get("ok", false)):
 		_show_toast("清档失败 · 请检查存储权限")
 		return
 	_archive_overlay.clear_collection()
@@ -399,19 +478,28 @@ func _load_preferences() -> void:
 
 func _sync_preferences() -> void:
 	_hub.sync_preferences(_mute_btn, _speed_btn, _combat_speed, get_window())
+	TransitionDirector.global_reduced_motion = _hub.reduced_motion
+	_transition.reduced_motion = _hub.reduced_motion
+	_directives.reduced_motion = _hub.reduced_motion
 	_grid_board.reduced_motion = _hub.reduced_motion
 	_title_intro.reduced_motion = _hub.reduced_motion
 	_hub_view.reduced_motion = _hub.reduced_motion
 	_draft_overlay.reduced_motion = _hub.reduced_motion
 	_overlays.set_reduced_motion(_hub.reduced_motion)
 	_hub_view.encore.visible = not _hub.reduced_motion
+	if not is_equal_approx(_last_font_scale, _hub.font_scale):
+		_last_font_scale = _hub.font_scale
+		theme.default_font_size = int(roundf(15.0 * _hub.font_scale))
+	_grid_board.set_meta(&"colorblind_assist", _hub.colorblind_assist)
+	if not _last_snapshot.is_empty() and str(_last_snapshot.get("phase", "")) != "HUB":
+		_refresh_inspector_bar()
 	if _last_snapshot.get("phase") == "COMBAT":
 		_combat_stage.set_presentation(1 if _last_snapshot.extraction_active else _combat_speed, _hub.reduced_motion)
 		_overload.sync(_last_snapshot, _combat_speed)
 
-func _cycle_speed() -> void:
+func _cycle_speed(step: int = 1) -> void:
 	AudioManager.play_ui_click()
-	_combat_speed = _combat_speed % 3 + 1
+	_combat_speed = posmod(_combat_speed - 1 + step, 3) + 1
 	TutorialOverlay.merge_preferences({"combat_speed": _combat_speed})
 	_sync_preferences()
 
@@ -436,155 +524,49 @@ func _build_battle_view() -> void:
 	_battle_view.visible = false
 	_content_host.add_child(_battle_view)
 
-	# ==================== 1. EDITORIAL MASTHEAD TOP BAR (42px) ====================
-	var top_bar := PanelContainer.new()
-	TechChrome.style_panel(top_bar, "light", 7.0, Vector2(8, 5))
-	_battle_view.add_child(top_bar)
-
-	var hud_stack := VBoxContainer.new()
-	top_bar.add_child(hud_stack)
-	var hud := HBoxContainer.new()
-	hud.add_theme_constant_override("separation", 9)
-	hud_stack.add_child(hud)
-	var hud_row2 := HBoxContainer.new()
-	hud_row2.visible = false
-	hud_stack.add_child(hud_row2)
-	var hud_row3 := HBoxContainer.new()
-	hud_row3.visible = false
-	hud_stack.add_child(hud_row3)
-
-	# Klein-Blue Technical Sector Stamp
-	_top_wave_lbl = Label.new()
-	_top_wave_lbl.add_theme_font_size_override("font_size", 14)
-	_top_wave_lbl.add_theme_color_override("font_color", ThemeFactory.COL_WHITE)
-	_top_wave_lbl.add_theme_stylebox_override("normal", TechChrome.make_chamfer("klein", 8.0, Vector2(10, 5), Color("8ae6ff")))
-	hud.add_child(_top_wave_lbl)
-
-	_top_hp_lbl = Label.new()
-	_top_hp_lbl.custom_minimum_size = Vector2(132, 34)
-	_top_hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_top_hp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_top_hp_lbl.add_theme_font_size_override("font_size", 14)
-	_top_hp_lbl.add_theme_color_override("font_color", ThemeFactory.COL_PAPER_CARD)
-	_top_hp_lbl.add_theme_stylebox_override("normal", TechChrome.make_chamfer("dark", 7.0, Vector2(8, 3), Color("38b6ff")))
-	hud.add_child(_top_hp_lbl)
-	var gauge := Control.new()
-	_top_hp_lbl.add_child(gauge)
-	gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gauge.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	gauge.offset_left = 6
-	gauge.offset_right = -6
-	gauge.offset_top = -10
-	gauge.offset_bottom = -4
-
-	_top_mult_lbl = Label.new()
-	_top_mult_lbl.add_theme_font_size_override("font_size", 14)
-	_top_mult_lbl.add_theme_color_override("font_color", Color("6e5b1c"))
-	hud.add_child(_top_mult_lbl)
-
-	# Centered inline telemetry on crisp light archival paper
-	_telemetry_lbl = RichTextLabel.new()
-	_telemetry_lbl.bbcode_enabled = true
-	_telemetry_lbl.fit_content = true
-	_telemetry_lbl.scroll_active = false
-	_telemetry_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_telemetry_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_telemetry_lbl.custom_minimum_size = Vector2(280, 0)
-	_telemetry_lbl.add_theme_font_size_override("normal_font_size", 14)
-	hud.add_child(_telemetry_lbl)
-
-	_speed_btn = Button.new()
-	_speed_btn.text = "1x"
-	_speed_btn.custom_minimum_size = Vector2(46, 28)
-	_speed_btn.add_theme_font_size_override("font_size", 13)
-	ThemeFactory.style_ink_pill(_speed_btn)
-	_speed_btn.pressed.connect(_cycle_speed)
-
-	_mute_btn = Button.new()
-	_mute_btn.text = "音效开"
-	_mute_btn.custom_minimum_size = Vector2(62, 28)
-	_mute_btn.add_theme_font_size_override("font_size", 12)
-	_mute_btn.pressed.connect(_on_toggle_mute)
-	hud.add_child(_mute_btn)
 	var tut_btn := _tutorial_ctrl.make_button()
-	hud.add_child(tut_btn)
-
-	var hbtn := Button.new()
-	hbtn.text = "?"
-	hbtn.custom_minimum_size = Vector2(30, 28)
-	hbtn.add_theme_font_size_override("font_size", 13)
-	hbtn.pressed.connect(func() -> void:
+	var top := BattlePauseModal.build_top_hud(_battle_view, tut_btn, _cycle_speed, _on_toggle_mute, func() -> void:
 		var returning := bool(_last_snapshot.extraction_active)
-		var speed := 1 if returning else _combat_speed
-		_overlays.open_help(speed if _last_snapshot.phase == "COMBAT" else 0, returning)
+		_overlays.open_help((1 if returning else _combat_speed) if _last_snapshot.phase == "COMBAT" else 0, returning)
 	)
-	hud.add_child(hbtn)
+	_top_wave_lbl = top["top_wave"]; _top_hp_lbl = top["top_hp"]; _top_mult_lbl = top["top_mult"]
+	_telemetry_lbl = top["telemetry"]; _speed_btn = top["speed_btn"]; _mute_btn = top["mute_btn"]
+	var hud_stack: VBoxContainer = top["hud_stack"]; var hud: HBoxContainer = top["hud_row1"]
+	var hud_row2: HBoxContainer = top["hud_row2"]; var hud_row3: HBoxContainer = top["hud_row3"]
+	var hbtn: Button = top["help_btn"]; var gauge: Control = top["gauge"]
 	var stage_split := BoxContainer.new()
 	stage_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage_split.add_theme_constant_override("separation", 0)
 	_battle_view.add_child(stage_split)
 
 	var combat_frame := PanelContainer.new()
-	combat_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	combat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	combat_frame.size_flags_stretch_ratio = 1.48
-	TechChrome.style_panel(combat_frame, "dark", 6.0, Vector2(3, 3))
+	combat_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL; combat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	combat_frame.size_flags_stretch_ratio = 1.48; TechChrome.style_panel(combat_frame, "dark", 6.0, Vector2(3, 3))
 	stage_split.add_child(combat_frame)
-
 	_combat_stage = CombatStage.new()
-	_combat_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_combat_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_combat_stage.configure(_data["waves"], _data["rules"])
-	_combat_stage.bind_hud_gauge(gauge)
+	_combat_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _combat_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_combat_stage.configure(_data["waves"], _data["rules"]); _combat_stage.bind_hud_gauge(gauge)
 	combat_frame.add_child(_combat_stage)
 
-	# RIGHT 41%: Behind-Gate Archival Blueprint Folio
 	var grid_panel := PanelContainer.new()
-	grid_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid_panel.size_flags_stretch_ratio = 1.0
-	TechChrome.style_panel(grid_panel, "light", 8.0, Vector2(7, 6))
+	grid_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL; grid_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid_panel.size_flags_stretch_ratio = 1.0; TechChrome.style_panel(grid_panel, "light", 8.0, Vector2(7, 6))
 	stage_split.add_child(grid_panel)
-
-	var grid_vb := VBoxContainer.new()
-	grid_vb.add_theme_constant_override("separation", 5)
-	grid_panel.add_child(grid_vb)
-
-	# Behind-Gate Blueprint Ribbon Header
-	var bp_row := HBoxContainer.new()
-	bp_row.add_theme_constant_override("separation", 4)
-	grid_vb.add_child(bp_row)
+	var grid_vb := VBoxContainer.new(); grid_vb.add_theme_constant_override("separation", 5); grid_panel.add_child(grid_vb)
+	var bp_row := HBoxContainer.new(); bp_row.add_theme_constant_override("separation", 4); grid_vb.add_child(bp_row)
 	_overload.configure(bp_row, _data.rules)
-
-	var bp_tag := Label.new()
-	bp_tag.text = "  +  城后蓝图  "
-	bp_tag.add_theme_font_size_override("font_size", 12)
+	var bp_tag := Label.new(); bp_tag.text = "  +  城后蓝图  "; bp_tag.add_theme_font_size_override("font_size", 12)
 	bp_tag.add_theme_color_override("font_color", ThemeFactory.COL_PAPER_CARD)
 	bp_tag.add_theme_stylebox_override("normal", TechChrome.make_chamfer("dark", 6.0, Vector2(8, 3), Color("38b6ff")))
 	bp_row.add_child(bp_tag)
 
-	for slot in range(3):
-		var sbtn := Button.new()
-		sbtn.text = "存%d" % (slot + 1)
-		sbtn.custom_minimum_size = Vector2(38, 25)
-		sbtn.add_theme_font_size_override("font_size", 12)
-		var slot_idx := slot
-		sbtn.pressed.connect(func() -> void: _dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": slot_idx}))
-		bp_row.add_child(sbtn)
-		_bp_save_btns.append(sbtn)
-
-		var lbtn := Button.new()
-		lbtn.text = "空%d" % (slot + 1)
-		lbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbtn.custom_minimum_size = Vector2(52, 25)
-		lbtn.add_theme_font_size_override("font_size", 12)
-		lbtn.pressed.connect(func() -> void: _dispatch_write("CMD_APPLY_BLUEPRINT", {"slot": slot_idx}))
-		bp_row.add_child(lbtn)
-		_bp_load_btns.append(lbtn)
+	var bp := BattlePauseModal.build_blueprint_btns(bp_row,
+		func(slot_idx: int) -> void: _dispatch_write("CMD_SAVE_BLUEPRINT", {"slot": slot_idx}),
+		func(slot_idx: int) -> void: _dispatch_write("CMD_APPLY_BLUEPRINT", {"slot": slot_idx}))
+	_bp_save_btns = bp["save_btns"]; _bp_load_btns = bp["load_btns"]
 
 	_grid_board = RuneGridBoard.new()
-	_grid_board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid_board.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _grid_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid_board.configure(_data["modules"], _data["relics"])
 	_grid_board.overload_requested.connect(func(cell: int) -> void: _dispatch_write("CMD_TRIGGER_OVERLOAD", {"cell": cell}))
 	_grid_board.branch_preview.connect(_combat_stage.preview_branch)
@@ -592,77 +574,25 @@ func _build_battle_view() -> void:
 	_grid_board.preview_query = _dispatch_preview.bind(false)
 	_grid_board.preview_cleared.connect(_render_normal_telemetry)
 	_grid_board.move_requested.connect(func(fc: int, tc: int) -> void:
-		AudioManager.play_sfx("sfx_place")
-		_selected_grid_cell = tc
-		_selected_bench_id = -1
-		_dispatch_write("CMD_MOVE_ITEM", {"from_cell": fc, "to_cell": tc})
-	)
+		_selected_grid_cell = tc; _selected_bench_id = -1; _dispatch_write("CMD_MOVE_ITEM", {"from_cell": fc, "to_cell": tc}))
 	_grid_board.place_requested.connect(func(iid: int, tc: int) -> void:
-		AudioManager.play_sfx("sfx_place")
-		_selected_bench_id = -1
-		_selected_grid_cell = tc
-		_dispatch_write("CMD_PLACE_ITEM", {"instance_id": iid, "target_cell": tc})
-	)
+		_selected_bench_id = -1; _selected_grid_cell = tc; _dispatch_write("CMD_PLACE_ITEM", {"instance_id": iid, "target_cell": tc}))
 	_grid_board.remove_requested.connect(func(fc: int) -> void:
-		AudioManager.play_sfx("sfx_pick", 0.9)
-		_selected_grid_cell = -1
-		_selected_bench_id = -1
-		_bench_tray.invalidate()
-		_grid_board.clear_selection()
-		_dispatch_write("CMD_REMOVE_ITEM", {"from_cell": fc})
-	)
+		_selected_grid_cell = -1; _selected_bench_id = -1; _bench_tray.invalidate(); _grid_board.clear_selection()
+		_dispatch_write("CMD_REMOVE_ITEM", {"from_cell": fc}))
 	_grid_board.cell_selected.connect(func(c: int) -> void:
-		_selected_grid_cell = c
-		_selected_bench_id = -1
-		AudioManager.play_sfx("sfx_pick", 1.0, -4.0)
-		_refresh_inspector_bar()
-	)
+		_selected_grid_cell = c; _selected_bench_id = -1; AudioManager.play_sfx("sfx_pick", 1.0, -4.0); _refresh_inspector_bar())
 	grid_vb.add_child(_grid_board)
 
-	# Archival Spec Footnote Strip
-	var insp_box := PanelContainer.new()
-	TechChrome.style_panel(insp_box, "subtle", 6.0, Vector2(8, 5))
-	grid_vb.add_child(insp_box)
-	var insp_row := HBoxContainer.new()
-	insp_row.add_theme_constant_override("separation", 6)
-	insp_box.add_child(insp_row)
-
-	_inspector_lbl = Label.new()
-	_inspector_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_inspector_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_inspector_lbl.custom_minimum_size = Vector2(0, 48)
-	_inspector_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_inspector_lbl.add_theme_font_size_override("font_size", 12)
-	_inspector_lbl.add_theme_color_override("font_color", ThemeFactory.COL_INK_SOFT)
-	insp_row.add_child(_inspector_lbl)
-
-	_insure_btn = Button.new()
-	_insure_btn.text = "上保险锁"
-	_insure_btn.visible = false
-	_insure_btn.custom_minimum_size = Vector2(80, 32)
-	_insure_btn.add_theme_font_size_override("font_size", 12)
-	ThemeFactory.style_primary_button(_insure_btn, ThemeFactory.COL_OCHRE_BG, ThemeFactory.COL_OCHRE, Color("5c4b14"))
-	_insure_btn.pressed.connect(func() -> void:
-		if _selected_grid_cell >= 0:
-			AudioManager.play_sfx("sfx_insure")
-			_dispatch_write("CMD_TOGGLE_INSURE", {"cell": _selected_grid_cell})
-	)
-	insp_row.add_child(_insure_btn)
-
-	_remove_btn = Button.new()
-	_remove_btn.text = "卸回"
-	_remove_btn.visible = false
-	_remove_btn.custom_minimum_size = Vector2(52, 32)
-	_remove_btn.add_theme_font_size_override("font_size", 12)
-	_remove_btn.pressed.connect(func() -> void:
-		if _selected_grid_cell >= 0:
-			AudioManager.play_sfx("sfx_pick", 0.9)
-			var c := _selected_grid_cell
-			_selected_grid_cell = -1
-			_grid_board.clear_selection()
-			_dispatch_write("CMD_REMOVE_ITEM", {"from_cell": c})
-	)
-	insp_row.add_child(_remove_btn)
+	var insp := BattlePauseModal.build_inspector_strip(grid_vb,
+		func() -> void:
+			if _selected_grid_cell >= 0: _dispatch_write("CMD_TOGGLE_INSURE", {"cell": _selected_grid_cell}),
+		func() -> void:
+			if _selected_grid_cell >= 0:
+				var c := _selected_grid_cell; _selected_grid_cell = -1; _grid_board.clear_selection()
+				_dispatch_write("CMD_REMOVE_ITEM", {"from_cell": c}))
+	var insp_box: PanelContainer = insp["box"]
+	_inspector_lbl = insp["lbl"]; _insure_btn = insp["insure_btn"]; _remove_btn = insp["remove_btn"]
 
 	_battle_view.add_child(_dock)
 	_directives.configure(_data["cards"], _data["rules"], _data["modules"], _grid_board, _combat_stage, _overload)
@@ -675,10 +605,7 @@ func _build_battle_view() -> void:
 	_extract_btn = _dock.extract
 	_start_wave_btn = _dock.launch
 	_extract_btn.pressed.connect(func() -> void: _dispatch_write("CMD_EXTRACT"))
-	_start_wave_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("sfx_place", 0.85)
-		_dispatch_write("CMD_START_WAVE")
-	)
+	_start_wave_btn.pressed.connect(func() -> void: _dispatch_write("CMD_START_WAVE"))
 	_dock.undo_requested.connect(func(commands: Array) -> void:
 		_selected_bench_id = -1
 		_selected_grid_cell = -1
@@ -706,6 +633,8 @@ func _refresh_all_views() -> void:
 	$CorridorBackdrop.visible = not show_home
 	_battle_view.visible = not show_home
 	if show_home:
+		if _pause_modal != null:
+			_pause_modal.hide_instant()
 		_overlays.hide_battle_modals_instant()
 		_draft_overlay.hide_instant()
 		_hub.refresh(_last_snapshot, _sim, _upgrade_dmg_def, _upgrade_grid_def, _module_map)
@@ -714,7 +643,6 @@ func _refresh_all_views() -> void:
 		var icon_fn := func(tid: int) -> Texture2D: return _grid_board.get_icon_for_template(tid)
 		if phase == "REWARD_PICK":
 			_overlays.refresh_reward(_last_reward_event, _last_snapshot, _module_map, _relic_map, icon_fn, func(offer_idx: int) -> void:
-				AudioManager.play_sfx("sfx_place", 1.1)
 				_dispatch_write("CMD_PICK_REWARD", {"offer_index": offer_idx})
 			)
 		elif phase == "RUN_SUMMARY":
@@ -722,6 +650,7 @@ func _refresh_all_views() -> void:
 		TransitionDirector.set_modal_open(_reward_overlay, phase == "REWARD_PICK")
 		TransitionDirector.set_modal_open(_summary_overlay, phase == "RUN_SUMMARY")
 		_tutorial_ctrl.check_phase(phase)
+	_sync_bgm_duck()
 
 func _refresh_battle_view(phase: String) -> void:
 	if phase in ["PREP", "REWARD_PICK"]:
@@ -755,6 +684,12 @@ func _render_preview_telemetry(p: Dictionary) -> void:
 
 func _refresh_inspector_bar() -> void:
 	BattleInspector.refresh_inspector(_inspector_lbl, _insure_btn, _remove_btn, _last_snapshot, _selected_bench_id, _selected_grid_cell, _module_map, _relic_map)
+	if _hub != null:
+		if _hub.colorblind_assist and not _top_mult_lbl.text.begins_with("◈"):
+			_top_mult_lbl.text = "◈ " + _top_mult_lbl.text
+		elif not _hub.colorblind_assist and _top_mult_lbl.text.begins_with("◈ "):
+			_top_mult_lbl.text = _top_mult_lbl.text.substr(2)
+		_inspector_lbl.add_theme_font_size_override("font_size", 13 if _hub.colorblind_assist else 12)
 
 func _refresh_bench_tray(is_prep: bool) -> void:
 	_bench_tray.refresh(_last_snapshot.get("bench", []), is_prep, _selected_bench_id, func(iid: int, tid: int, kind: String) -> void:
@@ -805,31 +740,49 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		_on_android_back()
 		get_viewport().set_input_as_handled()
+		return
+	var phase := str(_last_snapshot.get("phase", "HUB"))
+	var modal_blk := TransitionDirector.is_modal_open(_help_overlay) or _tutorial_ctrl.is_visible() \
+		or _hub.workshop_overlay.visible or _hub.archive_overlay.visible or _hub.settings_overlay.visible or _hub.armory_overlay.visible
+	var handled := BattlePauseModal.handle_hotkey(event, {
+		"viewport": get_viewport(), "phase": phase, "home_visible": _hub_view.visible,
+		"title_visible": _title_intro.visible, "transition_busy": _transition.is_busy(),
+		"pause_open": _pause_modal != null and _pause_modal.is_open(),
+		"blocked_by_overlay": modal_blk, "draft_open": bool(_last_snapshot.get("draft_open", false)),
+		"summary_open": TransitionDirector.is_modal_open(_summary_overlay), "directives_aiming": _directives.is_aiming(),
+		"prep_undo_visible": _dock.undo.visible,
+		"on_toggle_pause": func() -> void:
+			if _pause_modal.is_open(): _pause_modal.close_pause()
+			else: _open_pause(),
+		"on_toggle_mute": _on_toggle_mute, "on_toggle_fullscreen": _toggle_fullscreen,
+		"on_open_manual": func() -> void:
+			var ret := bool(_last_snapshot.get("extraction_active", false))
+			_overlays.open_help((1 if ret else _combat_speed) if phase == "COMBAT" and not _home_portal else 0, ret),
+		"on_cycle_speed": _cycle_speed, "on_start_wave": func() -> void: _dispatch_write("CMD_START_WAVE"),
+		"on_undo_prep": func() -> void: _dock._restore(),
+		"on_confirm_summary": func() -> void: _transition.play_return_home(func() -> void: _dispatch_write("CMD_CONFIRM_SUMMARY", {})),
+	})
+	if handled:
+		get_viewport().set_input_as_handled()
 
 func _on_android_back() -> void:
 	if _transition.is_busy():
 		return
 	if _tutorial_ctrl.is_visible():
-		AudioManager.play_ui_close()
-		_tutorial_ctrl.finish()
+		AudioManager.play_ui_close(); _tutorial_ctrl.finish()
 	elif TransitionDirector.is_modal_open(_help_overlay):
 		TransitionDirector.set_modal_open(_help_overlay, false, null, null, false, true)
-	elif _hub.handle_back():
-		return
-	elif _draft_overlay.handle_back():
+	elif _hub.handle_back() or _draft_overlay.handle_back():
 		return
 	elif _directives.is_aiming():
-		AudioManager.play_ui_close()
-		_directives.cancel_aim()
-	elif str(_last_snapshot.get("phase", "")) == "PREP":
-		_selected_bench_id = -1
-		_selected_grid_cell = -1
-		_bench_tray.invalidate()
-		_grid_board.clear_selection()
-		_refresh_bench_tray(true)
-		_render_normal_telemetry()
-		_refresh_inspector_bar()
-		_show_toast("已取消选中", 1.5)
+		AudioManager.play_ui_close(); _directives.cancel_aim()
+	elif _pause_modal != null and _pause_modal.is_open():
+		_pause_modal.close_pause()
+	elif not _home_portal and str(_last_snapshot.get("phase", "")) == "PREP" and (_selected_bench_id >= 0 or _selected_grid_cell >= 0):
+		_selected_bench_id = -1; _selected_grid_cell = -1; _bench_tray.invalidate(); _grid_board.clear_selection()
+		_refresh_bench_tray(true); _render_normal_telemetry(); _refresh_inspector_bar(); _show_toast("已取消选中", 1.5)
+	elif not _home_portal and str(_last_snapshot.get("phase", "")) in ["PREP", "COMBAT"] and not _title_intro.visible:
+		_open_pause()
 
 func _show_toast(msg: String, sec: float = 2.0) -> void:
 	if _toast_lbl == null:
