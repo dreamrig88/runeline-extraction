@@ -21,6 +21,9 @@ var stage_frozen := false
 var tutorial := Button.new()
 var manual := Button.new()
 var armory := Button.new()
+var stages_btn := Button.new()
+var endless_btn := Button.new()
+var stage_hub := StageHubWidget.new()
 var launch := HomeLandmark.new(1, "INITIATE DIVE", "接入深渊", "整备军械库 · ARMORY")
 var workshop := HomeLandmark.new(2, "CORE WORKSHOP", "核心改装", "")
 var archive := HomeLandmark.new(3, "ARCHIVE LOG", "档案", "档案回溯 · 战绩与蓝图")
@@ -169,6 +172,7 @@ func _build_strips() -> void:
 	_utility(right, tutorial, "玩法教学", 82)
 	_utility(right, manual, "档案手册", 82)
 	_utility(right, mute, "音效开", 72)
+	add_child(stage_hub); stage_hub.bind_buttons(stages_btn, endless_btn)
 	add_child(_status)
 	_status.text = "TERMINAL // RUNELINE-09 · BUILD v" + SimWorld.VERSION
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -343,6 +347,7 @@ func _place_controls() -> void:
 	var stacked := _portrait and area.x < 440.0
 	var right_y := _left.position.y + (_left.size.y + 4.0 if stacked else 0.0)
 	_right.position = Vector2(size.x - _safe_end.x - margin_r - _right.size.x, right_y)
+	stage_hub.place(size, _safe_start, _safe_end, _left, _right, _portrait, compact, bars, rise)
 	_status.size.x = maxf(_right.size.x, 226.0)
 	# Place metadata in the clean top-right snow pocket (normalized across aspect ratios, below rail on ultrawide/mobile).
 	var status_y := _right.position.y + (36.0 if (_portrait or compact or _ultrawide) else clampf(roundf(area.y * 0.189), 96.0, 180.0))
@@ -350,7 +355,7 @@ func _place_controls() -> void:
 	var seal := smoothstep(0.08, 0.75, _entrance)
 	_signature.modulate.a = seal
 	if _portrait:
-		var sig_y := _right.position.y + _right.size.y + 24.0
+		var sig_y := _right.position.y + _right.size.y + maxf(24.0, stage_hub.portrait_offset() + 6.0)
 		_signature.position = Vector2(_safe_start.x + 12.0, sig_y + (1.0 - seal) * 14.0)
 		_emblem.position.x = floorf((area.x - 24.0 - _emblem.size.x) * 0.5)
 	else:
@@ -366,9 +371,9 @@ func _place_controls() -> void:
 
 func retract_controls() -> void:
 	var departure := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	for element: Control in [_left, _right, _status, _signature, workshop, archive, settings, launch, leave]:
+	for element: Control in [_left, _right, _status, stage_hub, _signature, workshop, archive, settings, launch, leave]:
 		var slide := Vector2(42, 0)
-		if element in [_left, _right, _status]:
+		if element in [_left, _right, _status, stage_hub]:
 			slide = Vector2(0, -21)
 		elif element == _signature:
 			slide = Vector2(-28, 0)
@@ -433,3 +438,8 @@ func _draw_air() -> void:
 	if _status.modulate.a > 0.01:
 		var sr := Rect2(_status.position + Vector2(-18.0, -6.0), _status.size + Vector2(36.0, 12.0))
 		HomeLandmark.draw_mist(_air, sr, 0.68 * _status.modulate.a)
+
+func refresh_campaign(snap: Dictionary, stages_doc: Dictionary = {}) -> void:
+	var copy := stage_hub.refresh(snap, stages_doc)
+	launch.heading = str(copy["title"]); launch.caption = str(copy["sub"])
+	launch.queue_redraw()

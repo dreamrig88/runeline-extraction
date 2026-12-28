@@ -851,6 +851,110 @@ def validate_save_example_armory(
         fail(errors, "save example armory.stash 已装配策令数超出 max_equipped_cards")
 
 
+def validate_m15_stages(
+    stages_doc: dict[str, Any],
+    modules: list[dict[str, Any]],
+    loadout_doc: dict[str, Any],
+    enemies: list[dict[str, Any]],
+    errors: list[str],
+) -> int:
+    tier_to_rarity = {1: "WHITE", 2: "PURPLE", 3: "GOLD"}
+    loadout_mod_rarity = {
+        e["template_id"]: e["rarity"]
+        for e in loadout_doc.get("catalog", [])
+        if e.get("item_kind") == "MODULE" and not e.get("deprecated", False)
+    }
+    mod_by_id: dict[int, dict[str, Any]] = {}
+    starters: list[int] = []
+    ratings_by_tier: dict[int, list[int]] = {1: [], 2: [], 3: []}
+    for m in modules:
+        mid = m["id"]
+        mod_by_id[mid] = m
+        tier, rarity, rating, ustage = m.get("tier"), m.get("rarity"), m.get("power_rating"), m.get("unlock_stage")
+        lbl = f"modules.json:{mid}"
+        if tier not in tier_to_rarity:
+            fail(errors, f"{lbl}: tier 须为 1/2/3，实际={tier!r}")
+            continue
+        if rarity != tier_to_rarity[tier]:
+            fail(errors, f"{lbl}: rarity({rarity!r}) 与 tier({tier}) 不匹配")
+        if loadout_mod_rarity.get(mid) != rarity:
+            fail(errors, f"{lbl}: rarity({rarity!r}) 与 loadout.json({loadout_mod_rarity.get(mid)!r}) 不一致")
+        if not _is_int(rating) or not (1 <= rating <= 100):
+            fail(errors, f"{lbl}: power_rating 须为 1..100 整数，实际={rating!r}")
+        else:
+            ratings_by_tier[tier].append(rating)
+        if not _is_int(ustage) or not (0 <= ustage <= 10):
+            fail(errors, f"{lbl}: unlock_stage 须为 0..10 整数，实际={ustage!r}")
+        elif ustage == 0:
+            starters.append(mid)
+    if len(starters) != 6:
+        fail(errors, f"modules.json 初始解锁 (unlock_stage==0) 武器须为 6 件，实际={len(starters)}")
+    if all(ratings_by_tier[t] for t in (1, 2, 3)):
+        if not (max(ratings_by_tier[1]) < min(ratings_by_tier[2]) and max(ratings_by_tier[2]) < min(ratings_by_tier[3])):
+            fail(errors, f"modules.json power_rating 未严格满足 T1 < T2 < T3: {ratings_by_tier}")
+
+    stages = stages_doc.get("stages")
+    if not isinstance(stages, list) or len(stages) != 10:
+        fail(errors, "stages.json 须严格包含 10 个战役关卡 (S01..S10)")
+        return 0
+    enemy_ids = {e["id"] for e in enemies}
+    req_keys = {
+        "stage_id", "code", "name", "english_tag", "subtitle", "pacing_beat", "bg_theme",
+        "wave_count", "hp_mult_milli", "def_bonus", "speed_mult_milli", "unlock_module_id",
+        "first_clear_essence", "recommended_module_id", "counter_hint", "enemy_preview",
+        "boss_stage", "star_hp_threshold",
+    }
+    unlocked_by_stages: set[int] = set()
+    prev_waves = 0
+    for idx, st in enumerate(stages, start=1):
+        slbl = f"stages.json:S{idx:02d}"
+        missing = sorted(req_keys - set(st.keys()))
+        if missing:
+            fail(errors, f"{slbl}: 缺少必选字段 {missing}")
+            continue
+        if st["stage_id"] != idx or st["code"] != f"S{idx:02d}":
+            fail(errors, f"{slbl}: stage_id/code 须为 {idx}/S{idx:02d}")
+        if st["pacing_beat"] not in ("序", "破", "急", "转", "合"):
+            fail(errors, f"{slbl}: pacing_beat 非法 ({st['pacing_beat']!r})")
+        if st["bg_theme"] not in ("corridor", "furnace", "vault"):
+            fail(errors, f"{slbl}: bg_theme 非法 ({st['bg_theme']!r})")
+        wc = st["wave_count"]
+        if not _is_int(wc) or not (1 <= wc <= 10) or wc < prev_waves:
+            fail(errors, f"{slbl}: wave_count 非法或非单调不减 ({wc!r})")
+        prev_waves = wc if _is_int(wc) else prev_waves
+        for k in ("hp_mult_milli", "speed_mult_milli", "first_clear_essence"):
+            if not _is_int(st[k]) or st[k] <= 0:
+                fail(errors, f"{slbl}: {k} 须为正整数")
+        if not _is_int(st["def_bonus"]) or st["def_bonus"] < 0:
+            fail(errors, f"{slbl}: def_bonus 须为非负整数")
+        if st["star_hp_threshold"] != 70 or not isinstance(st["boss_stage"], bool):
+            fail(errors, f"{slbl}: star_hp_threshold 须为 70 且 boss_stage 为布尔值")
+        ep = st["enemy_preview"]
+        if not isinstance(ep, list) or not ep or any(eid not in enemy_ids for eid in ep):
+            fail(errors, f"{slbl}: enemy_preview 引用不存在敌人 {ep!r}")
+        umid = st["unlock_module_id"]
+        if umid not in mod_by_id or mod_by_id[umid].get("unlock_stage") != idx or umid in unlocked_by_stages:
+            fail(errors, f"{slbl}: unlock_module_id({umid}) 与 modules.json unlock_stage 不匹配或重复")
+        else:
+            unlocked_by_stages.add(umid)
+        rmid = st["recommended_module_id"]
+        if rmid not in mod_by_id or mod_by_id[rmid].get("unlock_stage", 99) >= idx:
+            fail(errors, f"{slbl}: recommended_module_id({rmid}) 必须在进关前已解锁")
+    all_active = {m["id"] for m in modules if not m.get("deprecated", False)}
+    if set(starters) | unlocked_by_stages != all_active:
+        fail(errors, f"stages.json 初始+通关解锁集合未完整覆盖 16 件武器: 差集={sorted(all_active ^ (set(starters) | unlocked_by_stages))}")
+    endless = stages_doc.get("endless", {})
+    if (endless.get("stage_id") != 99 or endless.get("code") != "ENDLESS_ABYSS"
+            or endless.get("unlock_requires_all_weapons") is not True
+            or endless.get("hp_mult_milli") != 1000 or endless.get("def_bonus") != 0
+            or endless.get("speed_mult_milli") != 1000
+            or endless.get("bg_theme") not in ("corridor", "furnace", "vault")
+            or not endless.get("enemy_preview")
+            or any(eid not in enemy_ids for eid in endless.get("enemy_preview", []))):
+        fail(errors, "stages.json endless 配置非法")
+    return len(stages)
+
+
 def main() -> int:
     errors: list[str] = []
     seen_ids: dict[int, str] = {}
@@ -864,6 +968,7 @@ def main() -> int:
         "meta_upgrades.json",
         "cards.json",
         "loadout.json",
+        "stages.json",
     ]
     loaded: dict[str, dict[str, Any]] = {}
     versions: set[str] = set()
@@ -1041,6 +1146,9 @@ def main() -> int:
     loadout_count = validate_m9_loadout(
         loaded["loadout.json"], modules, loaded["cards.json"], upgrades, currency_ids, seen_ids, errors
     )
+    stage_count = validate_m15_stages(
+        loaded["stages.json"], modules, loaded["loadout.json"], enemies, errors
+    )
     validate_save_example_armory(contracts["save_v1.schema.json"], loaded["loadout.json"], errors)
     rates = [rules["extract_multipliers_milli"].get(str(i), 0) for i in range(1, len(waves) + 1)]
     if not rates or rates[0] != 1000 or rules.get("unescorted_multiplier_milli") != 1000 or not (
@@ -1063,7 +1171,7 @@ def main() -> int:
     return report(errors, summary=(
         f"PASS: data_version={next(iter(versions))}, contract_version={contracts['commands.schema.json']['contract_version']}, "
         f"IDs={len(seen_ids)}, modules={len(modules)}, relics={len(relics)}, cards={card_count}, "
-        f"loadout={loadout_count}, enemies={len(enemies)}, waves={len(waves)}(+endless), upgrades={len(upgrades)}"
+        f"loadout={loadout_count}, stages={stage_count}(+endless), enemies={len(enemies)}, waves={len(waves)}(+endless), upgrades={len(upgrades)}"
     ))
 
 

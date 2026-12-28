@@ -26,18 +26,17 @@ const PHASES := {
 	"CMD_LOADOUT_BUY": "HUB", "CMD_LOADOUT_REROLL": "HUB", "CMD_LOADOUT_EQUIP": "HUB",
 	"CMD_LOADOUT_UNEQUIP": "HUB", "CMD_LOADOUT_INSURE": "HUB", "CMD_LOADOUT_SELL": "HUB",
 	"CMD_PLACE_ITEM": "PREP", "CMD_MOVE_ITEM": "PREP", "CMD_REMOVE_ITEM": "PREP",
-	"CMD_TOGGLE_INSURE": "PREP", PREVIEW: "PREP", "CMD_START_WAVE": "PREP",
-	"CMD_EXTRACT": "PREP", "CMD_STEP_TICKS": "COMBAT", OVERLOAD: "COMBAT",
-	DRAFT_OPEN: "COMBAT", DRAFT_PICK: "COMBAT", DRAFT_SKIP: "COMBAT", PLAY_CARD: "COMBAT",
+	"CMD_TOGGLE_INSURE": "PREP", PREVIEW: "PREP", "CMD_START_WAVE": "PREP", "CMD_EXTRACT": "PREP",
+	"CMD_STEP_TICKS": "COMBAT", OVERLOAD: "COMBAT", DRAFT_OPEN: "COMBAT",
+	DRAFT_PICK: "COMBAT", DRAFT_SKIP: "COMBAT", PLAY_CARD: "COMBAT",
 	"CMD_PICK_REWARD": "REWARD_PICK", "CMD_CONFIRM_SUMMARY": "RUN_SUMMARY",
 }
 const FIELDS := {
-	"CMD_SAVE_BLUEPRINT": ["slot"], "CMD_APPLY_BLUEPRINT": ["slot"],
-	"CMD_START_RUN": ["run_seed"], "CMD_BUY_META_UPGRADE": ["upgrade_id"],
-	"CMD_PLACE_ITEM": ["instance_id", "target_cell"], "CMD_MOVE_ITEM": ["from_cell", "to_cell"],
-	"CMD_REMOVE_ITEM": ["from_cell"], "CMD_TOGGLE_INSURE": ["cell"],
-	PREVIEW: ["source_kind", "instance_id", "from_cell", "to_cell"],
-	OVERLOAD: ["cell"], "CMD_STEP_TICKS": ["ticks"], "CMD_PICK_REWARD": ["offer_index"],
+	"CMD_SAVE_BLUEPRINT": ["slot"], "CMD_APPLY_BLUEPRINT": ["slot"], "CMD_START_RUN": ["run_seed"],
+	"CMD_BUY_META_UPGRADE": ["upgrade_id"], "CMD_PLACE_ITEM": ["instance_id", "target_cell"],
+	"CMD_MOVE_ITEM": ["from_cell", "to_cell"], "CMD_REMOVE_ITEM": ["from_cell"], "CMD_TOGGLE_INSURE": ["cell"],
+	PREVIEW: ["source_kind", "instance_id", "from_cell", "to_cell"], OVERLOAD: ["cell"],
+	"CMD_STEP_TICKS": ["ticks"], "CMD_PICK_REWARD": ["offer_index"],
 }
 const EMPTY_STATS := {"runs_started": 0, "runs_extracted": 0, "runs_failed": 0,
 	"relics_extracted_total": 0, "highest_wave_cleared": 0, "misplace_count": 0}
@@ -94,6 +93,7 @@ var _m6_compat := false
 var overload := preload("res://sim/overload_valve.gd").new()
 var cards := preload("res://sim/card_hand.gd").new()
 var armory := preload("res://sim/loadout_armory.gd").new()
+var campaign := preload("res://sim/campaign_stages.gd").new()
 var extraction_active := false
 var extraction_load := 0
 var extraction_ticks_left := 0
@@ -156,6 +156,7 @@ func init_from_data(data_bundle: Dictionary) -> void:
 	_dag = GridDag.new(_rules, _modules, _relics)
 	cards.init_data(_data.get("cards", {}))
 	armory.init_data(_data.get("loadout", {}))
+	campaign.init_data(_data)
 	meta_level = 0
 	meta_grid_level = 0
 	blueprints = _empty_blueprints()
@@ -168,8 +169,7 @@ func init_from_data(data_bundle: Dictionary) -> void:
 
 func _empty_blueprints() -> Array:
 	var slots := []
-	for slot in _rules.blueprint_slots:
-		slots.append([])
+	for slot in _rules.blueprint_slots: slots.append([])
 	return slots
 
 
@@ -194,6 +194,7 @@ func _clear_run() -> void:
 	cards.set_m6_mode(_rules.data_version == M6_DATA)
 	cards.reset_run()
 	armory.clear_run()
+	campaign.clear_run()
 	extraction_active = false
 	extraction_load = 0
 	extraction_ticks_left = 0
@@ -265,8 +266,7 @@ func _validate(kind: String, seq: int, p: Dictionary) -> String:
 		return armory.validate(self, kind, p)
 	match kind:
 		"CMD_START_RUN":
-			if p.run_seed < 1:
-				return "INVALID_PAYLOAD"
+			return "INVALID_PAYLOAD" if p.run_seed < 1 else campaign.validate_start(p)
 		"CMD_BUY_META_UPGRADE":
 			if not _upgrades.has(p.upgrade_id):
 				return "UNKNOWN_UPGRADE_ID"
@@ -346,7 +346,7 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 	var events: Array[Dictionary] = []
 	match kind:
 		"CMD_START_RUN":
-			_start_run(p.run_seed, events)
+			_start_run(p.run_seed, events, int(p.get("stage_id", 0)))
 		"CMD_BUY_META_UPGRADE":
 			var level := meta_level if p.upgrade_id == CORE else meta_grid_level
 			var cost: int = _upgrades[p.upgrade_id].levels[level].cost
@@ -431,8 +431,8 @@ func dispatch(cmd: Dictionary) -> Array[Dictionary]:
 		var is_card_cmd := kind in [PLAY_CARD, DRAFT_OPEN, DRAFT_PICK, DRAFT_SKIP]
 		var args := cards.journal_payload(kind, p) if is_card_cmd else {}
 		if not is_card_cmd:
-			for field in FIELDS.get(kind, []):
-				args[field] = str(p[field]) if field == "run_seed" else p[field]
+			for field in FIELDS.get(kind, []): args[field] = str(p[field]) if field == "run_seed" else p[field]
+			if kind == "CMD_START_RUN" and int(p.get("stage_id", 0)) > 0: args["stage_id"] = int(p.stage_id)
 		_journal.append({"type": kind, "seq": str(seq), "payload": args})
 	return events
 
@@ -472,8 +472,9 @@ func _apply_blueprint(slot: int, events: Array) -> void:
 	_recompute(events)
 
 
-func _start_run(seed_value: int, events: Array) -> void:
+func _start_run(seed_value: int, events: Array, stage_id := 0) -> void:
 	_initial_blueprints = blueprints.duplicate(true)
+	campaign.start_run(stage_id)
 	stats.runs_started += 1
 	combat_rng.state = SimRng.splitmix64(seed_value ^ 0x434F4D4241545F31)
 	loot_rng.state = SimRng.splitmix64(seed_value ^ 0x4C4F4F545F323032)
@@ -578,20 +579,13 @@ func _spawn_due(events: Array) -> void:
 		_spawned[i] += 1
 		_remaining -= 1
 		var spec: Dictionary = _enemy_specs[group.enemy_id]
-		var extra := maxi(0, wave - _rules.campaign_waves)
-		var hp: int = spec.max_hp * (SCALE + extra * _rules.endless_hp_step_milli) / SCALE
-		hp = hp * (SCALE + _hp_bonus) / SCALE
-		if extraction_active:
-			hp = Finale.health(self, hp)
-		var enemy := {"enemy_uid": _next_enemy_uid, "enemy_id": spec.id, "hp": hp,
-			"max_hp": hp, "lane_pos_milli": 0}
+		var scaled := campaign.scale_enemy(spec, wave, _rules.campaign_waves, _rules, 0)
+		var hp: int = scaled.hp * (SCALE + _hp_bonus) / SCALE
+		if extraction_active: hp = Finale.health(self, hp)
+		var enemy := {"enemy_uid": _next_enemy_uid, "enemy_id": spec.id, "hp": hp, "max_hp": hp, "lane_pos_milli": 0}
 		_next_enemy_uid += 1
 		events.append(_event("EVT_ENEMY_SPAWNED", enemy.duplicate()))
-		enemy.speed = spec.speed_milli_per_tick
-		enemy.wall_damage = spec.wall_damage
-		enemy.defense = spec.defense + extra * _rules.endless_def_step
-		enemy.slow_milli = 0
-		enemy.slow_ticks = 0
+		enemy.merge({"speed": scaled.speed, "wall_damage": spec.wall_damage, "defense": scaled.defense, "slow_milli": 0, "slow_ticks": 0})
 		enemies.append(enemy)
 
 
@@ -716,9 +710,12 @@ func _win_wave(events: Array) -> void:
 		_recompute(events)
 	overload.recover(self, events)
 	cards.clear_wave(self, "WAVE_END", events)
+	if campaign.should_clear_stage(completed_waves):
+		_finish("EXTRACTED_FULL", events)
+		return
 	_transition("REWARD_PICK", events)
 	# Only the V2 prefix replays with replacement, preserving earlier choices.
-	var weights := _weights.duplicate()
+	var weights := campaign.filter_offer_weights(_offer_ids, _weights)
 	for i in _rules.reward_offer_count:
 		var index := loot_rng.weighted_pick_index(weights)
 		if index < 0:
@@ -753,6 +750,10 @@ func _finish(outcome: String, events: Array) -> void:
 		_multiplier(completed_waves), _journal.size() < _legacy_commands)
 	summary.loadout_settlement = armory.settle_run(self, outcome, summary.earned_currency, events)
 	summary.earned_currency += summary.loadout_settlement.net_essence_delta
+	var camp_res := campaign.on_run_ended(self, outcome, events)
+	if not camp_res.is_empty():
+		summary.campaign_result = camp_res
+		summary.earned_currency += camp_res.first_clear_essence
 	summary.combat = {"extraction": extraction_active, "damage_by_module": _damage_by_module.duplicate(),
 		"breach_defense": _breach_defense, "breach_max_hp": _breach_max_hp}
 	extraction_active = false
@@ -802,18 +803,16 @@ func get_snapshot() -> Dictionary:
 		"extraction_active": extraction_active, "extraction_load": extraction_load,
 		"extraction_duration_ticks": _rules.extraction_duration_ticks, "extraction_ticks_left": extraction_ticks_left,
 		"contract_version": M6_DATA if _m6_compat else VERSION, "data_version": M6_DATA if _m6_compat else _rules.data_version,
-		"phase": phase, "wave": wave, "completed_waves": completed_waves,
-		"wave_tick": wave_tick, "wall_hp": wall_hp, "wall_max_hp": _rules.wall_max_hp,
-		"currency_essence": currency_essence, "meta_level": meta_level, "last_seq": last_seq,
-		"safe_vault_slots": _rules.safe_vault_slots, "unlocked_cells": unlocked_cells.duplicate(),
-		"meta_grid_level": meta_grid_level, "blueprints": blueprints.duplicate(true),
-		"stats": stats.duplicate(), "endless_active": wave > _rules.campaign_waves,
+		"phase": phase, "wave": wave, "completed_waves": completed_waves, "wave_tick": wave_tick,
+		"wall_hp": wall_hp, "wall_max_hp": _rules.wall_max_hp, "currency_essence": currency_essence,
+		"meta_level": meta_level, "last_seq": last_seq, "safe_vault_slots": _rules.safe_vault_slots,
+		"unlocked_cells": unlocked_cells.duplicate(), "meta_grid_level": meta_grid_level,
+		"blueprints": blueprints.duplicate(true), "stats": stats.duplicate(), "endless_active": wave > _rules.campaign_waves,
 		"insured_instance_ids": _insured_ids(), "extract_multiplier_milli": _multiplier(completed_waves),
-		"next_wave_multiplier_milli": _multiplier(completed_waves + 1), "grid": cells,
-		"bench": bench.duplicate(true), "enemies": enemies.duplicate(true), "summary": summary.duplicate(true),
-		"pending_offers": pending_offers.duplicate(), "pending_relic_templates": pending_relic_templates.duplicate(),
-		"armory": armory.snapshot_fields(self),
-		"state_hash": compute_state_hash(false, false, false, _m6_compat)}
+		"next_wave_multiplier_milli": _multiplier(completed_waves + 1), "grid": cells, "bench": bench.duplicate(true),
+		"enemies": enemies.duplicate(true), "summary": summary.duplicate(true), "pending_offers": pending_offers.duplicate(),
+		"pending_relic_templates": pending_relic_templates.duplicate(), "armory": armory.snapshot_fields(self),
+		"campaign": campaign.snapshot_fields(), "state_hash": compute_state_hash(false, false, false, _m6_compat)}
 	snapshot.merge(metrics.duplicate(true))
 	snapshot.merge(overload.snapshot(_rules, cards.is_heat_locked()))
 	snapshot.merge(cards.snapshot(self))
@@ -868,20 +867,13 @@ func compute_state_hash(legacy := false, m4 := false, m5 := false, m6 := false, 
 	if not legacy and not m4 and not m5:
 		canonical += cards.hash_tail(use_m6)
 	if not legacy and not m4 and not m5 and not use_m6 and not m7 and _rules.data_version == VERSION and not armory._rules.is_empty():
-		canonical += armory.hash_tail() + BossPhases.hash_tail_ext(self)
+		canonical += armory.hash_tail() + BossPhases.hash_tail_ext(self) + campaign.hash_tail()
 	return _fnv1a64(canonical)
 
 
-func export_save_v1(updated_unix: int) -> Dictionary:
-	return export_save_v3(updated_unix)
-
-
-func export_save_v2(updated_unix: int) -> Dictionary:
-	return export_save_v3(updated_unix)
-
-
-func export_save_v3(updated_unix: int) -> Dictionary:
-	return SaveValidation.export_save_v3(self, updated_unix)
+func export_save_v1(updated_unix: int) -> Dictionary: return export_save_v3(updated_unix)
+func export_save_v2(updated_unix: int) -> Dictionary: return export_save_v3(updated_unix)
+func export_save_v3(updated_unix: int) -> Dictionary: return SaveValidation.export_save_v3(self, updated_unix)
 
 
 func _restore(save: Dictionary, commands: Array, use_m6 := false) -> void:
@@ -893,10 +885,10 @@ func _restore(save: Dictionary, commands: Array, use_m6 := false) -> void:
 	blueprints = meta.blueprints.duplicate(true)
 	last_seq = int(save.get("last_seq", "0"))
 	_clear_run()
-	if save.data_version == VERSION and save.has("armory"):
-		armory.deserialize(save.armory)
-	else:
-		armory.reset_default()
+	if save.data_version == VERSION and save.has("armory"): armory.deserialize(save.armory)
+	else: armory.reset_default()
+	if save.has("campaign"): campaign.deserialize(save.campaign)
+	else: campaign.reset_default()
 	_m6_compat = use_m6
 	cards.set_m6_mode(use_m6 or _rules.data_version == M6_DATA)
 	stats = meta.stats.duplicate()
@@ -907,6 +899,8 @@ func _restore(save: Dictionary, commands: Array, use_m6 := false) -> void:
 		# Replay from the slots as they existed before any in-run overwrite.
 		blueprints = save.active_run.get("initial_blueprints", meta.blueprints).duplicate(true)
 		armory.set_replay_loadout(save.active_run.get("initial_loadout", []))
+		if save.active_run.has("initial_campaign"): campaign.deserialize(save.active_run.initial_campaign)
+		elif not commands.is_empty() and int(commands[0].payload.get("stage_id", 0)) > 0: campaign.reset_default()
 		stats.runs_started -= 1
 		last_seq = 0
 		for cmd in commands:
@@ -936,6 +930,9 @@ func import_save_v1(save_dict: Dictionary) -> Dictionary:
 		trial.init_from_data(_data)
 		trial._restore(save, commands, is_m6)
 		if trial.blueprints != save.meta.blueprints:
+			return corrupt
+		var camp_ok: bool = (trial.campaign.serialize() == save.campaign) if save.has("campaign") else trial.campaign.is_pristine()
+		if not camp_ok:
 			return corrupt
 		var h := trial.compute_state_hash(save.save_version == 2, save.data_version == M4_DATA, save.data_version == M5_DATA, is_m6, save.data_version == M7_DATA)
 		if trial._journal.size() != commands.size() or h != save.active_run.state_hash:

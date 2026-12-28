@@ -42,6 +42,9 @@ var _layout_refs := {}
 
 # UI Views
 var _hub_view: HomeScreen
+var _stage_overlay: StageSelectOverlay
+var _stages_doc: Dictionary = {}
+var _pending_stage_id: int = 0
 var _title_intro: TitleIntroOverlay
 var _transition: TransitionDirector
 var _workshop_overlay: HomePanel
@@ -388,10 +391,18 @@ func _build_ui_tree() -> void:
 	_title_intro.progress_changed.connect(play_home_entrance)
 	_title_intro.home_lock_changed.connect(_sync_home_input)
 	_hub_view.encore.pressed.connect(_title_intro.replay_entrance)
+	_stage_overlay = StageSelectOverlay.new()
+	_stages_doc = StageHubWidget.load_json_safe("res://data/stages.json")
+	_stage_overlay.configure(_module_map, _stages_doc)
+	_stage_overlay.stage_deploy_requested.connect(func(sid: int) -> void: _pending_stage_id = sid; _stage_overlay.dismiss(); _on_start_run_pressed())
+	_stage_overlay.armory_requested.connect(func(sid: int) -> void: _pending_stage_id = sid; _stage_overlay.dismiss(); _hub.open_armory())
+	add_child(_stage_overlay)
+	_hub_view.stages_btn.pressed.connect(func() -> void: _stage_overlay.open(_last_snapshot, 0))
+	_hub_view.endless_btn.pressed.connect(func() -> void: _pending_stage_id = 99; _on_start_run_pressed())
 	_layout_refs.merge({"safe_margin": _safe_margin, "hub_view": _hub_view, "title_intro": _title_intro,
-		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay, _hub.armory_overlay, _draft_overlay]}, true)
+		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay, _hub.armory_overlay, _draft_overlay, _stage_overlay]}, true)
 	_responsive.configure(_layout_refs)
-	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _hub.armory_overlay, _help_overlay, _tutorial_ctrl.overlay, _transition, _title_intro]:
+	for overlay in [_workshop_overlay, _archive_overlay, _settings_overlay, _hub.armory_overlay, _stage_overlay, _help_overlay, _tutorial_ctrl.overlay, _transition, _title_intro]:
 		overlay.visibility_changed.connect(_sync_home_input)
 
 func _build_hub_view() -> void:
@@ -445,7 +456,7 @@ func play_home_entrance(progress: float = 2.0, preview: bool = false) -> void:
 
 func _sync_home_input() -> void:
 	var blocked := _workshop_overlay.visible or _archive_overlay.visible or _settings_overlay.visible or _hub.armory_overlay.visible \
-		or _help_overlay.visible or _tutorial_ctrl.is_visible() or _title_intro.blocks_home() or _transition.is_busy()
+		or (_stage_overlay != null and _stage_overlay.visible) or _help_overlay.visible or _tutorial_ctrl.is_visible() or _title_intro.blocks_home() or _transition.is_busy()
 	_hub_view.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if blocked else FOCUS_BEHAVIOR_INHERITED
 	_hub_view.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if blocked else MOUSE_BEHAVIOR_INHERITED
 	$AtmosphereVignette.visible = not (_hub_view.visible or _title_intro.visible)
@@ -484,6 +495,8 @@ func _sync_preferences() -> void:
 	_grid_board.reduced_motion = _hub.reduced_motion
 	_title_intro.reduced_motion = _hub.reduced_motion
 	_hub_view.reduced_motion = _hub.reduced_motion
+	if _stage_overlay != null:
+		_stage_overlay.reduced_motion = _hub.reduced_motion
 	_draft_overlay.reduced_motion = _hub.reduced_motion
 	_overlays.set_reduced_motion(_hub.reduced_motion)
 	_hub_view.encore.visible = not _hub.reduced_motion
@@ -638,6 +651,7 @@ func _refresh_all_views() -> void:
 		_overlays.hide_battle_modals_instant()
 		_draft_overlay.hide_instant()
 		_hub.refresh(_last_snapshot, _sim, _upgrade_dmg_def, _upgrade_grid_def, _module_map)
+		_hub_view.refresh_campaign(_last_snapshot, _stages_doc)
 	else:
 		_refresh_battle_view(phase)
 		var icon_fn := func(tid: int) -> Texture2D: return _grid_board.get_icon_for_template(tid)
@@ -727,7 +741,11 @@ func _enter_run() -> void:
 		seed_val = 2026121301
 	_combat_stage.reset_stage(); _grid_board._juice.reset(); _tutorial_ctrl.reset_run()
 	_selected_bench_id = -1; _selected_grid_cell = -1; _bench_tray.invalidate(); _grid_board.clear_selection()
-	_dispatch_write("CMD_START_RUN", {"run_seed": seed_val})
+	var payload := {"run_seed": seed_val}
+	if _pending_stage_id > 0:
+		payload["stage_id"] = _pending_stage_id
+	_pending_stage_id = 0
+	_dispatch_write("CMD_START_RUN", payload)
 
 func _on_toggle_mute() -> void:
 	AudioManager.set_muted(not AudioManager.muted)
@@ -742,7 +760,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var phase := str(_last_snapshot.get("phase", "HUB"))
-	var modal_blk := TransitionDirector.is_modal_open(_help_overlay) or _tutorial_ctrl.is_visible() \
+	var modal_blk := TransitionDirector.is_modal_open(_help_overlay) or _tutorial_ctrl.is_visible() or (_stage_overlay != null and _stage_overlay.visible) \
 		or _hub.workshop_overlay.visible or _hub.archive_overlay.visible or _hub.settings_overlay.visible or _hub.armory_overlay.visible
 	var handled := BattlePauseModal.handle_hotkey(event, {
 		"viewport": get_viewport(), "phase": phase, "home_visible": _hub_view.visible,
@@ -772,6 +790,8 @@ func _on_android_back() -> void:
 		AudioManager.play_ui_close(); _tutorial_ctrl.finish()
 	elif TransitionDirector.is_modal_open(_help_overlay):
 		TransitionDirector.set_modal_open(_help_overlay, false, null, null, false, true)
+	elif _stage_overlay != null and _stage_overlay.is_open():
+		_stage_overlay.dismiss()
 	elif _hub.handle_back() or _draft_overlay.handle_back():
 		return
 	elif _directives.is_aiming():

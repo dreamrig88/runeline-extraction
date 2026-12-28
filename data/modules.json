@@ -3,6 +3,7 @@
   "modules": [
     {
       "id": 200001, "code": "SPIRIT_FURNACE", "name": "灵石炉", "role": "TIER_0_SOURCE", "dag_tier": 0, "domain": "cs",
+      "tier": 1, "rarity": "WHITE", "power_rating": 62, "unlock_stage": 0,
       "offer_weight": 14, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 100, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -12,6 +13,7 @@
     },
     {
       "id": 200002, "code": "STAR_RELAY_CORE", "name": "星跃中继核", "role": "TIER_0_SOURCE", "dag_tier": 0, "domain": "cs",
+      "tier": 2, "rarity": "PURPLE", "power_rating": 83, "unlock_stage": 6,
       "offer_weight": 10, "deprecated": false, "power_reach": 2, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 50, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -21,6 +23,7 @@
     },
     {
       "id": 200003, "code": "BLOOD_ALTAR_CORE", "name": "血祭魔炉", "role": "TIER_0_SOURCE", "dag_tier": 0, "domain": "cs",
+      "tier": 3, "rarity": "GOLD", "power_rating": 96, "unlock_stage": 10,
       "offer_weight": 9, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 4, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 500, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -30,6 +33,7 @@
     },
     {
       "id": 200101, "code": "RESONANCE_PRISM", "name": "聚灵棱镜", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
+      "tier": 1, "rarity": "WHITE", "power_rating": 66, "unlock_stage": 0,
       "offer_weight": 20, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 350, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -39,6 +43,7 @@
     },
     {
       "id": 200102, "code": "GALE_TUNER", "name": "疾风调谐器", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
+      "tier": 1, "rarity": "WHITE", "power_rating": 68, "unlock_stage": 0,
       "offer_weight": 20, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 240, "aura_crit_rate_milli": 120, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -48,6 +53,7 @@
     },
     {
       "id": 200103, "code": "ALCHEMY_CRUCIBLE", "name": "炼金坩埚", "role": "TIER_1_REFINER", "dag_tier": 1, "domain": "cs",
+      "tier": 1, "rarity": "WHITE", "power_rating": 58, "unlock_stage": 0,
       "offer_weight": 16, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 1,
@@ -57,6 +63,7 @@
     },
     {
       "id": 200104, "code": "ARMOR_ETCHER", "name": "破甲蚀刻仪", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
+      "tier": 2, "rarity": "PURPLE", "power_rating": 78, "unlock_stage": 1,
       "offer_weight": 16, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 100, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 350, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -66,6 +73,7 @@
     },
     {
       "id": 200105, "code": "CRIT_RESONATOR", "name": "暴伤共鸣核", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
+      "tier": 2, "rarity": "PURPLE", "power_rating": 84, "unlock_stage": 5,
       "offer_weight": 15, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 200, "aura_crit_dmg_milli": 800,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -75,6 +83,7 @@
     },
     {
       "id": 200106, "code": "FROST_STASIS_LENS", "name": "霜纹凝滞仪", "role": "TIER_1_CATALYST", "dag_tier": 1, "domain": "cs",
+      "tier": 2, "rarity": "PURPLE", "power_rating": 77, "unlock_stage": 3,
       "offer_weight": 14, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 150, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 300, "aura_slow_ticks": 40, "refine_stacks_per_wave": 0,
@@ -84,6 +93,7 @@
     },
     {
       "id": 200107, "code": "CRIMSON_SMELTER", "name": "猩红熔炉", "role": "TIER_1_REFINER", "dag_tier": 1, "domain": "cs",
+      "tier": 3, "rarity": "GOLD", "power_rating": 92, "unlock_stage": 7,
       "offer_weight": 10, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 150,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 2,
@@ -93,6 +103,7 @@
     },
     {
       "id": 200201, "code": "RIFT_BALLISTA", "name": "裂空弩炮", "role": "TIER_2_TURRET", "dag_tier": 2, "domain": "cs",
+      "tier": 1, "rarity": "WHITE", "power_rating": 64, "unlock_stage": 0,
       "offer_weight": 20, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -102,6 +113,7 @@
     },
     {
       "id": 200202, "code": "BLIGHT_OBELISK", "name": "蚀炎阵塔", "role": "TIER_2_TURRET", "dag_tier": 2, "domain": "cs",
+      "tier": 1, "rarity": "WHITE", "power_rating": 67, "unlock_stage": 0,
       "offer_weight": 18, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -111,6 +123,7 @@
     },
     {
       "id": 200203, "code": "ARC_COIL_SPIRE", "name": "雷链天枢", "role": "TIER_2_TURRET", "dag_tier": 2, "domain": "cs",
+      "tier": 2, "rarity": "PURPLE", "power_rating": 82, "unlock_stage": 2,
       "offer_weight": 15, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -120,6 +133,7 @@
     },
     {
       "id": 200204, "code": "GLACIAL_SHARD", "name": "寒渊冰棱", "role": "TIER_2_TURRET", "dag_tier": 2, "domain": "cs",
+      "tier": 2, "rarity": "PURPLE", "power_rating": 80, "unlock_stage": 4,
       "offer_weight": 14, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -129,6 +143,7 @@
     },
     {
       "id": 200205, "code": "SIEGE_RAILGUN", "name": "诛魔破城弩", "role": "TIER_2_TURRET", "dag_tier": 2, "domain": "cs",
+      "tier": 3, "rarity": "GOLD", "power_rating": 97, "unlock_stage": 9,
       "offer_weight": 14, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,
@@ -138,6 +153,7 @@
     },
     {
       "id": 200206, "code": "SOUL_CANNON", "name": "噬魂重炮", "role": "TIER_2_TURRET", "dag_tier": 2, "domain": "cs",
+      "tier": 3, "rarity": "GOLD", "power_rating": 95, "unlock_stage": 8,
       "offer_weight": 13, "deprecated": false, "power_reach": 1, "start_wave_wall_cost": 0, "enemy_speed_bonus_milli": 0,
       "aura_dmg_bonus_milli": 0, "aura_haste_milli": 0, "aura_crit_rate_milli": 0, "aura_crit_dmg_milli": 0,
       "aura_armor_pen_milli": 0, "aura_slow_milli": 0, "aura_slow_ticks": 0, "refine_stacks_per_wave": 0,

@@ -111,6 +111,48 @@ static func valid_initial_loadout(world: RefCounted, save: Dictionary, active: D
 	return true
 
 
+static func valid_campaign_dict(world: RefCounted, camp: Variant) -> bool:
+	if not camp is Dictionary:
+		return false
+	var endless = camp.get("endless_unlocked")
+	var sel = camp.get("selected_stage")
+	var best_w = camp.get("endless_best_wave")
+	var cleared = camp.get("cleared_stages")
+	var stars = camp.get("stage_stars")
+	var unlocked = camp.get("unlocked_modules")
+	if not endless is bool or not _valid_number(best_w) or not sel is int:
+		return false
+	if not ((sel >= 1 and sel <= 10) or (sel == 99 and endless)):
+		return false
+	if not cleared is Array or not stars is Dictionary or not unlocked is Array:
+		return false
+	var prev_sid := 0
+	var cleared_set := {}
+	for sid in cleared:
+		if not sid is int or sid < 1 or sid > 10 or sid <= prev_sid:
+			return false
+		prev_sid = sid
+		cleared_set[sid] = true
+	if stars.size() != cleared_set.size():
+		return false
+	for k in stars:
+		if not k is String or not k.is_valid_int() or str(int(k)) != k:
+			return false
+		if not cleared_set.has(int(k)) or not stars[k] is int or stars[k] < 1 or stars[k] > 3:
+			return false
+	var u_set := {}
+	for mid in unlocked:
+		if not mid is int or not world.campaign._valid_modules.has(mid) or u_set.has(mid):
+			return false
+		u_set[mid] = true
+	for starter in world.campaign._starter_modules:
+		if not u_set.has(starter):
+			return false
+	if endless and u_set.size() < world.campaign.total_module_count:
+		return false
+	return true
+
+
 static func valid_save(world: RefCounted, save: Dictionary) -> bool:
 	if not save.get("checksum") is String or not save.get("save_version") is int or save.save_version not in [1, 2, 3]:
 		return false
@@ -144,6 +186,8 @@ static func valid_save(world: RefCounted, save: Dictionary) -> bool:
 			return false
 	if save.save_version == 3 and save.data_version == world.VERSION and not valid_armory(world, save):
 		return false
+	if save.has("campaign") and not valid_campaign_dict(world, save.campaign):
+		return false
 	var checksum: String = save.checksum
 	save.erase("checksum")
 	return checksum == world._fnv1a64(JSON.stringify(save, "", true))
@@ -163,6 +207,8 @@ static func parse_active_commands(world: RefCounted, save: Dictionary) -> Dictio
 		return {"ok": false}
 	if not valid_initial_loadout(world, save, active):
 		return {"ok": false}
+	if active.has("initial_campaign") and not valid_campaign_dict(world, active.initial_campaign):
+		return {"ok": false}
 	var commands := []
 	for cmd in active.commands:
 		if not cmd is Dictionary or not cmd.get("type") is String or not cmd.get("payload") is Dictionary:
@@ -174,6 +220,10 @@ static func parse_active_commands(world: RefCounted, save: Dictionary) -> Dictio
 			if cmd.type != "CMD_START_RUN" or not _positive_decimal(cmd.payload.get("run_seed")):
 				return {"ok": false}
 			cmd.payload.run_seed = int(cmd.payload.run_seed)
+			if cmd.payload.has("stage_id"):
+				var st_id = cmd.payload.stage_id
+				if not st_id is int or not (st_id in [0, 99] or (st_id >= 1 and st_id <= 10)):
+					return {"ok": false}
 		elif not world.PHASES.has(cmd.type) or world.PHASES[cmd.type] == "HUB" or cmd.type in [world.PREVIEW, "CMD_CONFIRM_SUMMARY"]:
 			return {"ok": false}
 		if cmd.type == world.OVERLOAD and save.data_version not in [world.M5_DATA, world.M6_DATA, world.M7_DATA, world.VERSION]:
@@ -199,6 +249,8 @@ static func export_save_v3(world: RefCounted, updated_unix: int) -> Dictionary:
 			"blueprints": world.blueprints.duplicate(true), "stats": world.stats.duplicate()}, "active_run": null}
 	if not use_m6 and ver == world.VERSION and not world.armory._rules.is_empty():
 		save.armory = world.armory.serialize()
+	if not world.campaign.is_pristine():
+		save.campaign = world.campaign.serialize()
 	if world.phase == "HUB" and world.last_seq > 0:
 		save.last_seq = str(world.last_seq)
 	if world.phase != "HUB":
@@ -207,6 +259,8 @@ static func export_save_v3(world: RefCounted, updated_unix: int) -> Dictionary:
 			"initial_blueprints": world._initial_blueprints.duplicate(true)}
 		if not world.armory.initial_loadout.is_empty():
 			save.active_run.initial_loadout = world.armory.initial_loadout.duplicate(true)
+		if world.campaign.active_stage_id > 0 and world.campaign.has_initial_snapshot():
+			save.active_run.initial_campaign = world.campaign.initial_snapshot()
 		if world._instant_receipt:
 			save.active_run.instant_receipt = true
 	save.checksum = world._fnv1a64(JSON.stringify(save, "", true))

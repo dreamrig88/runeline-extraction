@@ -5,6 +5,7 @@ extends RefCounted
 const Diagnosis := preload("res://ui/RunDiagnosis.gd")
 const Guide := preload("res://ui/BuildGuide.gd")
 const ArsenalOverlay := preload("res://ui/ArsenalRequisitionOverlay.gd")
+const ClearBanner := preload("res://ui/StageClearBanner.gd")
 
 var reward_overlay: ColorRect
 var reward_view: ArsenalRequisitionOverlay
@@ -29,6 +30,7 @@ var _summary_hash_lbl: Label
 var _details := Button.new()
 var _cargo := HBoxContainer.new()
 var _diagnosis: PanelContainer
+var _stage_banner: PanelContainer
 var _help_panel: PanelContainer
 var _help_scroll: ScrollContainer
 var _help_title := Label.new()
@@ -106,6 +108,8 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 
 	_diagnosis = Diagnosis.card()
 	vb.add_child(_diagnosis)
+	_stage_banner = ClearBanner.build()
+	vb.add_child(_stage_banner)
 
 	var row := HBoxContainer.new()
 	vb.add_child(row)
@@ -368,6 +372,9 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 	var h := str(src.get("state_hash", ""))
 
 	match out:
+		"STAGE_CLEARED":
+			_summary_title_lbl.text = "战役通关    /    STAGE CLEARED"
+			_summary_title_lbl.add_theme_color_override("font_color", Color("f5c451"))
 		"EXTRACTED_FULL":
 			_summary_title_lbl.text = "深渊凯旋    /    EXTRACTED"
 			_summary_title_lbl.add_theme_color_override("font_color", BP_CYAN)
@@ -403,4 +410,6 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 			int(ls.get("insured_refund_total", 0)),
 		]
 	Diagnosis.render(_diagnosis, src, snapshot, modules, relics)
+	var cr: Variant = src.get("campaign_result", {})
+	ClearBanner.render(_stage_banner, cr as Dictionary if cr is Dictionary else {}, modules, icons)
 	_summary_hash_lbl.text = "战局校验  /  %s" % h
