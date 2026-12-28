@@ -16,7 +16,10 @@ var stats := Label.new()
 var mute := Button.new()
 var replay := Button.new()
 var encore := Button.new()
-var reduced_motion := false
+var reduced_motion := false:
+	set(value):
+		reduced_motion = value
+		stage_hub.reduced_motion = value
 var stage_frozen := false
 var tutorial := Button.new()
 var manual := Button.new()
@@ -41,6 +44,8 @@ var _emblem := TextureRect.new()
 var _landmarks: Array[HomeLandmark]
 var _portrait := false
 var _ultrawide := false
+var _density := 1.0
+var _stacked := false
 var _safe_start := Vector2.ZERO
 var _safe_end := Vector2.ZERO
 var _time := 0.0
@@ -117,8 +122,7 @@ func _draw_rail(panel: PanelContainer, veil_alpha: float) -> void:
 	var h := panel.size.y
 	if w <= 2.0 or h <= 2.0:
 		return
-	if _ultrawide and panel == _left:
-		# Ultrawide phones lift the top-left matte-black square into the top margin.
+	if (_ultrawide or _portrait) and panel == _left:
 		panel.draw_rect(Rect2(Vector2.ZERO, panel.size), Color(HomeLandmark.FROST, 0.90))
 	else:
 		var mist_alpha := maxf(veil_alpha, 0.56 if _portrait else veil_alpha)
@@ -133,6 +137,7 @@ func _utility(row: HBoxContainer, button: Button, title: String, width: int) -> 
 	if row.get_child_count():
 		_divider(row)
 	row.add_child(button)
+	button.size_flags_horizontal = SIZE_EXPAND_FILL
 	button.custom_minimum_size = Vector2(width, 32)
 	button.text = title
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
@@ -142,7 +147,7 @@ func _utility(row: HBoxContainer, button: Button, title: String, width: int) -> 
 	button.add_theme_color_override("font_hover_color", BLUE)
 	button.add_theme_color_override("font_pressed_color", BLUE)
 	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.add_theme_stylebox_override("focus", _rail_hover)
 	button.add_theme_stylebox_override("hover", _rail_hover)
 	button.add_theme_stylebox_override("pressed", _rail_press)
 	button.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
@@ -164,8 +169,7 @@ func _build_strips() -> void:
 	left.add_child(currency)
 	currency.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	currency.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	currency.custom_minimum_size.x = 118
-	currency.add_theme_font_size_override("font_size", 12)
+	currency.size_flags_horizontal = SIZE_EXPAND_FILL
 	currency.add_theme_color_override("font_color", BLUE)
 	var right := _strip(_right, 0.88)
 	_utility(right, armory, "军械库", 74)
@@ -199,7 +203,6 @@ func _build_signature() -> void:
 	stats.position = Vector2(4, 108)
 	stats.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stats.add_theme_font_override("font", _meta_font)
-	stats.add_theme_font_size_override("font_size", 11)
 	stats.add_theme_color_override("font_color", Color(INK, 0.78))
 
 func _draw_signature_mist() -> void:
@@ -220,22 +223,32 @@ func _layout() -> void:
 	_portrait = size.y > size.x * 1.05
 	_ultrawide = not _portrait and size.x > size.y * 1.92
 
+	# Godot expands the logical canvas to 1558×720 on a physical 844×390 phone.
+	_density = clampf(get_viewport_rect().size.x / maxf(1.0, get_window().size.x), 1.0, 2.1)
+	var compact := not _portrait and area.y / _density < 520.0
+	_stacked = _portrait and area.x / _density < 514
+	for rail in [_left, _right, stage_hub]:
+		rail.scale = Vector2.ONE * _density
+	var tight := compact or _portrait
+	replay.custom_minimum_size = Vector2(52 if tight else 72, 42)
+	encore.custom_minimum_size = Vector2(42 if tight else 52, 42)
+	currency.custom_minimum_size.x = 114 if tight else 134
+	currency.add_theme_font_size_override("font_size", 11 if tight else 12)
+	stats.add_theme_font_size_override("font_size", maxi(11, roundi(8.5 * _density)))
+	armory.custom_minimum_size = Vector2(52 if tight else 74, 42)
+	tutorial.custom_minimum_size = Vector2(64 if tight else 82, 42)
+	manual.custom_minimum_size = Vector2(64 if tight else 82, 42)
+	mute.custom_minimum_size = Vector2(54 if tight else 72, 42)
+	var nav_scale := 1.0 if _portrait else minf(_density, 1.48)
+	for mark in _landmarks:
+		mark.scale = Vector2.ONE * nav_scale
 	if _portrait:
-		var stacked := area.x < 440.0
-		var bar_h := 30 if stacked else 34
-		replay.custom_minimum_size = Vector2(58, bar_h)
-		encore.custom_minimum_size = Vector2(46, bar_h)
-		currency.custom_minimum_size.x = clampf(area.x - 140.0, 96.0, 140.0) if stacked else clampf(area.x - 346.0, 80.0, 106.0)
-		armory.custom_minimum_size = Vector2(58, bar_h)
-		tutorial.custom_minimum_size = Vector2(72, bar_h)
-		manual.custom_minimum_size = Vector2(72, bar_h)
-		mute.custom_minimum_size = Vector2(64, bar_h)
 		var left := _safe_start.x + 22.0
 		var width := area.x - 44.0
 		var bottom := size.y - _safe_end.y - 20.0
-		var h := clampf((area.y - 114.0 - size.y * 0.59) / 3.0 - 10.0, 50.0, 74.0)
+		var h := clampf((area.y - 114.0 - size.y * 0.59) / 3.0 - 10.0, maxf(50.0, ceilf(42.0 * _density)), 74.0)
 		launch.size = Vector2(width * 0.62, 68.0)
-		leave.size = Vector2(width * 0.34, 52.0)
+		leave.size = Vector2(width * 0.34, maxf(52.0, ceilf(42.0 * _density)))
 		launch.origin = Vector2(left, bottom - launch.size.y)
 		leave.origin = Vector2(left + width - leave.size.x, bottom - leave.size.y)
 		for i in 3:
@@ -251,28 +264,15 @@ func _layout() -> void:
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_signature.size = Vector2(area.x - 24.0, stats.position.y + 18.0)
 	else:
-		var compact := area.y < 520.0
-		var bar_h := 28 if compact else 32
-		replay.custom_minimum_size = Vector2(68 if compact else 72, bar_h)
-		encore.custom_minimum_size = Vector2(48 if compact else 52, bar_h)
-		currency.custom_minimum_size.x = 104 if compact else 118
-		armory.custom_minimum_size = Vector2(66 if compact else 74, bar_h)
-		tutorial.custom_minimum_size = Vector2(76 if compact else 82, bar_h)
-		manual.custom_minimum_size = Vector2(76 if compact else 82, bar_h)
-		mute.custom_minimum_size = Vector2(68 if compact else 72, bar_h)
-
 		var margin_r := 14.0 if (compact or _safe_end.x > 1.0) else 32.0
 		var bottom_pad := 12.0 if (compact or _safe_end.y > 1.0) else 30.0
 		var datum_y := size.y - _safe_end.y - bottom_pad
-
-		# Right vertical column: 180px wide at 1280x720 -> x=[1068, 1248],
-		# clearing the whale fluke tip (1034, 236) by >=34px on both axes.
-		var col_w := clampf(roundf(area.x * 0.140625), 144.0, 180.0)
-		var col_x := roundf(size.x - _safe_end.x - margin_r - col_w)
-		var item_h := clampf(roundf(area.y * 0.0889), 44.0, 64.0)
-		var spacing := clampf(roundf(area.y * 0.1222), 52.0, 88.0)
+		var col_w := 172.0 if compact else clampf(roundf(area.x * 0.140625), 144.0, 180.0)
+		var col_x := roundf(size.x - _safe_end.x - margin_r - col_w * nav_scale)
+		var item_h := maxf(ceilf(42.0 * _density / nav_scale), clampf(roundf(area.y * 0.0889 / nav_scale), 44.0, 64.0))
+		var spacing := maxf((item_h + 10.0) * nav_scale, clampf(roundf(area.y * 0.1222), 52.0, 88.0))
 		var top_min := _safe_start.y + (64.0 if compact else 272.0)
-		var stack_h := item_h + 2.0 * spacing
+		var stack_h := item_h * nav_scale + 2.0 * spacing
 		var stack_y := clampf(roundf(_safe_start.y + area.y * 0.3778), top_min, datum_y - 68.0 - stack_h)
 		var nav_veils := [0.84, 0.68, 0.80]
 		for i in 3:
@@ -281,32 +281,30 @@ func _layout() -> void:
 			item.origin = Vector2(col_x, roundf(stack_y + i * spacing))
 			item.set_veil(nav_veils[i])
 
-		# Single bottom datum unifying signature, Klein-blue launch plate & exit.
-		var launch_h := 52.0 if compact else 64.0
+		var launch_h := 60.0 if compact else 64.0
 		var launch_w := clampf(roundf(area.x * 0.2078), 216.0, 266.0)
-		var leave_h := 44.0 if compact else 52.0
+		var leave_h := maxf(52.0, ceilf(42.0 * _density / nav_scale))
 		leave.size = Vector2(col_w, leave_h)
 		leave.origin = Vector2(col_x, datum_y - leave_h)
 		leave.set_veil(0.86)
 
-		# Lock launch left edge to the matte-black structural bar datum (x=602).
 		var swiss_x := roundf(_safe_start.x + area.x * 0.5 - 38.0)
-		var launch_x := clampf(swiss_x, _safe_start.x + 280.0, col_x - launch_w - 28.0)
+		var launch_x := clampf(swiss_x, _safe_start.x + 280.0, col_x - launch_w * nav_scale - 28.0)
 		launch.size = Vector2(launch_w, launch_h)
 		launch.origin = Vector2(launch_x, datum_y - launch_h)
 
-		var emb_h := 72.0 if compact else clampf(roundf(area.y * 0.153), 90.0, 110.0)
+		var emb_h := minf(120.0, roundf(72.0 * _density)) if compact else clampf(roundf(area.y * 0.153), 90.0, 110.0)
 		_emblem.size = Vector2(roundf(334.0 * emb_h / 142.0), emb_h)
 		stats.position = Vector2(4.0, emb_h - 4.0)
-		stats.size.x = minf(336.0, launch_x - _safe_start.x - 44.0)
+		stats.size.x = minf(420.0 * _density, launch_x - _safe_start.x - 44.0)
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_signature.size = Vector2(maxf(_emblem.size.x, stats.size.x), stats.position.y + 18.0)
+	launch.pivot_offset.y = launch.size.y
+	leave.pivot_offset.y = leave.size.y
+	_status.visible = not _portrait and not compact
 	_place_controls()
-	_left.queue_redraw()
-	_right.queue_redraw()
-	_status.queue_redraw()
-	_signature.queue_redraw()
-	_air.queue_redraw()
+	for layer in [_left, _right, _status, _signature, _air]:
+		layer.queue_redraw()
 
 func set_reveal(progress: float, preview: bool) -> void:
 	_preview = preview
@@ -336,7 +334,7 @@ func _place_controls() -> void:
 	_right.modulate.a = bars
 	_status.modulate.a = bars
 	var area := Vector2(maxf(300.0, size.x - _safe_start.x - _safe_end.x), maxf(300.0, size.y - _safe_start.y - _safe_end.y))
-	var compact := not _portrait and area.y < 520.0
+	var compact := not _portrait and area.y / _density < 520.0
 	var margin_l := 12.0 if _portrait else (16.0 if (compact or _safe_start.x > 1.0) else 32.0)
 	var margin_r := 12.0 if _portrait else (14.0 if (compact or _safe_end.x > 1.0) else 32.0)
 	var top_y := 8.0 if (_portrait or compact) else (12.0 if _safe_start.y > 1.0 else 18.0)
@@ -344,24 +342,26 @@ func _place_controls() -> void:
 	_left.size = _left.get_combined_minimum_size()
 	_right.size = _right.get_combined_minimum_size()
 	_left.position = _safe_start + Vector2(margin_l, top_y - rise)
-	var stacked := _portrait and area.x < 440.0
-	var right_y := _left.position.y + (_left.size.y + 4.0 if stacked else 0.0)
-	_right.position = Vector2(size.x - _safe_end.x - margin_r - _right.size.x, right_y)
+	if _stacked:
+		var rail_w := (area.x - margin_l - margin_r) / _density
+		_left.size.x = rail_w
+		_right.size.x = rail_w
+	var right_y := _left.position.y + (_left.size.y * _density + 4.0 if _stacked else 0.0)
+	_right.position = Vector2(size.x - _safe_end.x - margin_r - _right.size.x * _density, right_y)
 	stage_hub.place(size, _safe_start, _safe_end, _left, _right, _portrait, compact, bars, rise)
 	_status.size.x = maxf(_right.size.x, 226.0)
-	# Place metadata in the clean top-right snow pocket (normalized across aspect ratios, below rail on ultrawide/mobile).
-	var status_y := _right.position.y + (36.0 if (_portrait or compact or _ultrawide) else clampf(roundf(area.y * 0.189), 96.0, 180.0))
+	var status_y := _right.position.y + (_right.size.y * _density + 6.0 if _ultrawide else clampf(roundf(area.y * 0.189), 96.0, 180.0))
 	_status.position = Vector2(size.x - _safe_end.x - margin_r - _status.size.x, status_y)
 	var seal := smoothstep(0.08, 0.75, _entrance)
 	_signature.modulate.a = seal
 	if _portrait:
-		var sig_y := _right.position.y + _right.size.y + maxf(24.0, stage_hub.portrait_offset() + 6.0)
+		var sig_y := _right.position.y + _right.size.y * _density + stage_hub.portrait_offset() + 16.0
 		_signature.position = Vector2(_safe_start.x + 12.0, sig_y + (1.0 - seal) * 14.0)
 		_emblem.position.x = floorf((area.x - 24.0 - _emblem.size.x) * 0.5)
 	else:
 		_emblem.position.x = 0.0
 		var datum_y := launch.origin.y + launch.size.y
-		var sig_h := stats.position.y + 16.0
+		var sig_h := stats.position.y + maxf(16.0, stats.get_minimum_size().y)
 		_signature.position = Vector2(_safe_start.x + margin_l, datum_y - sig_h + (1.0 - seal) * 14.0)
 	for i in _landmarks.size():
 		var mark := _landmarks[i]
@@ -435,11 +435,15 @@ func _draw_air() -> void:
 	var sig_right := _signature.position.x + maxf(_emblem.size.x, minf(stats.size.x, 300.0)) + 16.0
 	var seal := Vector2(sig_right, launch.origin.y + launch.size.y)
 	_guide.draw(_air, _landmarks, seal, _time)
-	if _status.modulate.a > 0.01:
+	if _status.visible and _status.modulate.a > 0.01:
 		var sr := Rect2(_status.position + Vector2(-18.0, -6.0), _status.size + Vector2(36.0, 12.0))
 		HomeLandmark.draw_mist(_air, sr, 0.68 * _status.modulate.a)
 
 func refresh_campaign(snap: Dictionary, stages_doc: Dictionary = {}) -> void:
 	var copy := stage_hub.refresh(snap, stages_doc)
-	launch.heading = str(copy["title"]); launch.caption = str(copy["sub"])
+	launch.heading = str(copy["title"])
+	launch.caption = str(copy["sub"])
+	launch.accessibility_name = launch.heading
+	launch.accessibility_description = launch.caption
+	_place_controls()
 	launch.queue_redraw()

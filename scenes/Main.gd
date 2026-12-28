@@ -44,7 +44,6 @@ var _layout_refs := {}
 var _hub_view: HomeScreen
 var _stage_overlay: StageSelectOverlay
 var _stages_doc: Dictionary = {}
-var _pending_stage_id: int = 0
 var _title_intro: TitleIntroOverlay
 var _transition: TransitionDirector
 var _workshop_overlay: HomePanel
@@ -394,11 +393,11 @@ func _build_ui_tree() -> void:
 	_stage_overlay = StageSelectOverlay.new()
 	_stages_doc = StageHubWidget.load_json_safe("res://data/stages.json")
 	_stage_overlay.configure(_module_map, _stages_doc)
-	_stage_overlay.stage_deploy_requested.connect(func(sid: int) -> void: _pending_stage_id = sid; _stage_overlay.dismiss(); _on_start_run_pressed())
-	_stage_overlay.armory_requested.connect(func(sid: int) -> void: _pending_stage_id = sid; _stage_overlay.dismiss(); _hub.open_armory())
+	_stage_overlay.stage_deploy_requested.connect(func(sid: int) -> void: _stage_overlay.dismiss(); _on_start_run_pressed(sid))
+	_stage_overlay.armory_requested.connect(func(sid: int) -> void: _stage_overlay.dismiss(); _hub.open_armory(sid))
 	add_child(_stage_overlay)
 	_hub_view.stages_btn.pressed.connect(func() -> void: _stage_overlay.open(_last_snapshot, 0))
-	_hub_view.endless_btn.pressed.connect(func() -> void: _pending_stage_id = 99; _on_start_run_pressed())
+	_hub_view.endless_btn.pressed.connect(_on_start_run_pressed.bind(99))
 	_layout_refs.merge({"safe_margin": _safe_margin, "hub_view": _hub_view, "title_intro": _title_intro,
 		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay, _hub.armory_overlay, _draft_overlay, _stage_overlay]}, true)
 	_responsive.configure(_layout_refs)
@@ -720,18 +719,18 @@ func _refresh_bench_tray(is_prep: bool) -> void:
 		_refresh_inspector_bar()
 	)
 
-func _on_start_run_pressed() -> void:
+func _on_start_run_pressed(stage_id := 0) -> void:
 	if _transition.is_busy():
 		return
 	var can_dive := str(_last_snapshot.get("phase", "HUB")) in ["HUB", "PREP", "COMBAT", "REWARD_PICK"]
-	if can_dive and not _hub.reduced_motion and _transition.try_dive(_enter_run, [_layout_refs.combat_frame, _layout_refs.grid_panel, _dock]):
+	if can_dive and not _hub.reduced_motion and _transition.try_dive(_enter_run.bind(stage_id), [_layout_refs.combat_frame, _layout_refs.grid_panel, _dock]):
 		_hub_view.retract_controls()
 		return
 	AudioManager.play_ui_launch()
 	var core_uv := _hub_view.stage.get_core_center() / _hub_view.size if _hub_view.size.x > 1.0 and _hub_view.size.y > 1.0 else HomeParallaxStage.CORE
-	_transition.play_enter_abyss(_enter_run, core_uv)
+	_transition.play_enter_abyss(_enter_run.bind(stage_id), core_uv)
 
-func _enter_run() -> void:
+func _enter_run(stage_id := 0) -> void:
 	_home_portal = false
 	if str(_last_snapshot.get("phase", "HUB")) != "HUB":
 		_refresh_all_views()
@@ -742,9 +741,8 @@ func _enter_run() -> void:
 	_combat_stage.reset_stage(); _grid_board._juice.reset(); _tutorial_ctrl.reset_run()
 	_selected_bench_id = -1; _selected_grid_cell = -1; _bench_tray.invalidate(); _grid_board.clear_selection()
 	var payload := {"run_seed": seed_val}
-	if _pending_stage_id > 0:
-		payload["stage_id"] = _pending_stage_id
-	_pending_stage_id = 0
+	if stage_id > 0:
+		payload["stage_id"] = stage_id
 	_dispatch_write("CMD_START_RUN", payload)
 
 func _on_toggle_mute() -> void:

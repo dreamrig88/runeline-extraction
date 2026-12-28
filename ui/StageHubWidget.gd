@@ -23,7 +23,10 @@ static var _stages_json_cache := {}
 
 var _row := HBoxContainer.new()
 var _progress_lbl := Label.new()
-var _divider := ColorRect.new()
+var _cleared := 0
+var _scan := -2.0
+var _scan_tween: Tween
+var reduced_motion := false
 var stages_btn: Button
 var endless_btn: Button
 var _compact_mode := false
@@ -129,7 +132,7 @@ static func enemy_tex(eid: int) -> Texture2D:
 
 static func build_campaign_button() -> Button:
 	var b := Button.new()
-	b.text = "战役航图"; b.custom_minimum_size = Vector2(76, 26); b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.text = "战役航图"; b.custom_minimum_size = Vector2(86, 42); b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size", 12); TechChrome.style_button(b, "klein", 5.0, Vector2(9, 2))
 	b.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 	b.pressed.connect(func() -> void: AudioManager.play_ui_click())
@@ -164,74 +167,127 @@ func _init() -> void:
 	name = "StageHubWidget"
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	draw.connect(_draw_backdrop)
-	_row.add_theme_constant_override("separation", 8)
-	_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_row.add_theme_constant_override("separation", 10)
 	add_child(_row)
-	_progress_lbl.add_theme_font_size_override("font_size", 11)
+	var face := FontVariation.new()
+	face.base_font = ThemeFactory.TYPEFACE
+	face.variation_embolden = 0.24
+	_progress_lbl.add_theme_font_override("font", face)
 	_progress_lbl.add_theme_color_override("font_color", H_INK)
+	_progress_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_progress_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_progress_lbl.resized.connect(queue_redraw)
 	_row.add_child(_progress_lbl)
-	_divider.color = Color(H_INK, 0.22)
-	_divider.custom_minimum_size = Vector2(1, 14)
-	_divider.size_flags_vertical = SIZE_SHRINK_CENTER
-	_row.add_child(_divider)
 
 
 func bind_buttons(p_stages_btn: Button, p_endless_btn: Button) -> void:
-	stages_btn = p_stages_btn; endless_btn = p_endless_btn
-	for pair in [[stages_btn, "战役航图", Vector2(76, 26), "klein"], [endless_btn, "∞ 无尽", Vector2(68, 26), "amber"]]:
-		var btn: Button = pair[0]
-		btn.text = str(pair[1]); btn.custom_minimum_size = pair[2]; btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.add_theme_font_size_override("font_size", 12); TechChrome.style_button(btn, str(pair[3]), 5.0, Vector2(8, 2))
-		btn.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
+	stages_btn = p_stages_btn
+	endless_btn = p_endless_btn
+	for btn in [stages_btn, endless_btn]:
+		var gold: bool = btn == endless_btn
+		btn.accessibility_name = "深渊无尽" if gold else "战役航图"
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.mouse_entered.connect(_hover)
+		btn.focus_entered.connect(_trace)
 		btn.pressed.connect(func() -> void: AudioManager.play_ui_click())
+		for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+			var down: bool = state in ["pressed", "hover_pressed"]
+			var lit: bool = state in ["hover", "focus"]
+			var cut := TechChrome.make_chamfer("amber" if gold else "klein", 6, Vector2(6, 2))
+			cut.accent_width = 0
+			cut.show_ticks = false
+			cut.border_width = 1
+			cut.border_color = Color("ac771c") if gold else H_BLUE
+			if gold:
+				cut.fill_color = Color("fed784") if lit else Color("fff0cc")
+			else:
+				cut.fill_color = H_BLUE if lit else Color("eff2ff")
+			if down: cut.fill_color = H_INK
+			btn.add_theme_stylebox_override(state, cut)
+			var color_name: String = "font_color" if state == "normal" else "font_" + state + "_color"
+			var ink: Color = Color("533611") if gold else H_BLUE
+			btn.add_theme_color_override(color_name, Color.WHITE if down or (lit and not gold) else ink)
 		_row.add_child(btn)
-	endless_btn.visible = false; endless_btn.add_theme_color_override("font_color", Color("fff1be"))
 	refresh({}, {})
+
+
+func _hover() -> void:
+	AudioManager.play_ui_hover()
+	_trace()
+
+
+func _trace() -> void:
+	if _scan_tween: _scan_tween.kill()
+	if reduced_motion:
+		_set_scan(-2.0)
+		return
+	_scan_tween = create_tween()
+	_scan_tween.tween_method(_set_scan, -1.0, 11.0, 0.36)
+
+
+func _set_scan(v: float) -> void:
+	_scan = v
+	queue_redraw()
 
 
 func _draw_backdrop() -> void:
 	if size.x <= 2.0 or size.y <= 2.0: return
-	HomeLandmark.draw_mist(self, Rect2(-22.0, -6.0, size.x + 44.0, size.y + 12.0), 0.78)
-	draw_line(Vector2(0.0, size.y - 0.5), Vector2(size.x, size.y - 0.5), Color(H_INK, 0.24), 1.0)
-	draw_rect(Rect2(0.0, size.y - 2.0, 22.0, 2.0), H_GOLD if (endless_btn != null and endless_btn.visible) else H_BLUE)
+	var w := _progress_lbl.size.x
+	HomeLandmark.draw_mist(self, Rect2(-36, -7, w + 72, size.y + 14), 0.86)
+	var ink := H_GOLD if endless_btn and endless_btn.visible else H_BLUE
+	# Ten survey marks, with a longer break between the two acts.
+	var step := (w - 4.0) / 10.0
+	for i in 10:
+		var start := roundf(i * step) + (4.0 if i >= 5 else 0.0)
+		var stop := roundf((i + 1) * step) + (4.0 if i >= 5 else 0.0) - 2.0
+		var light := maxf(0, 1.0 - absf(_scan - i)) if not reduced_motion else 0.0
+		var col := ink if i < _cleared else Color(H_INK, 0.25)
+		var h := (3.0 if i < _cleared else 2.0) + roundf(2.0 * light)
+		draw_rect(Rect2(start, size.y - h - 4, stop - start, h), col.lerp(Color("56bcff"), light))
+		if i == _cleared:
+			draw_rect(Rect2(start, size.y - 7, 3, 3), ink)
 
 
 func refresh(snap: Dictionary, stages_doc: Dictionary = {}) -> Dictionary:
 	_last_snap = snap
 	_last_stages = stages_doc if not stages_doc.is_empty() else _last_stages
 	var c := default_campaign(snap)
-	var cleared := (c["cleared_stages"] as Array).size()
-	var mc := int(c["unlocked_module_count"]); var mt := int(c["total_module_count"]); var stars := int(c["total_stars"])
-	_progress_lbl.text = ("S%d/10·武%d/%d·★%d" % [cleared, mc, mt, stars]) if _compact_mode else ("战役 %d/10 · 武器 %d/%d · ★%d/30" % [cleared, mc, mt, stars])
-	if stages_btn != null:
-		stages_btn.text = "航图" if _compact_mode else "战役航图"
-		stages_btn.custom_minimum_size.x = 50.0 if _compact_mode else 76.0
-	if endless_btn != null:
-		endless_btn.visible = bool(c["endless_unlocked"])
-		endless_btn.text = "∞" if _compact_mode else "∞ 无尽"
-		endless_btn.custom_minimum_size.x = 34.0 if _compact_mode else 68.0
+	_cleared = (c["cleared_stages"] as Array).size()
+	var args := [_cleared, int(c["unlocked_module_count"]), int(c["total_module_count"]), int(c["total_stars"])]
+	_progress_lbl.text = ("战役 %d/10  ·  武器 %d/%d  ·  ★%d/30" if _compact_mode else "战役  %d/10    ·    武器  %d/%d    ·    ★ %d/30") % args
+	_progress_lbl.add_theme_font_size_override("font_size", 11 if _compact_mode else 13)
+	_progress_lbl.custom_minimum_size.x = 181 if _compact_mode else 246
+	if stages_btn and endless_btn:
+		_row.add_theme_constant_override("separation", 5 if _compact_mode else 12)
+		stages_btn.text = "战役航图"
+		stages_btn.custom_minimum_size = Vector2(68 if _compact_mode else 90, 42)
+		endless_btn.visible = bool(c["endless_unlocked"]) and str(snap.get("phase","HUB")) == "HUB"
+		endless_btn.text = "∞ 无尽"
+		endless_btn.custom_minimum_size = Vector2(58 if _compact_mode else 78, 42)
+		for btn in [stages_btn, endless_btn]:
+			btn.add_theme_font_size_override("font_size", 12 if _compact_mode else 14)
 	queue_redraw()
 	return format_launch_copy(snap, _last_stages)
 
 
 func portrait_offset() -> float:
-	return 36.0 if visible else 0.0
+	return size.y * scale.y + 6.0 if visible else 0.0
 
 
 func place(vp: Vector2, safe_start: Vector2, safe_end: Vector2, left_bar: Control, right_bar: Control, portrait: bool, compact: bool, bars_alpha: float, rise: float) -> void:
-	var next_compact := compact or portrait
+	var gap_l := left_bar.position.x + left_bar.size.x * left_bar.scale.x + 8.0
+	var gap_r := right_bar.position.x - 8.0
+	var next_compact := portrait or compact or gap_r - gap_l < 456.0 * scale.x
 	if next_compact != _compact_mode:
 		_compact_mode = next_compact
 		refresh(_last_snap, _last_stages)
 	modulate.a = bars_alpha
 	size = get_combined_minimum_size()
-	var gap_l := left_bar.position.x + left_bar.size.x + 12.0
-	var gap_r := right_bar.position.x - 12.0
-	if portrait:
-		position = Vector2(roundf((vp.x - safe_start.x - safe_end.x - size.x) * 0.5 + safe_start.x), right_bar.position.y + right_bar.size.y + 6.0 - rise * 0.3)
-	elif gap_r - gap_l >= size.x:
-		position = Vector2(roundf((gap_l + gap_r - size.x) * 0.5), left_bar.position.y + maxf(0.0, (left_bar.size.y - size.y) * 0.5))
+	var extent := size * scale
+	if not portrait and gap_r - gap_l >= extent.x:
+		var centered := vp.x * 0.5 - extent.x * 0.5
+		position = Vector2(roundf(clampf(centered, gap_l, gap_r - extent.x)), left_bar.position.y)
 	else:
-		position = Vector2(roundf((vp.x - size.x) * 0.5), maxf(left_bar.position.y + left_bar.size.y, right_bar.position.y + right_bar.size.y) + 6.0 - rise * 0.3)
+		var top := right_bar.position.y + right_bar.size.y * right_bar.scale.y
+		position = Vector2(roundf((vp.x - safe_start.x - safe_end.x - extent.x) * 0.5 + safe_start.x), top + 6.0 - rise * 0.3)
 	queue_redraw()

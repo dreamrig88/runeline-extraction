@@ -14,6 +14,7 @@ var armory_overlay: LoadoutArmoryOverlay
 
 var _last_snapshot := {}
 var _start_run_cb := Callable()
+var _armory_stage := 0
 
 var _workshop_balance: Label
 var _dmg_title: Label
@@ -56,7 +57,7 @@ func build(parent: Control, cb: Dictionary) -> void:
 	armory_overlay = LoadoutArmoryOverlay.new()
 	parent.add_child(armory_overlay)
 	_start_run_cb = cb["start_run"] as Callable
-	armory_overlay.configure(cb["modules"], cb["cards"], cb["dispatch"] as Callable, _start_run_cb, cb["toast"] as Callable)
+	armory_overlay.configure(cb["modules"], cb["cards"], cb["dispatch"] as Callable, _deploy_armory, cb["toast"] as Callable)
 
 	hub_view.replay.pressed.connect(cb["return_to_title"] as Callable)
 	hub_view.armory.pressed.connect(open_armory)
@@ -70,8 +71,16 @@ func build(parent: Control, cb: Dictionary) -> void:
 	hub_view.leave.pressed.connect(cb["save_and_exit"] as Callable)
 
 
-func open_armory() -> void:
+func open_armory(stage_id := 0) -> void:
+	# A fresh briefing always replaces the previous (possibly cancelled) route.
+	_armory_stage = stage_id
 	armory_overlay.open(_last_snapshot)
+
+
+func _deploy_armory() -> void:
+	var target := _armory_stage
+	_armory_stage = 0
+	_start_run_cb.call(target)
 
 
 func _on_launch_pressed() -> void:
@@ -79,7 +88,7 @@ func _on_launch_pressed() -> void:
 		if _start_run_cb.is_valid():
 			_start_run_cb.call()
 		return
-	open_armory()
+	open_armory(int(StageHubWidget.default_campaign(_last_snapshot).selected_stage))
 
 
 func handle_sim_events(events: Array) -> bool:
