@@ -13,19 +13,22 @@ var summary_overlay: ColorRect
 var help_overlay: ColorRect
 
 var _summary_panel: PanelContainer
+var _receipt_fit := 1.0
+var _summary_split := BoxContainer.new()
+var _receipt_scroll := preload("res://ui/CampaignScroll.gd").new()
+var _receipt := VBoxContainer.new()
+var _last_receipt := {}
+var _reduced := false
 var _summary_title_lbl: Label
 var _summary_body_lbl: Label
 var _loadout_strip: PanelContainer
 var _loadout_lbl: Label
 var _earnings: Label
 const Seal := preload("res://ui/ArrivalSeal.gd")
-const BP_BG := Color("0c1220", 0.96)
-const BP_INNER := Color("11192b", 0.96)
 const BP_PAPER := Color("f4f1ea")
 const BP_SUB := Color("9fb0cf")
 const BP_CYAN := Color("56d2ff")
 const BP_GOLD := Color("f5c451")
-const BP_RED := Color("d12638")
 var _summary_hash_lbl: Label
 var _details := Button.new()
 var _cargo := HBoxContainer.new()
@@ -59,45 +62,51 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	TransitionDirector.setup_blur_backdrop(summary_overlay, Color(0.05, 0.08, 0.16, 0.60))
 	summary_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(summary_overlay)
-
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	summary_overlay.add_child(center)
-
 	_summary_panel = PanelContainer.new()
-	_summary_panel.custom_minimum_size = Vector2(580, 0)
 	_summary_panel.add_theme_stylebox_override("panel", TechChrome.make_chamfer("dark", 10.0, Vector2(20, 18), BP_CYAN))
 	center.add_child(_summary_panel)
-
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	_summary_panel.add_child(vb)
-
 	_summary_title_lbl = Label.new()
 	_summary_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_summary_title_lbl.add_theme_font_size_override("font_size", 24)
 	vb.add_child(_summary_title_lbl)
-
+	vb.add_child(_summary_split)
+	_summary_split.add_theme_constant_override("separation", 12)
+	_stage_banner = ClearBanner.build()
+	_stage_banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_banner.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_summary_split.add_child(_stage_banner)
+	_receipt_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_receipt_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_summary_split.add_child(_receipt_scroll)
+	_receipt.add_theme_constant_override("separation", 10)
+	_receipt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_receipt_scroll.add_child(_receipt)
+	for el in [_receipt, _stage_banner, _summary_title_lbl]:
+		el.minimum_size_changed.connect(_fit_receipt)
 	_earnings = Label.new()
 	_earnings.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_earnings.add_theme_stylebox_override("normal", TechChrome.make_chamfer("amber", 6.0, Vector2(12, 10), BP_GOLD))
 	_earnings.add_theme_color_override("font_color", Color("fff1be"))
-	_earnings.add_theme_font_size_override("font_size", 24)
-	vb.add_child(_earnings)
-
+	_earnings.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_earnings.resized.connect(_wrap_total)
+	_receipt.add_child(_earnings)
 	_summary_body_lbl = Label.new()
 	_summary_body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary_body_lbl.add_theme_font_size_override("font_size", 16)
 	_summary_body_lbl.add_theme_color_override("font_color", BP_PAPER)
-	vb.add_child(_summary_body_lbl)
-
+	_receipt.add_child(_summary_body_lbl)
 	_loadout_strip = PanelContainer.new()
 	_loadout_strip.name = "LoadoutReceiptStrip"
 	_loadout_strip.visible = false
 	_loadout_strip.add_theme_stylebox_override("panel", TechChrome.make_chamfer("dark", 6.0, Vector2(10, 6), Color("f5c451")))
-	vb.add_child(_loadout_strip)
+	_receipt.add_child(_loadout_strip)
 	_loadout_lbl = Label.new()
 	_loadout_lbl.name = "LoadoutReceiptLabel"
 	_loadout_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -105,23 +114,20 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	_loadout_lbl.add_theme_font_size_override("font_size", 13)
 	_loadout_lbl.add_theme_color_override("font_color", Color("f4f1ea"))
 	_loadout_strip.add_child(_loadout_lbl)
-
 	_diagnosis = Diagnosis.card()
-	vb.add_child(_diagnosis)
-	_stage_banner = ClearBanner.build()
-	vb.add_child(_stage_banner)
-
+	_receipt.add_child(_diagnosis)
 	var row := HBoxContainer.new()
-	vb.add_child(row)
+	_receipt.add_child(row)
 	_cargo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_cargo)
 	_details.text = "战局详情  +"
 	_details.toggle_mode = true
-	_details.custom_minimum_size = Vector2(120, 36)
+	_details.custom_minimum_size = Vector2(96, 40)
 	TechChrome.style_button(_details, "dark", 6.0, Vector2(10, 4))
 	_details.toggled.connect(func(open: bool) -> void:
 		AudioManager.play_ui_click()
 		_summary_hash_lbl.visible = open
+		if open: _receipt_scroll.ensure_control_visible.call_deferred(_summary_hash_lbl)
 		_details.text = "收起详情  −" if open else "战局详情  +"
 	)
 	row.add_child(_details)
@@ -130,8 +136,7 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	_summary_hash_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary_hash_lbl.add_theme_font_size_override("font_size", 11)
 	_summary_hash_lbl.add_theme_color_override("font_color", BP_SUB)
-	vb.add_child(_summary_hash_lbl)
-
+	_receipt.add_child(_summary_hash_lbl)
 	var ok_btn := Button.new()
 	ok_btn.custom_minimum_size = Vector2(0, 48)
 	ok_btn.text = "收下灵髓，返回主页"
@@ -151,16 +156,13 @@ func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rule
 	TransitionDirector.setup_blur_backdrop(help_overlay, Color(0.03, 0.05, 0.10, 0.72))
 	help_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(help_overlay)
-
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	help_overlay.add_child(center)
-
 	_help_panel = PanelContainer.new()
 	_help_panel.custom_minimum_size = Vector2(720, 0)
 	_help_panel.add_theme_stylebox_override("panel", TechChrome.make_chamfer("dark", 10.0, Vector2(18, 16), BP_CYAN))
 	center.add_child(_help_panel)
-
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 12)
 	_help_panel.add_child(stack)
@@ -185,7 +187,6 @@ func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rule
 		)
 		_help_tabs.append(tab)
 		tabs.add_child(tab)
-
 	_help_scroll = ScrollContainer.new()
 	_help_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	stack.add_child(_help_scroll)
@@ -280,6 +281,19 @@ func _show_help_page(index: int) -> void:
 		TechChrome.style_button(_help_tabs[i], "klein" if i == idx else "dark", 6.0, Vector2(6, 6))
 	_help_scroll.scroll_vertical = 0
 
+func _wrap_total() -> void:
+	var flat := _earnings.text.replace("\n= ", " = ")
+	var width := _earnings.get_theme_font("font").get_string_size(flat,HORIZONTAL_ALIGNMENT_LEFT,-1,_earnings.get_theme_font_size("font_size")).x
+	_earnings.text = flat.replace(" = ", "\n= ") if width + 28 > _earnings.size.x else flat
+
+func _fit_receipt() -> void:
+	# Keep title, unlock and confirmation pinned. Allow only the receipt to scroll.
+	var limit := (_viewport_size.y - 2.0 * maxf(_insets.get("top", 0), _insets.get("bottom", 0))) * _receipt_fit - 134.0
+	limit -= _summary_title_lbl.get_combined_minimum_size().y
+	if _summary_split.vertical and _stage_banner.visible:
+		limit -= _stage_banner.get_combined_minimum_size().y + 12.0
+	_receipt_scroll.custom_minimum_size.y = minf(_receipt.get_combined_minimum_size().y, maxf(60, limit))
+
 func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 	_viewport_size = viewport_size
 	_insets = insets
@@ -289,7 +303,21 @@ func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 		return
 	var avail_w := maxf(300.0, viewport_size.x - float(insets.get("left", 0)) - float(insets.get("right", 0)) - 20.0)
 	var avail_h := maxf(360.0, viewport_size.y - float(insets.get("top", 0)) - float(insets.get("bottom", 0)) - 28.0)
-	_summary_panel.custom_minimum_size.x = minf(580.0, avail_w)
+	var safe_w := viewport_size.x - 2.0 * maxf(insets.get("left", 0), insets.get("right", 0)) - 20.0
+	# Match the real display scale without letting the modal tween reset it.
+	var center := _summary_panel.get_parent() as CenterContainer
+	var fit := float(summary_overlay.get_window().size.x) / maxf(1, viewport_size.x)
+	_receipt_fit = maxf(minf(fit,1), maxf(352.0/viewport_size.y, 328.0/viewport_size.x))
+	center.scale = Vector2.ONE / _receipt_fit
+	center.set_anchor_and_offset(SIDE_RIGHT, _receipt_fit, 0.0)
+	center.set_anchor_and_offset(SIDE_BOTTOM, _receipt_fit, 0.0)
+	safe_w = (safe_w+20)*_receipt_fit-20
+	var split := safe_w >= 660.0 and avail_h*_receipt_fit < 520.0
+	_summary_split.vertical = not split
+	_summary_panel.custom_minimum_size.x = minf(816.0 if split else 580.0, safe_w)
+	_summary_title_lbl.add_theme_font_size_override("font_size", 19 if safe_w < 540.0 or split else 24)
+	_earnings.add_theme_font_size_override("font_size", 15 if safe_w < 540.0 or split else 19)
+	_fit_receipt()
 	_help_panel.custom_minimum_size.x = minf(760.0, avail_w)
 	_help_scroll.custom_minimum_size.y = minf(374.0 if avail_w < 640.0 else 300.0, avail_h - 235.0)
 	for tab in _help_tabs:
@@ -299,6 +327,7 @@ func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 
 
 func set_reduced_motion(reduced: bool) -> void:
+	_reduced = reduced
 	if reward_view != null:
 		reward_view.reduced_motion = reduced
 
@@ -348,7 +377,7 @@ func _receipt_icons(src: Dictionary, icons: Callable, relics: Dictionary) -> voi
 		icon.texture = icons.call(int(item.template_id))
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.custom_minimum_size = Vector2(28, 30)
+		icon.custom_minimum_size = Vector2(24, 30)
 		icon.tooltip_text = "%s  +%d 灵髓" % [relics[int(item.template_id)].name, item.amount]
 		_cargo.add_child(icon)
 	if entries.size() > 6:
@@ -358,7 +387,14 @@ func _receipt_icons(src: Dictionary, icons: Callable, relics: Dictionary) -> voi
 
 func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary, icons: Callable) -> void:
 	var src: Dictionary = summary_event if not summary_event.is_empty() else snapshot.get("summary", {})
+	if TransitionDirector.is_modal_open(summary_overlay) and _last_receipt == src:
+		return
+	_last_receipt = src
+	_receipt_scroll.scroll_vertical = 0
 	var out := str(src.get("outcome", "EXTRACTED_EARLY"))
+	var cr: Variant = src.get("campaign_result", {})
+	if out == "EXTRACTED_FULL" and cr is Dictionary and cr.get("stage_cleared", false):
+		out = "STAGE_CLEARED"
 	var cw := int(src.get("completed_waves", 0))
 	var mult := float(int(src.get("multiplier_milli", 1000))) / 1000.0
 	var raw_sec: Variant = src.get("relics_secured", 0)
@@ -370,7 +406,6 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 	_details.button_pressed = false
 	_receipt_icons(src, icons, relics)
 	var h := str(src.get("state_hash", ""))
-
 	match out:
 		"STAGE_CLEARED":
 			_summary_title_lbl.text = "战役通关    /    STAGE CLEARED"
@@ -384,8 +419,7 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 		_:
 			_summary_title_lbl.text = "城门失守    /    BREACHED"
 			_summary_title_lbl.add_theme_color_override("font_color", Color("ff6e7b"))
-
-	if src.get("combat", {}).get("extraction", false):
+	if out != "STAGE_CLEARED" and src.get("combat", {}).get("extraction", false):
 		_summary_title_lbl.text = "归航失守    /    BREACHED" if out == "FAILED_VAULT_ONLY" else "归航凯旋    /    EXTRACTED"
 	var rate := "护航 ×%.1f    /    未护航 ×1" % mult
 	if out == "FAILED_VAULT_ONLY":
@@ -393,7 +427,7 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 	if src.get("legacy_receipt", false):
 		rate = "旧档结算 ×%.1f" % mult
 	_earnings.text = Seal.breakdown(src)
-	_earnings.add_theme_font_size_override("font_size", 18 if _viewport_size.x < 540 else 22)
+	_wrap_total()
 	var stock := "带出 %d 件    /    暂存未带出 %d 件" % [sec, lost]
 	if out == "FAILED_VAULT_ONLY":
 		stock = "保险救回 %d 件    /    共损失 %d 件" % [sec, lost]
@@ -410,6 +444,6 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 			int(ls.get("insured_refund_total", 0)),
 		]
 	Diagnosis.render(_diagnosis, src, snapshot, modules, relics)
-	var cr: Variant = src.get("campaign_result", {})
-	ClearBanner.render(_stage_banner, cr as Dictionary if cr is Dictionary else {}, modules, icons)
+	ClearBanner.render(_stage_banner, cr as Dictionary if cr is Dictionary else {}, modules, icons, _reduced)
+	_fit_receipt()
 	_summary_hash_lbl.text = "战局校验  /  %s" % h

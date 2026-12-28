@@ -75,24 +75,23 @@ static func _essence_math_line(result: Dictionary, failed: bool) -> String:
 	var ls: Dictionary = result.get("loadout_settlement", {}) as Dictionary
 	var loadout_delta := int(ls.get("net_essence_delta", 0))
 	var actual := int(result.get("earned_currency", 0))
-	var mult_milli := int(result.get("multiplier_milli", 1000))
-	var expected := 0
-	for item in payouts:
-		if not (item is Dictionary):
-			continue
-		var base := int(item.get("base", 0))
-		var escorts := int(item.get("escort_waves", 0))
-		if failed:
-			expected += base
-		else:
-			expected += base * (mult_milli if escorts > 0 else 1000) / 1000
-	if payouts.is_empty() and expected == 0 and loadout_delta == 0:
+	var campaign: Variant = result.get("campaign_result", {})
+	var first := int(campaign.get("first_clear_essence", 0)) if campaign is Dictionary else 0
+	if payouts.is_empty() and loadout_delta == 0 and first == 0:
 		return ""
-	if not failed and expected < actual - loadout_delta:
-		expected = actual - loadout_delta
-	var diff := actual - expected
-	var note := "（含战备净额 %+d）" % loadout_delta if loadout_delta != 0 else ""
-	return "灵髓核算 · 应得 %d / 实得 %d / 差额 %+d%s" % [expected, actual, diff, note]
+	# Use the issued receipt (including per-item rounding), not the forecast.
+	# On defeat compare insured recovery with the original appraised value.
+	var expected := first + loadout_delta
+	for item in payouts:
+		if item is Dictionary:
+			expected += int(item.get("base" if failed else "amount", 0))
+	var notes := PackedStringArray()
+	if first > 0:
+		notes.append("首通 +%d" % first)
+	if loadout_delta != 0:
+		notes.append("战备净额 %+d" % loadout_delta)
+	var note := "（含%s）" % "，".join(notes) if not notes.is_empty() else ""
+	return "灵髓核算 · 应得 %d / 实得 %d / 差额 %+d%s" % [expected, actual, actual - expected, note]
 
 
 static func describe(result: Dictionary, snapshot: Dictionary, modules: Dictionary, relics: Dictionary) -> PackedStringArray:

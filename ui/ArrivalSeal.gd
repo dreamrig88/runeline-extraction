@@ -13,8 +13,11 @@ var _time := 0.0
 
 static func breakdown(receipt: Dictionary) -> String:
 	var base := 0
+	var escort := 0
 	for item in receipt.get("payouts", []):
 		base += int(item.base)
+		if int(item.get("escort_waves", 0)) > 0:
+			escort += int(item.get("amount", item.base)) - int(item.base)
 	var total := int(receipt.earned_currency)
 	var ls: Dictionary = receipt.get("loadout_settlement", {})
 	if receipt.outcome == "FAILED_VAULT_ONLY":
@@ -25,13 +28,21 @@ static func breakdown(receipt: Dictionary) -> String:
 		return "灵髓  +%d" % total
 	if receipt.get("legacy_receipt", false):
 		return "灵髓  +%d" % total
+	# Only per-relic payouts contain escort income. The run total also includes
+	# equipment settlement and the one-time campaign reward.
+	var campaign: Variant = receipt.get("campaign_result", {})
+	var first := int(campaign.get("first_clear_essence", 0)) if campaign is Dictionary else 0
 	var maint := int(ls.get("maintenance_fee", 0))
-	var payout := int(ls.get("relic_payout", total + maint))
-	if maint > 0 and payout >= base:
-		return "%d 基础  +  %d 护航  −  %d 维修  =  %d 灵髓" % [base, payout - base, maint, total]
-	if base > total:
-		return "灵髓  +%d" % total
-	return "%d 基础  +  %d 护航  =  %d 灵髓" % [base, total - base, total]
+	if base + escort + first - maint != total:
+		return "灵髓  +%d（含首通 %d）" % [total, first] if first > 0 else "灵髓  +%d" % total
+	if base == 0 and first > 0:
+		return "首通奖励  +%d 灵髓" % first
+	var parts := "%d 基础 + %d 护航" % [base, escort]
+	if first > 0:
+		parts += " + %d 首通" % first
+	if maint > 0:
+		parts += " − %d 维修" % maint
+	return "%s = %d 灵髓" % [parts, total]
 
 func begin(receipt: Dictionary, icon_provider: Callable) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)

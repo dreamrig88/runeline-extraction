@@ -27,6 +27,9 @@ static func draw_sky(canvas: Control, plate: Texture2D, horizon: float, sky_frac
 		var y := -10.0 + 3.0 * cos(t * 0.31)
 		var src := Rect2(0, 0, plate.get_width(), plate.get_height() * sky_frac)
 		canvas.draw_texture_rect_region(plate, Rect2(x, y, sz.x + 28, horizon - y), src)
+		if plate.resource_path == "res://assets/art/bg_corridor.png":
+			# Feather only the printed arc. Gate, lanes and actors are drawn later.
+			HomeLandmark.draw_mist(canvas, Rect2(-sz.x * 0.18, -horizon * 0.18, sz.x * 1.38, horizon * 1.30), 0.14, Color("dbe0ea"))
 
 static func draw_engraving(canvas: Control, horizon: float, anim_time: float, reduced_motion: bool = false) -> void:
 	var sz := canvas.size

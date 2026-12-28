@@ -128,6 +128,10 @@
     }
   ],
   "active_assets": {
+    "campaign_chart": [
+      "assets/art/bathymetry.png",
+      "assets/art/waypoints.png"
+    ],
     "fortress_c": [
       "assets/art/fortress_c/gate_c_alarm.png",
       "assets/art/fortress_c/gate_c_heavy.png",
