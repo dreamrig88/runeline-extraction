@@ -30,6 +30,21 @@
     #track { height: 2px; background: #dde2ed; margin-bottom: .8rem; }
     #fill { height: 100%; background: var(--blue); transform-origin: left; transform: scaleX(0); transition: transform .18s linear; }
     #error { padding: 1rem; background: #fff; border: 1px solid #b51b40; color: #941736; white-space: pre-line; overflow-wrap: anywhere; font: 14px/1.6 sans-serif; }
+    #webgl-lost {
+      position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
+      background: rgba(248, 249, 252, 0.94); padding: 1.5rem;
+    }
+    #webgl-lost[hidden] { display: none; }
+    #webgl-lost .card {
+      width: min(86vw, 28rem); padding: 1.5rem; background: #fff;
+      border: 1px solid #192039; border-left: 4px solid #b51b40;
+      font: 14px/1.6 sans-serif; color: #192039;
+    }
+    #webgl-lost .card strong { display: block; margin-bottom: .5rem; letter-spacing: .06em; }
+    #webgl-lost button {
+      margin-top: 1rem; padding: .5rem 1.25rem; border: 1px solid var(--blue);
+      background: var(--blue); color: #fff; font: 500 13px/1 sans-serif; cursor: pointer;
+    }
     @media (prefers-reduced-motion: reduce) { #fill { transition: none; } }
   </style>
   <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
@@ -51,6 +66,68 @@
       <noscript>请启用 JavaScript 后刷新页面。</noscript>
     </main>
   </div>
+  <div id="webgl-lost" role="alert" hidden>
+    <div class="card">
+      <strong>图形上下文已中断 · WebGL Context Lost</strong>
+      <p>浏览器暂时回收了 GPU 资源。请稍候自动恢复，或点击下方按钮重新接入雪原终端。</p>
+      <button type="button" onclick="location.reload()">重新加载终端</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const contexts = new Set();
+      function trackAudioContext(name) {
+        const Native = window[name];
+        if (!Native || Native.__runelineTracked) return;
+        const Wrapped = function () {
+          const ctx = new Native(...arguments);
+          contexts.add(ctx);
+          return ctx;
+        };
+        Wrapped.prototype = Native.prototype;
+        Object.setPrototypeOf(Wrapped, Native);
+        Wrapped.__runelineTracked = true;
+        window[name] = Wrapped;
+      }
+      trackAudioContext('AudioContext');
+      trackAudioContext('webkitAudioContext');
+      function resumeAllAudio() {
+        if (document.hidden) return;
+        contexts.forEach(ctx => {
+          if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+            ctx.resume().catch(() => {});
+          }
+        });
+      }
+      function suspendAllAudio() {
+        contexts.forEach(ctx => {
+          if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+            ctx.suspend().catch(() => {});
+          }
+        });
+      }
+      window.runelineAudioHook = { resume: resumeAllAudio, suspend: suspendAllAudio };
+      ['touchend', 'pointerup', 'click', 'keydown'].forEach(ev =>
+        window.addEventListener(ev, resumeAllAudio, { passive: true, capture: true })
+      );
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) suspendAllAudio();
+        else resumeAllAudio();
+      });
+      const canvas = document.getElementById('canvas');
+      const banner = document.getElementById('webgl-lost');
+      if (canvas && banner) {
+        canvas.addEventListener('webglcontextlost', e => {
+          e.preventDefault();
+          banner.hidden = false;
+        }, false);
+        canvas.addEventListener('webglcontextrestored', () => {
+          banner.hidden = true;
+          resumeAllAudio();
+        }, false);
+      }
+    })();
+  </script>
   <script src="index.js"></script>
   <script>
     window.runelineSafeArea = function () {
@@ -59,7 +136,7 @@
       return [Math.max(0, parseFloat(css.paddingLeft) || 0) / w, Math.max(0, parseFloat(css.paddingTop) || 0) / h,
               Math.max(0, parseFloat(css.paddingRight) || 0) / w, Math.max(0, parseFloat(css.paddingBottom) || 0) / h];
     };
-    const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":40173524,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17861428,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
     const GODOT_THREADS_ENABLED = false;
     (async function () {
       const byId = id => document.getElementById(id);
