@@ -3,49 +3,215 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#f8f9fc">
+  <meta name="theme-color" content="#080c14">
   <title>$GODOT_PROJECT_NAME</title>
   <style>
-    :root { --snow: #f8f9fc; --blue: #0e2eff; background: var(--snow); color: #192039; }
+    :root {
+      --obsidian: #080c14;
+      --ink-deep: #0c1220;
+      --bone: #f4f1ea;
+      --slate: #8a96ad;
+      --blue: #0e2eff;
+      --blue-glow: #6d8dff;
+      --brass: #cfa354;
+      background: var(--obsidian);
+      color: var(--bone);
+    }
     html, body {
       margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
       -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      background: var(--obsidian);
     }
     #canvas, #status {
       position: fixed; inset: 0; width: 100%; height: 100%;
-      background: var(--snow); touch-action: none; -webkit-tap-highlight-color: transparent;
+      touch-action: none; -webkit-tap-highlight-color: transparent;
     }
+    #canvas { display: block; outline: none; background: var(--obsidian); }
     #safe-area {
       position: fixed; visibility: hidden; pointer-events: none;
       padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
                env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     }
-    #canvas { display: block; outline: none; }
-    #status { display: grid; place-items: center; overflow: auto; }
-    main { width: min(82vw, 31rem); padding: 1rem 0; }
-    small, output { font: 12px/1.7 Consolas, monospace; color: #556078; }
-    small { letter-spacing: .15em; }
-    h1 { margin: 1.5rem 0 2.5rem; font: 500 clamp(16px, 4vw, 23px)/1.3 "Songti SC", SimSun, serif; letter-spacing: .16em; }
-    em { display: block; margin: 0 0 .8rem -.04em; font: italic clamp(48px, 15vw, 96px)/1 Georgia, serif; letter-spacing: -.06em; }
-    #track { height: 2px; background: #dde2ed; margin-bottom: .8rem; }
-    #fill { height: 100%; background: var(--blue); transform-origin: left; transform: scaleX(0); transition: transform .18s linear; }
-    #error { padding: 1rem; background: #fff; border: 1px solid #b51b40; color: #941736; white-space: pre-line; overflow-wrap: anywhere; font: 14px/1.6 sans-serif; }
+
+    /* Hypergryph Editorial Proof Loading Screen (instant 0ms brand impact) */
+    #status {
+      display: grid; place-items: center; overflow: hidden;
+      background:
+        radial-gradient(64% 72% at 76% 42%, rgba(14, 46, 255, 0.19) 0%, rgba(14, 46, 255, 0.04) 48%, rgba(8, 12, 20, 0) 76%),
+        radial-gradient(48% 52% at 18% 82%, rgba(207, 163, 84, 0.06) 0%, rgba(8, 12, 20, 0) 70%),
+        linear-gradient(125deg, #070b12 0%, #0b111e 55%, #060910 100%);
+      transition: opacity 0.28s ease-out;
+    }
+    #status.is-exit { opacity: 0; pointer-events: none; }
+
+    /* Subtle architectural grid & diagonal beam */
+    .grid-bg {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(244, 241, 234, 0.032) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(244, 241, 234, 0.032) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(circle at 50% 50%, #000 32%, rgba(0,0,0,0.22) 100%);
+    }
+    .diag-band {
+      position: absolute; top: -25%; left: 56%; width: 22vw; min-width: 190px; height: 150%;
+      background: linear-gradient(180deg, rgba(14, 46, 255, 0.08), rgba(244, 241, 234, 0.028) 48%, rgba(14, 46, 255, 0.05));
+      border-left: 1px solid rgba(14, 46, 255, 0.42);
+      border-right: 1px solid rgba(244, 241, 234, 0.14);
+      transform: rotate(-19deg);
+      pointer-events: none;
+    }
+    .watermark {
+      position: absolute; right: 4vw; bottom: -6vh; pointer-events: none;
+      font: 700 clamp(180px, 34vw, 440px)/0.85 Georgia, serif;
+      letter-spacing: -0.04em;
+      color: transparent;
+      -webkit-text-stroke: 1px rgba(244, 241, 234, 0.055);
+    }
+    .watermark-top {
+      position: absolute; left: 3vw; top: -2vh; pointer-events: none;
+      font: 700 clamp(54px, 11vw, 132px)/0.9 Consolas, monospace;
+      letter-spacing: 0.14em;
+      color: rgba(244, 241, 234, 0.026);
+    }
+
+    /* Outer 1px editorial registration frame */
+    .frame {
+      position: absolute; inset: clamp(12px, 2.4vw, 24px);
+      border: 1px solid rgba(244, 241, 234, 0.14);
+      pointer-events: none;
+    }
+    .tick {
+      position: absolute; width: 14px; height: 14px;
+      border-color: rgba(244, 241, 234, 0.56); border-style: solid; border-width: 0;
+    }
+    .tick.tl { top: -1px; left: -1px; border-top-width: 1px; border-left-width: 1px; }
+    .tick.tr { top: -1px; right: -1px; border-top-width: 1px; border-right-width: 1px; }
+    .tick.bl { bottom: -1px; left: -1px; border-bottom-width: 1px; border-left-width: 1px; }
+    .tick.br { bottom: -1px; right: -1px; border-bottom-width: 1px; border-right-width: 1px; }
+    .corner-meta {
+      position: absolute; font: 500 10px/1 Consolas, "SFMono-Regular", monospace;
+      letter-spacing: 0.16em; color: rgba(244, 241, 234, 0.48); white-space: nowrap;
+    }
+    .corner-meta.tl { top: 12px; left: 16px; }
+    .corner-meta.tr { top: 12px; right: 16px; }
+    .corner-meta.bl { bottom: 12px; left: 16px; }
+    .corner-meta.br { bottom: 12px; right: 16px; color: rgba(207, 163, 84, 0.72); }
+
+    /* Rotating precision astrolabe behind right side */
+    .astrolabe {
+      position: absolute; right: 8vw; top: 50%; width: min(62vmin, 440px); height: min(62vmin, 440px);
+      transform: translateY(-50%); pointer-events: none; opacity: 0.88;
+    }
+    .spin-cw { transform-origin: 150px 150px; animation: spinCw 42s linear infinite; }
+    .spin-ccw { transform-origin: 150px 150px; animation: spinCcw 28s linear infinite; }
+    @keyframes spinCw { to { transform: rotate(360deg); } }
+    @keyframes spinCcw { to { transform: rotate(-360deg); } }
+
+    /* Foreground asymmetric editorial masthead */
+    main {
+      position: relative; z-index: 2;
+      width: min(86vw, 39rem);
+      margin-right: auto; margin-left: clamp(28px, 9vw, 120px);
+      padding: 1.5rem 0;
+    }
+    .badge-row {
+      display: inline-flex; align-items: center; gap: 10px;
+      margin-bottom: 1.15rem;
+    }
+    .idx-chip {
+      display: inline-grid; place-items: center; min-width: 28px; height: 20px; padding: 0 6px;
+      background: var(--blue); color: #fff;
+      font: 700 10px/1 Consolas, monospace; letter-spacing: 0.14em;
+      clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
+    }
+    .kicker {
+      font: 500 11px/1 Consolas, monospace; letter-spacing: 0.2em; color: var(--slate);
+    }
+    h1 {
+      margin: 0 0 1.45rem;
+      padding-left: 1rem;
+      border-left: 2px solid var(--blue);
+      font: 500 clamp(15px, 2.8vw, 20px)/1.35 "Songti SC", "Noto Serif SC", SimSun, serif;
+      letter-spacing: 0.26em; color: rgba(244, 241, 234, 0.90);
+    }
+    em {
+      display: block; margin: 0 0 0.55rem -0.05em;
+      font: italic clamp(52px, 11vw, 102px)/0.96 Georgia, "Times New Roman", serif;
+      letter-spacing: -0.055em; color: var(--bone);
+      text-shadow: 0 0 28px rgba(14, 46, 255, 0.28);
+    }
+    .motto {
+      margin: 0 0 2.0rem;
+      font: 400 12px/1.6 Consolas, "Microsoft YaHei", sans-serif;
+      letter-spacing: 0.18em; color: rgba(207, 163, 84, 0.80);
+    }
+
+    /* Progress rail with shader-compile scanning state */
+    #loading { width: min(82vw, 29rem); }
+    #track {
+      position: relative; height: 2px; background: rgba(244, 241, 234, 0.16);
+      margin-bottom: 0.72rem; overflow: hidden;
+    }
+    #fill {
+      position: relative; height: 100%; background: var(--blue);
+      transform-origin: left; transform: scaleX(0);
+      transition: transform 0.18s linear;
+    }
+    #fill::after {
+      content: ""; position: absolute; right: 0; top: -1px; width: 16px; height: 4px;
+      background: #c7d6ff; box-shadow: 0 0 12px var(--blue-glow);
+    }
+    #track.is-compiling::after {
+      content: ""; position: absolute; inset: 0; width: 32%;
+      background: linear-gradient(90deg, transparent, rgba(244, 241, 234, 0.92), transparent);
+      animation: scanBar 1.15s ease-in-out infinite;
+    }
+    @keyframes scanBar {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(350%); }
+    }
+    .tele-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    output {
+      font: 400 11px/1.6 Consolas, "Microsoft YaHei", monospace;
+      color: var(--slate); letter-spacing: 0.08em; font-variant-numeric: tabular-nums;
+    }
+    #pct {
+      font: 600 11px/1 Consolas, monospace; color: var(--bone);
+      letter-spacing: 0.12em; font-variant-numeric: tabular-nums;
+    }
+
+    #error {
+      margin-top: 1rem; padding: 1rem;
+      background: rgba(16, 22, 34, 0.96);
+      border: 1px solid rgba(207, 46, 59, 0.75); border-left: 3px solid #cf2e3b;
+      color: #f8b4ba; white-space: pre-line; overflow-wrap: anywhere;
+      font: 13px/1.6 sans-serif;
+    }
     #webgl-lost {
       position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
-      background: rgba(248, 249, 252, 0.94); padding: 1.5rem;
+      background: rgba(8, 12, 20, 0.94); padding: 1.5rem;
     }
     #webgl-lost[hidden] { display: none; }
     #webgl-lost .card {
-      width: min(86vw, 28rem); padding: 1.5rem; background: #fff;
-      border: 1px solid #192039; border-left: 4px solid #b51b40;
-      font: 14px/1.6 sans-serif; color: #192039;
+      width: min(86vw, 28rem); padding: 1.5rem; background: #0f1624;
+      border: 1px solid rgba(244, 241, 234, 0.28); border-left: 3px solid #cf2e3b;
+      font: 14px/1.6 sans-serif; color: var(--bone);
     }
     #webgl-lost .card strong { display: block; margin-bottom: .5rem; letter-spacing: .06em; }
     #webgl-lost button {
-      margin-top: 1rem; padding: .5rem 1.25rem; border: 1px solid var(--blue);
+      margin-top: 1rem; padding: .55rem 1.25rem; border: 1px solid var(--blue);
       background: var(--blue); color: #fff; font: 500 13px/1 sans-serif; cursor: pointer;
     }
-    @media (prefers-reduced-motion: reduce) { #fill { transition: none; } }
+    @media (max-width: 720px) {
+      main { margin: 0 auto; width: 84vw; }
+      .astrolabe { right: -12vw; opacity: 0.36; }
+      .corner-meta.tr, .corner-meta.bl { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #fill { transition: none; }
+      .spin-cw, .spin-ccw, #track.is-compiling::after { animation: none; }
+    }
   </style>
   $GODOT_HEAD_INCLUDE
 </head>
@@ -53,12 +219,48 @@
   <div id="safe-area" aria-hidden="true"></div>
   <canvas id="canvas" tabindex="0" aria-label="RuneLine">请启用 HTML5 Canvas。</canvas>
   <div id="status">
+    <div class="grid-bg" aria-hidden="true"></div>
+    <div class="diag-band" aria-hidden="true"></div>
+    <div class="watermark-top" aria-hidden="true">RUNELINE</div>
+    <div class="watermark" aria-hidden="true">09</div>
+    <svg class="astrolabe" viewBox="0 0 300 300" fill="none" aria-hidden="true">
+      <g class="spin-cw">
+        <circle cx="150" cy="150" r="132" stroke="rgba(244,241,234,0.20)" stroke-width="1" stroke-dasharray="6 10"/>
+        <path d="M150 18 A132 132 0 0 1 282 150" stroke="#0e2eff" stroke-width="2"/>
+        <circle cx="282" cy="150" r="3" fill="#cfa354"/>
+      </g>
+      <g class="spin-ccw">
+        <circle cx="150" cy="150" r="102" stroke="rgba(244,241,234,0.34)" stroke-width="1"/>
+        <path d="M48 150 A102 102 0 0 1 150 48" stroke="#f4f1ea" stroke-width="1.6"/>
+        <line x1="150" y1="36" x2="150" y2="56" stroke="rgba(244,241,234,0.55)" stroke-width="1"/>
+        <line x1="150" y1="244" x2="150" y2="264" stroke="rgba(244,241,234,0.55)" stroke-width="1"/>
+      </g>
+      <circle cx="150" cy="150" r="68" stroke="rgba(14,46,255,0.62)" stroke-width="1" stroke-dasharray="2 6"/>
+      <line x1="126" y1="150" x2="174" y2="150" stroke="rgba(244,241,234,0.28)" stroke-width="1"/>
+      <line x1="150" y1="126" x2="150" y2="174" stroke="rgba(244,241,234,0.28)" stroke-width="1"/>
+      <circle cx="150" cy="150" r="4" fill="#cfa354"/>
+    </svg>
+    <div class="frame" aria-hidden="true">
+      <span class="tick tl"></span><span class="tick tr"></span>
+      <span class="tick bl"></span><span class="tick br"></span>
+      <span class="corner-meta tl">ARCHIVE // RUNELINE-09</span>
+      <span class="corner-meta tr">M18 ATELIER · 47°42′N 128°19′E</span>
+      <span class="corner-meta bl">ENGINE // WEBGL 2 · DETERMINISTIC</span>
+      <span class="corner-meta br">SECTOR 00 / 10</span>
+    </div>
     <main>
-      <small>TERMINAL // RUNELINE-09</small>
+      <div class="badge-row">
+        <span class="idx-chip">00</span>
+        <span class="kicker">SNOWFIELD LINK // INITIALIZING</span>
+      </div>
       <h1><em>RuneLine</em>灵纹产线：深渊撤离</h1>
+      <p class="motto">拆掉一座炮，带一盏灯回家 · ABYSSAL EXTRACTION</p>
       <div id="loading">
         <div id="track"><div id="fill"></div></div>
-        <output id="telemetry" aria-live="off">正在接入雪原终端 · 连接中…</output>
+        <div class="tele-row">
+          <output id="telemetry" aria-live="off">正在接入雪原终端 · 校验星图资源…</output>
+          <span id="pct">0%</span>
+        </div>
       </div>
       <div id="error" role="alert" hidden></div>
       <noscript>请启用 JavaScript 后刷新页面。</noscript>
@@ -143,9 +345,15 @@
       function onProgress(current, total) {
         const size = total > 0 ? total : expected;
         const ratio = size ? Math.min(1, current / size) : 0;
+        const pct = Math.floor(ratio * 100);
         byId('fill').style.transform = 'scaleX(' + ratio + ')';
-        byId('telemetry').textContent = '正在接入雪原终端 · ' + mb(current) +
-          (size ? ' / ' + mb(size) + ' (' + Math.floor(ratio * 100) + '%)' : '');
+        byId('pct').textContent = pct + '%';
+        if (ratio >= 0.999) {
+          byId('track').classList.add('is-compiling');
+          byId('telemetry').textContent = '资源校验完成 · 正在初始化雪原渲染（WebGL 2 Shader 编译中）…';
+        } else {
+          byId('telemetry').textContent = '正在下载雪原档案 · ' + mb(current) + (size ? ' / ' + mb(size) : '');
+        }
       }
       try {
         onProgress(0, expected);
@@ -163,10 +371,17 @@
           engine.init(exe),
           engine.preloadFile(packUrl, pckName),
         ]);
+        byId('track').classList.add('is-compiling');
+        byId('pct').textContent = 'INIT';
+        byId('telemetry').textContent = '资源校验完成 · 正在初始化雪原渲染（WebGL 2 Shader 编译中）…';
         await engine.start({ args: ['--main-pack', pckName].concat(GODOT_CONFIG.args || []) });
-        // Keep the opaque plate through the first rendering frame.
+        // Keep the opaque plate through the first rendering frame, then smooth-dissolve into Title poster.
         requestAnimationFrame(() => requestAnimationFrame(() => {
-          byId('status').remove();
+          const st = byId('status');
+          if (st) {
+            st.classList.add('is-exit');
+            setTimeout(() => st.remove(), 300);
+          }
           byId('canvas').focus();
         }));
       } catch (error) {

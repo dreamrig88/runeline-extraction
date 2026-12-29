@@ -36,17 +36,24 @@ static func supported(view: Vector2) -> bool:
 		return false
 	if OS.get_name() == "Web":
 		var r := view.aspect()
-		return r >= 1.25 and r <= 2.40 and ResourceLoader.exists(FILM) and ResourceLoader.exists(FOLEY)
+		return r >= 1.25 and r <= 2.40 and ResourceLoader.exists(FILM)
 	return OS.get_name() == "Windows" and DisplayServer.get_name() != "headless" \
 		and absf(view.aspect() - 16.0 / 9.0) < 0.12 \
-		and ResourceLoader.exists(FILM) and ResourceLoader.exists(FOLEY)
+		and ResourceLoader.exists(FILM)
 
 
 func prepare() -> bool:
 	add_child(_sound)
 	stream = load(FILM) as VideoStream
-	_sound.stream = load(FOLEY) as AudioStream
-	return stream != null and _sound.stream != null
+	if ResourceLoader.exists(FOLEY):
+		_sound.stream = load(FOLEY) as AudioStream
+	else:
+		_sound.stream = null
+	return stream != null
+
+
+func was_stalled() -> bool:
+	return _stalled
 
 
 func _ready() -> void:
@@ -62,7 +69,7 @@ func _ready() -> void:
 	_sound.volume_db = -5.0
 	finished.connect(_release)
 	play()
-	if _audio != null and not bool(_audio.get(&"muted")):
+	if _audio != null and not bool(_audio.get(&"muted")) and _sound.stream != null:
 		_sound.play()
 
 

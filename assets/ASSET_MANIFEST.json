@@ -206,7 +206,8 @@
       "assets/shaders/ui_blur_backdrop.gdshader",
       "assets/shaders/combat_flash.gdshader",
       "assets/shaders/tech_ui_panel.gdshader",
-      "assets/shaders/editorial_cut_wipe.gdshader"
+      "assets/shaders/editorial_cut_wipe.gdshader",
+      "assets/shaders/title_logo_platinum.gdshader"
     ],
     "cards": [
       "assets/cards/card_back.png",

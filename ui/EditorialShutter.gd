@@ -20,6 +20,7 @@ const FILM_START := 0.00
 const FILM_END := 0.80
 const IN_START := 0.68
 const TOTAL_DUR := 0.96
+const WEB_STALL_LIMIT := 0.55
 
 var _busy := false
 var _elapsed := 0.0
@@ -31,6 +32,8 @@ var _wipe_rect := ColorRect.new()
 var _wipe_mat := ShaderMaterial.new()
 var _film := VideoStreamPlayer.new()
 var _film_started := false
+var _last_film_pos := 0.0
+var _film_stall := 0.0
 var _prev_tex: ImageTexture
 var _fade_tw: Tween
 var _fade_alpha := 0.0
@@ -116,7 +119,9 @@ func play_shutter(on_midpoint: Callable, label_code := "", accent := Color("0e2e
 
 	var is_armory := label_code.contains("ARMORY") or accent.r > accent.b
 	var film_path := FILM_ARMORY if is_armory else FILM_CAMPAIGN
-	if ResourceLoader.exists(film_path) and OS.get_name() != "Web":
+	_last_film_pos = 0.0
+	_film_stall = 0.0
+	if ResourceLoader.exists(film_path):
 		_film.stream = load(film_path) as VideoStream
 	else:
 		_film.stream = null
@@ -168,6 +173,21 @@ func _process(delta: float) -> void:
 			_film_started = true
 			_film.show()
 			_film.play()
+		var pos := _film.stream_position
+		if pos > _last_film_pos + 0.001:
+			_last_film_pos = pos
+			_film_stall = 0.0
+		else:
+			_film_stall += delta
+		if _elapsed > OUT_END and _last_film_pos <= 0.01 and _film_stall > WEB_STALL_LIMIT:
+			# Video decoder stalled on Web/low-end device -> seamlessly finish via shader wipe
+			_film.stop()
+			_film.stream = null
+			_film.hide()
+			_wipe_rect.show()
+			_wipe_mat.set_shader_parameter(&"mode", 1.0)
+			_wipe_mat.set_shader_parameter(&"progress", clampf((_elapsed - OUT_END) / 0.32, 0.0, 1.0))
+			return
 		if _elapsed < OUT_END:
 			_wipe_rect.show()
 			_wipe_mat.set_shader_parameter(&"mode", 0.0)
