@@ -1,26 +1,37 @@
 class_name EditorialShutter
 extends Control
-## Hypergryph / Arknights diagonal obsidian shutter powered by AE 2024 16bpc sprite sheet.
-## Purely graphical (no characters); fires on_midpoint cleanly while screen is occluded.
+## M17 Full-Resolution 1280x720 Hypergryph / Arknights Transition Suite:
+##   Beat 1 (0.00-0.28s): Live outgoing screen fractures into 5 staggered -18deg parallax blades
+##                        with RGB chromatic aberration, halftone burn & wet-ink tear (GLSL 60fps).
+##   Beat 2 (0.20-0.88s): Real AE 2024 16bpc full 1280x720 optical intertitle (.ogv: Deep Glow/Glo2,
+##                        StudioKit fluid vortex/gold stardust, rotating astrolabe, calligraphic ribbons).
+##   Beat 3 (0.82-1.12s): Incoming live screen snaps out behind 5 counter-sliding obsidian blades.
 
 signal shutter_finished
 
-const SHUTTER_TEX := preload("res://assets/vfx/transitions/ae_editorial_shutter.png")
-const COLS := 4
-const ROWS := 4
-const TOTAL := 16
-const CELL_W := 480.0
-const CELL_H := 270.0
-const DURATION := 0.48
-const MIDPOINT_T := 0.24
+const WIPE_SHADER := preload("res://assets/shaders/editorial_cut_wipe.gdshader")
+const INK_TEX := preload("res://assets/textures/snow_dissolve_mask.png")
+const FILM_CAMPAIGN := "res://assets/dive/shutter_campaign.ogv"
+const FILM_ARMORY := "res://assets/dive/shutter_armory.ogv"
+
+const OUT_END := 0.28
+const MID_SWAP := 0.36
+const FILM_START := 0.00
+const FILM_END := 0.80
+const IN_START := 0.68
+const TOTAL_DUR := 0.96
 
 var _busy := false
 var _elapsed := 0.0
 var _mid_fired := false
 var _on_mid := Callable()
-var _label_code := ""
 var _accent := Color("0e2eff")
 var _reduced := false
+var _wipe_rect := ColorRect.new()
+var _wipe_mat := ShaderMaterial.new()
+var _film := VideoStreamPlayer.new()
+var _film_started := false
+var _prev_tex: ImageTexture
 var _fade_tw: Tween
 var _fade_alpha := 0.0
 
@@ -30,6 +41,23 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	z_index = 40
+
+	_film.name = "IntertitleFilm"
+	_film.expand = true
+	_film.mouse_filter = MOUSE_FILTER_IGNORE
+	_film.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_film.hide()
+	add_child(_film)
+
+	_wipe_mat.shader = WIPE_SHADER
+	_wipe_mat.set_shader_parameter(&"ink_tex", INK_TEX)
+	_wipe_rect.name = "FractureWipe"
+	_wipe_rect.mouse_filter = MOUSE_FILTER_IGNORE
+	_wipe_rect.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_wipe_rect.material = _wipe_mat
+	_wipe_rect.hide()
+	add_child(_wipe_rect)
+
 	hide()
 	set_process(false)
 
@@ -47,28 +75,56 @@ func play_shutter(on_midpoint: Callable, label_code := "", accent := Color("0e2e
 		if on_midpoint.is_valid():
 			on_midpoint.call()
 		return
+
 	_busy = true
 	_elapsed = 0.0
 	_mid_fired = false
+	_film_started = false
 	_on_mid = on_midpoint
-	_label_code = label_code
 	_accent = accent
 	_reduced = reduced
 	_fade_alpha = 0.0
 	mouse_filter = MOUSE_FILTER_STOP
-	show()
-	AudioManager.play_sfx("sfx_shutter_transit", 1.0, -2.5, "hero")
+
 	if reduced:
+		_film.hide()
+		_wipe_rect.hide()
+		show()
 		if _fade_tw != null and _fade_tw.is_valid():
 			_fade_tw.kill()
 		_fade_tw = create_tween()
-		_fade_tw.tween_method(_set_fade, 0.0, 0.88, 0.06)
+		_fade_tw.tween_method(_set_fade, 0.0, 0.90, 0.06)
 		_fade_tw.tween_callback(_fire_mid)
-		_fade_tw.tween_method(_set_fade, 0.88, 0.0, 0.06)
+		_fade_tw.tween_method(_set_fade, 0.90, 0.0, 0.06)
 		_fade_tw.tween_callback(_finish)
 		return
+
+	# Capture pixel-exact outgoing frame before covering!
+	var vp_tex := get_viewport().get_texture()
+	if vp_tex != null:
+		var img := vp_tex.get_image()
+		if img != null and not img.is_empty():
+			_prev_tex = ImageTexture.create_from_image(img)
+			_wipe_mat.set_shader_parameter(&"prev_tex", _prev_tex)
+
+	var vp_sz := size if size.x > 10.0 else get_viewport_rect().size
+	_wipe_mat.set_shader_parameter(&"vp_size", vp_sz)
+	_wipe_mat.set_shader_parameter(&"accent_col", accent)
+	_wipe_mat.set_shader_parameter(&"mode", 0.0)
+	_wipe_mat.set_shader_parameter(&"progress", 0.0)
+	_wipe_rect.show()
+
+	var is_armory := label_code.contains("ARMORY") or accent.r > accent.b
+	var film_path := FILM_ARMORY if is_armory else FILM_CAMPAIGN
+	if ResourceLoader.exists(film_path) and OS.get_name() != "Web":
+		_film.stream = load(film_path) as VideoStream
+	else:
+		_film.stream = null
+	_film.hide()
+	_film.modulate.a = 1.0
+
+	show()
 	set_process(true)
-	queue_redraw()
 
 
 func _set_fade(v: float) -> void:
@@ -87,6 +143,11 @@ func _fire_mid() -> void:
 func _finish() -> void:
 	_busy = false
 	_on_mid = Callable()
+	_film.stop()
+	_film.stream = null
+	_film.hide()
+	_wipe_rect.hide()
+	_prev_tex = null
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_process(false)
 	hide()
@@ -97,33 +158,44 @@ func _process(delta: float) -> void:
 	if not _busy or _reduced:
 		return
 	_elapsed += delta
-	if not _mid_fired and _elapsed >= MIDPOINT_T:
+	var has_film := _film.stream != null
+
+	if not _mid_fired and _elapsed >= (MID_SWAP if has_film else OUT_END):
 		_fire_mid()
-	if _elapsed >= DURATION:
-		_finish()
-		return
-	queue_redraw()
+
+	if has_film:
+		if not _film_started and _elapsed >= FILM_START:
+			_film_started = true
+			_film.show()
+			_film.play()
+		if _elapsed < OUT_END:
+			_wipe_rect.show()
+			_wipe_mat.set_shader_parameter(&"mode", 0.0)
+			_wipe_mat.set_shader_parameter(&"progress", clampf(_elapsed / OUT_END, 0.0, 1.0))
+		elif _elapsed < IN_START:
+			_wipe_rect.hide()
+			_film.modulate.a = 1.0
+		elif _elapsed < TOTAL_DUR:
+			_film.hide()
+			_wipe_rect.show()
+			_wipe_mat.set_shader_parameter(&"mode", 1.0)
+			_wipe_mat.set_shader_parameter(&"progress", clampf((_elapsed - IN_START) / (TOTAL_DUR - IN_START), 0.0, 1.0))
+		else:
+			_finish()
+	else:
+		# Web / fallback: ultra-crisp 60fps shader fracture OUT (0..0.28s) + IN (0.28..0.60s)
+		if _elapsed < OUT_END:
+			_wipe_rect.show()
+			_wipe_mat.set_shader_parameter(&"mode", 0.0)
+			_wipe_mat.set_shader_parameter(&"progress", clampf(_elapsed / OUT_END, 0.0, 1.0))
+		elif _elapsed < 0.60:
+			_wipe_rect.show()
+			_wipe_mat.set_shader_parameter(&"mode", 1.0)
+			_wipe_mat.set_shader_parameter(&"progress", clampf((_elapsed - OUT_END) / 0.32, 0.0, 1.0))
+		else:
+			_finish()
 
 
 func _draw() -> void:
-	if size.x < 10.0 or size.y < 10.0:
-		return
-	if _reduced:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.043, 0.059, 0.090, _fade_alpha))
-		return
-	var p := clampf(_elapsed / DURATION, 0.0, 0.999)
-	var frame := mini(int(floor(p * float(TOTAL))), TOTAL - 1)
-	var c := frame % COLS
-	var r := int(floor(float(frame) / float(COLS)))
-	var src := Rect2(float(c) * CELL_W, float(r) * CELL_H, CELL_W, CELL_H)
-	draw_texture_rect_region(SHUTTER_TEX, Rect2(Vector2.ZERO, size), src, Color.WHITE)
-	# Crisp editorial telemetry stamp during occluded apex (frames 5..10)
-	if not _label_code.is_empty() and frame >= 5 and frame <= 10:
-		var a := smoothstep(4.5, 6.0, float(frame)) * (1.0 - smoothstep(9.0, 11.0, float(frame)))
-		var mid_y := roundf(size.y * 0.5)
-		var fsz := 14 if size.x >= 720.0 else 11
-		var font := ThemeFactory.TYPEFACE
-		draw_line(Vector2(size.x * 0.14, mid_y + 22.0), Vector2(size.x * 0.42, mid_y + 22.0), Color(_accent, a * 0.92), 2.0)
-		draw_string(font, Vector2(size.x * 0.14, mid_y - 24.0), _label_code, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.72, fsz, Color(0.953, 0.945, 0.922, a * 0.96))
-		var sub := "RUNELINE // PRTS TRANSIT"
-		draw_string(font, Vector2(0.0, mid_y - 24.0), sub, HORIZONTAL_ALIGNMENT_RIGHT, size.x * 0.86, maxi(9, fsz - 4), Color(0.68, 0.73, 0.82, a * 0.88))
+	if _reduced and _fade_alpha > 0.001:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.028, 0.039, 0.068, _fade_alpha))

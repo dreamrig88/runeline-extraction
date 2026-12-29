@@ -164,7 +164,9 @@
       "assets/dive/descent.ogv",
       "assets/dive/dive.wav",
       "assets/dive/intro_reveal.ogv",
-      "assets/dive/intro_reveal.wav"
+      "assets/dive/intro_reveal.wav",
+      "assets/dive/shutter_campaign.ogv",
+      "assets/dive/shutter_armory.ogv"
     ],
     "calligraphy": [
       "assets/art/title_runeline_italic.png",
@@ -203,7 +205,8 @@
       "assets/shaders/snow_submersion.gdshader",
       "assets/shaders/ui_blur_backdrop.gdshader",
       "assets/shaders/combat_flash.gdshader",
-      "assets/shaders/tech_ui_panel.gdshader"
+      "assets/shaders/tech_ui_panel.gdshader",
+      "assets/shaders/editorial_cut_wipe.gdshader"
     ],
     "cards": [
       "assets/cards/card_back.png",
