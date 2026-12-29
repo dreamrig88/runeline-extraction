@@ -74,16 +74,16 @@ void fragment() {
 		a = max(a, max(blade_line * 0.96, core_line));
 		COLOR = vec4(out_col, clamp(a, 0.0, 1.0));
 	} else {
-		// IN: Reveal solid obsidian-ink blades opening away from incoming live screen
-		float covered = step(dist, 0.0);
+		// IN: Start solid obsidian-ink blades and slice OPEN to unveil incoming live screen
+		float covered = step(0.0, dist);
 		if (covered < 0.5 && glow_zone < 0.01) {
 			discard;
 		}
 		vec3 base = vec3(0.028, 0.039, 0.068);
 		float grain = (ink_n - 0.5) * 0.08;
 		base += vec3(grain * 0.6, grain * 0.7, grain);
-		// Halftone trailing edge fading cleanly onto incoming live screen
-		float ht = step(ht_dot, smoothstep(-0.09, 0.0, dist) * 0.52) * covered;
+		// Halftone edge burning strictly along the retreating fracture lip
+		float ht = step(ht_dot, (1.0 - smoothstep(0.0, 0.09, dist)) * 0.52) * covered;
 		base = mix(base, accent_col.rgb * 0.85, ht * 0.55);
 		float core_line = 1.0 - smoothstep(0.0, 0.012, abs(dist));
 		float blade_line = 1.0 - smoothstep(0.008, 0.034, abs(dist));
