@@ -1,6 +1,6 @@
 class_name LoadoutItemTile
 extends Control
-## Hypergryph / Arknights Rotating Armory Shelf Card (M9 Pre-Dive Armory).
+## Obsidian Editorial Rotating Armory Shelf Card (M16 Pre-Dive Armory).
 ## Reuses M7 Blender frames/seals + card_foil_rarity.gdshader, M8 3D weapon sculptures
 ## (mod_<id>.png / module_back.png), and M7 3D directive emblems (emblem_<slug>.png).
 
@@ -204,11 +204,11 @@ func _layout_layers() -> void:
 	for n in [_chassis, _well_bg, _art_canvas, _art_rect, _seal_rect, _frame_rect, _sheen_rect]:
 		n.visible = show_front
 	_back_rect.visible = _locked
-	_back_rect.modulate = Color(0.56, 0.62, 0.76, 1.0)
+	_back_rect.modulate = Color(0.60, 0.64, 0.72, 0.90)
 	var well := _well_rect()
 	_well_bg.position = well.position
 	_well_bg.size = well.size
-	_well_bg.color = Color(S.PALETTE[_rarity]["well"], 0.90)
+	_well_bg.color = Color(S.PALETTE[_rarity]["well"], 0.92)
 	_layout_parallax()
 	_redraw_all()
 
@@ -261,11 +261,19 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var pal: Dictionary = S.PALETTE[_rarity]
 	var base_r := Rect2(size * Vector2(0.024, 0.018), size * Vector2(0.952, 0.964))
 	if _hover > 0.05 and not _locked and not _sold:
-		var gcol: Color = pal["glow"]
-		draw_rect(base_r.grow(1.5), Color(gcol, _hover * 0.58), false, 2.0)
+		var hcol := C.GOLD_HI if _rarity == "GOLD" else C.PAPER_HI
+		draw_rect(base_r.grow(1.0), Color(hcol, _hover * 0.55), false, 1.2)
+
+
+func _draw_hatching(cv: Control, rect: Rect2, col: Color, step := 12.0) -> void:
+	var x_off := step
+	while x_off < rect.size.x + rect.size.y:
+		var p0 := Vector2(rect.position.x + maxf(0.0, x_off - rect.size.y), rect.position.y + minf(rect.size.y, x_off))
+		var p1 := Vector2(rect.position.x + minf(rect.size.x, x_off), rect.position.y + maxf(0.0, x_off - rect.size.x))
+		cv.draw_line(p0, p1, col, 1.0)
+		x_off += step
 
 
 func _draw_art() -> void:
@@ -277,7 +285,6 @@ func _draw_art() -> void:
 	var sc := clampf(minf(size.x / 210.0, size.y / 225.0), 0.58, 1.08)
 	var tight := size.x < 185.0 or size.y < 175.0
 	var accent: Color = pal["accent"]
-	var rule: Color = pal["rule"]
 
 	# 1. Header: Type pill + Tier label + Budget cost badge
 	var hdr_h := clampf(inn.size.y * 0.125, 15.0, 22.0)
@@ -286,7 +293,7 @@ func _draw_art() -> void:
 	var kw := font.get_string_size(ktxt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_hdr).x + (8.0 if tight else 12.0)
 	var kr := Rect2(inn.position.x + 2.0, inn.position.y + 1.0, kw, hdr_h - 2.0)
 	_art_canvas.draw_rect(kr, C.TEAL if _kind == "CARD" else C.KLEIN)
-	_art_canvas.draw_string(font, Vector2(kr.position.x, kr.end.y - 2.5), ktxt, HORIZONTAL_ALIGNMENT_CENTER, kw, f_hdr, Color.WHITE)
+	_art_canvas.draw_string(font, Vector2(kr.position.x, kr.end.y - 2.5), ktxt, HORIZONTAL_ALIGNMENT_CENTER, kw, f_hdr, C.PAPER_HI)
 
 	var ttxt := C.tier_cn(_rarity)
 	_art_canvas.draw_string(font, Vector2(kr.end.x + 4.0, kr.end.y - 2.5), ttxt, HORIZONTAL_ALIGNMENT_LEFT, inn.size.x * 0.36, f_hdr, accent)
@@ -295,18 +302,19 @@ func _draw_art() -> void:
 	var btxt := "%d点" % bcost
 	var bw := font.get_string_size(btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_hdr).x + 8.0
 	var br := Rect2(inn.end.x - bw - (10.0 if tight else 14.0), inn.position.y + 1.0, bw, hdr_h - 2.0)
-	_art_canvas.draw_rect(br, Color(pal["pill_bg"], 0.92))
-	_art_canvas.draw_rect(br, Color(accent, 0.78), false, 1.0)
+	_art_canvas.draw_rect(br, Color(pal["pill_bg"], 0.94))
+	_art_canvas.draw_rect(br, Color(accent, 0.56), false, 1.0)
 	_art_canvas.draw_string(font, Vector2(br.position.x, br.end.y - 2.5), btxt, HORIZONTAL_ALIGNMENT_CENTER, bw, f_hdr, pal["pill_fg"])
 
-	# 2. Hero 3D Art Well grid + crosshairs
+	# 2. Hero 3D Art Well architectural crosshair + corner registration ticks
 	var well := _well_rect()
-	var gcol := Color(accent, 0.11 if _rarity == "WHITE" else 0.15)
+	var gcol := Color(accent, 0.12 if _rarity == "WHITE" else 0.16)
 	_art_canvas.draw_line(Vector2(well.get_center().x, well.position.y + 2.0), Vector2(well.get_center().x, well.end.y - 2.0), gcol, 1.0)
 	_art_canvas.draw_line(Vector2(well.position.x + 2.0, well.get_center().y), Vector2(well.end.x - 2.0, well.get_center().y), gcol, 1.0)
-	_art_canvas.draw_rect(well, rule, false, 1.0)
+	_art_canvas.draw_rect(well, Color(pal["rule"], 0.65), false, 1.0)
+	C.draw_ticks(_art_canvas, well, Color(accent, 0.34), 0.0, 2.5)
 
-	# 3. Title + Stat/Effect tag + Price Footer (inside quiet zone)
+	# 3. Title + Stat/Effect tag + Price Footer (crisp editorial plate)
 	var foot_h := clampf(inn.size.y * 0.155, 19.0, 29.0)
 	var foot_r := Rect2(inn.position.x + 2.0, inn.end.y - foot_h, inn.size.x - 4.0, foot_h)
 	var mid_top := well.end.y + 3.0
@@ -319,8 +327,8 @@ func _draw_art() -> void:
 	var stat_h := clampf(mid_h * 0.46, 15.0, 24.0)
 	var stat_r := Rect2(inn.position.x + 2.0, foot_r.position.y - stat_h - 3.0, inn.size.x - 4.0, stat_h)
 	_art_canvas.draw_rect(stat_r, Color(pal["well"], 0.94))
-	_art_canvas.draw_rect(stat_r, Color(accent, 0.44), false, 1.0)
-	_art_canvas.draw_rect(Rect2(stat_r.position, Vector2(3.0, stat_h)), accent)
+	_art_canvas.draw_rect(stat_r, Color(C.PAPER_HI, 0.16) if _rarity == "WHITE" else Color(accent, 0.32), false, 1.0)
+	_art_canvas.draw_rect(Rect2(stat_r.position, Vector2(2.0, stat_h)), accent)
 	var stxt := _stat_short if tight else _stat_full
 	var max_sw := stat_r.size.x - 9.0
 	var f_stat := maxi(8, mini(int(round(11.0 * sc)), int(stat_h * 0.62)))
@@ -334,11 +342,11 @@ func _draw_art() -> void:
 		stxt, HORIZONTAL_ALIGNMENT_LEFT, max_sw + 1.0, f_stat, pal["body"])
 
 	var price := int(_slot.get("price", 0))
-	var pbg := Color("12224d") if (_hovered and _affordable and not _sold) else (Color("111726") if _affordable else Color("2a1419"))
-	var pbd := C.GOLD if _affordable else C.CRIMSON
-	var pfg := C.GOLD_HI if _affordable else Color("ff9aa6")
+	var pbg := Color("172238") if (_hovered and _affordable and not _sold) else (Color("0f141f") if _affordable else Color("241216"))
+	var pbd := Color(C.GOLD, 0.76) if _affordable else Color(C.CRIMSON_HI, 0.74)
+	var pfg := C.GOLD_HI if _affordable else Color("f2a0a8")
 	_art_canvas.draw_rect(foot_r, pbg)
-	_art_canvas.draw_rect(foot_r, pbd, false, 1.2)
+	_art_canvas.draw_rect(foot_r, pbd, false, 1.0)
 	var f_price := maxi(10, mini(int(round(13.0 * sc)), int(foot_h * 0.58)))
 	_art_canvas.draw_string(font, Vector2(foot_r.position.x, foot_r.end.y - (foot_h - f_price) * 0.36),
 		"◈ %d 灵髓" % price, HORIZONTAL_ALIGNMENT_CENTER, foot_r.size.x, f_price, pfg)
@@ -351,14 +359,16 @@ func _draw_overlay() -> void:
 	var sc := clampf(minf(size.x / 210.0, size.y / 225.0), 0.58, 1.08)
 	var inner := _inner_rect()
 	if _locked:
-		_overlay_canvas.draw_rect(inner, Color("070a12", 0.56))
+		_overlay_canvas.draw_rect(inner, Color("080b12", 0.62))
+		_draw_hatching(_overlay_canvas, inner, Color(C.PAPER_HI, 0.055), 12.0)
 		var accent: Color = C.TIER_SPINE.get(_rarity, C.GOLD)
-		_overlay_canvas.draw_rect(inner, Color(accent, 0.55), false, 1.4)
+		_overlay_canvas.draw_rect(inner, Color(C.PAPER_HI, 0.18), false, 1.0)
 		var plate_h := clampf(inner.size.y * 0.42, 46.0, 82.0)
 		var plate := Rect2(inner.position.x + 6.0, inner.get_center().y - plate_h * 0.5, inner.size.x - 12.0, plate_h)
-		_overlay_canvas.draw_rect(plate, Color("0b101d", 0.94))
-		_overlay_canvas.draw_rect(plate, accent, false, 1.4)
-		_overlay_canvas.draw_rect(Rect2(plate.position, Vector2(plate.size.x, 3.0)), accent)
+		_overlay_canvas.draw_rect(plate, Color("0b0f17", 0.96))
+		_overlay_canvas.draw_rect(plate, Color(C.PAPER_HI, 0.24), false, 1.0)
+		_overlay_canvas.draw_rect(Rect2(plate.position, Vector2(plate.size.x, 2.0)), accent)
+		C.draw_ticks(_overlay_canvas, plate, Color(accent, 0.48), 0.0, 2.5)
 		var wreq := int(_slot.get("unlock_best_wave", 2))
 		var f_sub := maxi(8, int(round(10.0 * sc)))
 		var f_main := maxi(11, int(round(15.0 * sc)))
@@ -368,18 +378,14 @@ func _draw_overlay() -> void:
 		_overlay_canvas.draw_string(font, Vector2(plate.position.x, plate.position.y + plate_h * 0.72),
 			"通 W%d 解锁" % wreq, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, f_main, C.PAPER_HI)
 	elif _sold:
-		_overlay_canvas.draw_rect(inner, Color("070a12", 0.62))
-		var step := 14.0
-		var x_off := step
-		while x_off < inner.size.x + inner.size.y:
-			var p0 := Vector2(inner.position.x + maxf(0.0, x_off - inner.size.y), inner.position.y + minf(inner.size.y, x_off))
-			var p1 := Vector2(inner.position.x + minf(inner.size.x, x_off), inner.position.y + maxf(0.0, x_off - inner.size.x))
-			_overlay_canvas.draw_line(p0, p1, Color(C.CYAN, 0.16), 1.0)
-			x_off += step
+		_overlay_canvas.draw_rect(inner, Color("080b12", 0.68))
+		_draw_hatching(_overlay_canvas, inner, Color(C.PAPER_HI, 0.08), 12.0)
 		var sh := clampf(inner.size.y * 0.24, 28.0, 42.0)
 		var stamp := Rect2(inner.position.x + 8.0, inner.get_center().y - sh * 0.5, inner.size.x - 16.0, sh)
-		_overlay_canvas.draw_rect(stamp, Color("0c1529", 0.96))
-		_overlay_canvas.draw_rect(stamp, C.GOLD, false, 1.5)
-		var f_st := maxi(10, int(round(13.5 * sc)))
+		_overlay_canvas.draw_rect(stamp, Color("0d121c", 0.97))
+		_overlay_canvas.draw_rect(stamp, Color(C.GOLD, 0.78), false, 1.0)
+		_overlay_canvas.draw_rect(stamp.grow(-2.5), Color(C.GOLD, 0.22), false, 1.0)
+		C.draw_ticks(_overlay_canvas, stamp, Color(C.GOLD, 0.62), 0.0, 2.2)
+		var f_st := maxi(10, int(round(13.0 * sc)))
 		_overlay_canvas.draw_string(font, Vector2(stamp.position.x, stamp.end.y - (sh - f_st) * 0.36),
-			"已入库 // SOLD", HORIZONTAL_ALIGNMENT_CENTER, stamp.size.x, f_st, C.GOLD_HI)
+			"已入库  /  SOLD", HORIZONTAL_ALIGNMENT_CENTER, stamp.size.x, f_st, C.GOLD_HI)

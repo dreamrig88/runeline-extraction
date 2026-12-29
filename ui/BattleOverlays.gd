@@ -1,11 +1,19 @@
 class_name BattleOverlays
 extends RefCounted
-## Reward, Run Summary, and Field Manual overlays extracted from scenes/Main.gd (M1-3).
+## Reward, Run Summary, and Field Manual overlays (M16 Obsidian Editorial Proof).
 
 const Diagnosis := preload("res://ui/RunDiagnosis.gd")
 const Guide := preload("res://ui/BuildGuide.gd")
 const ArsenalOverlay := preload("res://ui/ArsenalRequisitionOverlay.gd")
 const ClearBanner := preload("res://ui/StageClearBanner.gd")
+const Seal := preload("res://ui/ArrivalSeal.gd")
+
+const BP_PAPER := Color("f3f1eb")
+const BP_SUB := Color("8792a6")
+const BP_CYAN := Color("d9e4f5")
+const BP_GOLD := Color("cfa354")
+const BP_GOLD_HI := Color("f0d394")
+const BP_VERM := Color("eb6370")
 
 var reward_overlay: ColorRect
 var reward_view: ArsenalRequisitionOverlay
@@ -24,11 +32,6 @@ var _summary_body_lbl: Label
 var _loadout_strip: PanelContainer
 var _loadout_lbl: Label
 var _earnings: Label
-const Seal := preload("res://ui/ArrivalSeal.gd")
-const BP_PAPER := Color("f4f1ea")
-const BP_SUB := Color("9fb0cf")
-const BP_CYAN := Color("56d2ff")
-const BP_GOLD := Color("f5c451")
 var _summary_hash_lbl: Label
 var _details := Button.new()
 var _cargo := HBoxContainer.new()
@@ -56,17 +59,26 @@ func _build_reward(parent: Control) -> void:
 	reward_overlay = reward_view
 	parent.add_child(reward_view)
 
+func _draw_chrome(panel: PanelContainer, mark: String, accent: Color) -> void:
+	var sz := panel.size
+	if sz.x < 40.0 or sz.y < 40.0:
+		return
+	panel.draw_rect(Rect2(1.0, 1.0, maxf(0.0, sz.x - 11.0), 2.0), accent)
+	ClearBanner.ticks(panel, Rect2(Vector2.ZERO, sz), Color(BP_PAPER, 0.26), 9.0, 3.5)
+	ClearBanner.ink(panel, mark, Vector2(0, sz.y - 54.0), int(clampf(sz.x * 0.14, 48.0, 96.0)), Color(BP_PAPER, 0.042), HORIZONTAL_ALIGNMENT_RIGHT, sz.x - 16.0)
+
 func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	summary_overlay = ColorRect.new()
 	summary_overlay.visible = false
-	TransitionDirector.setup_blur_backdrop(summary_overlay, Color(0.05, 0.08, 0.16, 0.60))
+	TransitionDirector.setup_blur_backdrop(summary_overlay, Color(0.028, 0.038, 0.068, 0.78))
 	summary_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(summary_overlay)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	summary_overlay.add_child(center)
 	_summary_panel = PanelContainer.new()
-	_summary_panel.add_theme_stylebox_override("panel", TechChrome.make_chamfer("dark", 10.0, Vector2(20, 18), BP_CYAN))
+	_summary_panel.add_theme_stylebox_override("panel", ClearBanner.plate("obsidian", 9.0, Vector2(22, 18), Color.TRANSPARENT))
+	_summary_panel.draw.connect(func() -> void: _draw_chrome(_summary_panel, "CLEAR", Color(BP_PAPER, 0.62)))
 	center.add_child(_summary_panel)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
@@ -91,28 +103,28 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 		el.minimum_size_changed.connect(_fit_receipt)
 	_earnings = Label.new()
 	_earnings.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_earnings.add_theme_stylebox_override("normal", TechChrome.make_chamfer("amber", 6.0, Vector2(12, 10), BP_GOLD))
-	_earnings.add_theme_color_override("font_color", Color("fff1be"))
+	_earnings.add_theme_stylebox_override("normal", ClearBanner.plate("brass", 6.0, Vector2(12, 10), BP_GOLD))
+	_earnings.add_theme_color_override("font_color", BP_GOLD_HI)
 	_earnings.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_earnings.resized.connect(_wrap_total)
 	_receipt.add_child(_earnings)
 	_summary_body_lbl = Label.new()
 	_summary_body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary_body_lbl.add_theme_font_size_override("font_size", 16)
+	_summary_body_lbl.add_theme_font_size_override("font_size", 15)
 	_summary_body_lbl.add_theme_color_override("font_color", BP_PAPER)
 	_receipt.add_child(_summary_body_lbl)
 	_loadout_strip = PanelContainer.new()
 	_loadout_strip.name = "LoadoutReceiptStrip"
 	_loadout_strip.visible = false
-	_loadout_strip.add_theme_stylebox_override("panel", TechChrome.make_chamfer("dark", 6.0, Vector2(10, 6), Color("f5c451")))
+	_loadout_strip.add_theme_stylebox_override("panel", ClearBanner.plate("obsidian", 6.0, Vector2(10, 6), BP_GOLD))
 	_receipt.add_child(_loadout_strip)
 	_loadout_lbl = Label.new()
 	_loadout_lbl.name = "LoadoutReceiptLabel"
 	_loadout_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loadout_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_loadout_lbl.add_theme_font_size_override("font_size", 13)
-	_loadout_lbl.add_theme_color_override("font_color", Color("f4f1ea"))
+	_loadout_lbl.add_theme_color_override("font_color", BP_PAPER)
 	_loadout_strip.add_child(_loadout_lbl)
 	_diagnosis = Diagnosis.card()
 	_receipt.add_child(_diagnosis)
@@ -123,7 +135,7 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	_details.text = "战局详情  +"
 	_details.toggle_mode = true
 	_details.custom_minimum_size = Vector2(96, 40)
-	TechChrome.style_button(_details, "dark", 6.0, Vector2(10, 4))
+	ClearBanner.style_btn(_details, "obsidian", 5.0, Vector2(10, 4))
 	_details.toggled.connect(func(open: bool) -> void:
 		AudioManager.play_ui_click()
 		_summary_hash_lbl.visible = open
@@ -141,7 +153,7 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 	ok_btn.custom_minimum_size = Vector2(0, 48)
 	ok_btn.text = "收下灵髓，返回主页"
 	ok_btn.add_theme_font_size_override("font_size", 16)
-	TechChrome.style_button(ok_btn, "klein", 8.0, Vector2(14, 8))
+	ClearBanner.style_btn(ok_btn, "klein", 7.0, Vector2(14, 8))
 	ok_btn.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 	ok_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -153,7 +165,7 @@ func _build_summary(parent: Control, on_confirm_summary: Callable) -> void:
 func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rules: Dictionary) -> void:
 	help_overlay = ColorRect.new()
 	help_overlay.visible = false
-	TransitionDirector.setup_blur_backdrop(help_overlay, Color(0.03, 0.05, 0.10, 0.72))
+	TransitionDirector.setup_blur_backdrop(help_overlay, Color(0.028, 0.038, 0.068, 0.78))
 	help_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(help_overlay)
 	var center := CenterContainer.new()
@@ -161,7 +173,8 @@ func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rule
 	help_overlay.add_child(center)
 	_help_panel = PanelContainer.new()
 	_help_panel.custom_minimum_size = Vector2(720, 0)
-	_help_panel.add_theme_stylebox_override("panel", TechChrome.make_chamfer("dark", 10.0, Vector2(18, 16), BP_CYAN))
+	_help_panel.add_theme_stylebox_override("panel", ClearBanner.plate("obsidian", 9.0, Vector2(20, 18), Color.TRANSPARENT))
+	_help_panel.draw.connect(func() -> void: _draw_chrome(_help_panel, "MANUAL", Color(BP_PAPER, 0.56)))
 	center.add_child(_help_panel)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 12)
@@ -169,7 +182,7 @@ func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rule
 	_help_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ThemeFactory.heading(_help_title, 20)
 	_help_title.add_theme_color_override("font_color", BP_PAPER)
-	_help_title.add_theme_stylebox_override("normal", TechChrome.make_chamfer("dark", 6.0, Vector2(10, 8), ThemeFactory.COL_KLEIN))
+	_help_title.add_theme_stylebox_override("normal", ClearBanner.plate("obsidian_hdr", 6.0, Vector2(12, 8)))
 	stack.add_child(_help_title)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
@@ -177,8 +190,8 @@ func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rule
 	for tab_name in ["阵眼连线", "交战过载", "护航带出", "策令征调", "战备军械"]:
 		var tab := Button.new()
 		tab.text = tab_name
-		tab.custom_minimum_size.y = 42
-		tab.add_theme_font_size_override("font_size", 15)
+		tab.custom_minimum_size.y = 40
+		tab.add_theme_font_size_override("font_size", 14)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 		tab.pressed.connect(func() -> void:
@@ -195,26 +208,8 @@ func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rule
 	var m2 := float(int(mults.get("2", 1700))) / 1000.0
 	var m10 := float(int(mults.get("10", 20000))) / 1000.0
 	var gain := int(rules.get("overload_heat_gain_milli", 450)) / 10
-	var redline := int(c_rules.get("redline_heat_milli", 550)) / 10
-	var c_unlock := int(c_rules.get("unlock_wave", 2))
-	var c_hand := int(c_rules.get("hand_max", 4))
-	var c_charges := int(c_rules.get("draft_charges_per_wave", 2))
-	var c_pity := int(c_rules.get("gold_pity_threshold", 3))
-	var c_skip_vent := int(c_rules.get("skip_vent_milli", 150)) / 10
-	var c_skip_res := int(c_rules.get("skip_resonance_milli", 100)) / 10
-	var c_res_cap := int(c_rules.get("resonance_cap_milli", 300)) / 10
-	var c_gcd := float(int(c_rules.get("card_gcd_ticks", 16))) / float(hz)
-	var prem_pct := int(l_rules.get("insurance_premium_milli", 120)) / 10
-	var ref_pct := int(l_rules.get("insurance_refund_milli", 700)) / 10
-	var maint_pct := int(l_rules.get("maintenance_fee_milli", 150)) / 10
-	var sell_pct := int(l_rules.get("sellback_milli", 500)) / 10
-	var stash_max := int(l_rules.get("stash_max", 16))
-	var max_reroll := int(l_rules.get("max_rerolls_per_cycle", 5))
-	var reroll_cost := int(l_rules.get("reroll_cost", 60))
 	var budgets: Dictionary = l_rules.get("budget_by_grid_level", {})
-	var b0 := int(budgets.get("0", 3)); var b3 := int(budgets.get("3", 6))
 	var unlocks: Dictionary = l_rules.get("unlock_best_wave_by_rarity", {})
-	var u_p := int(unlocks.get("PURPLE", 2)); var u_g := int(unlocks.get("GOLD", 5))
 	var pages := [
 		[
 			"从产源出发，沿蓝线接通炮台或奇物。",
@@ -241,19 +236,25 @@ func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rule
 			"古玉易精炼，血玉削弱相邻炮台，铜铃增强敌人，镇魂印修复城门，双生灵璧靠近其他奇物可增值，龙渊金印是稀有重宝。",
 		],
 		[
-			"第 %d 波解锁策令征调（若在军械库携行策令，第 1 波即可使用）。" % c_unlock,
+			"第 %d 波解锁策令征调（若在军械库携行策令，第 1 波即可使用）。" % int(c_rules.get("unlock_wave", 2)),
 			"每波提供 %d 次三选一征调，手牌上限 %d 张，释放间隔 %.1f 秒。热量达 %d%% 以上进入红区，策令效果强化。" % [
-				c_charges, c_hand, c_gcd, redline],
+				int(c_rules.get("draft_charges_per_wave", 2)), int(c_rules.get("hand_max", 4)),
+				float(int(c_rules.get("card_gcd_ticks", 16))) / float(hz), int(c_rules.get("redline_heat_milli", 550)) / 10],
 			"连续 %d 次选牌未出金必触发保底。跳过本轮可泄热 %d%%（需热量≥10%%）并积攒 %d%% 共鸣（上限 %d%%，提升紫/金出现率）。" % [
-				c_pity, c_skip_vent, c_skip_res, c_res_cap],
+				int(c_rules.get("gold_pity_threshold", 3)), int(c_rules.get("skip_vent_milli", 150)) / 10,
+				int(c_rules.get("skip_resonance_milli", 100)) / 10, int(c_rules.get("resonance_cap_milli", 300)) / 10],
 			"手牌满时选中新策令可替换任意槽位；过热熔断期间策令仍受热量阈值约束，注意留泄压手段。",
 		],
 		[
-			"下潜前可在深渊军械库购入武装与策令，轮换货架固定 3 白 / 2 紫 / 1 金（紫品需通 W%d，金品需通 W%d）。" % [u_p, u_g],
+			"下潜前可在深渊军械库购入武装与策令，轮换货架固定 3 白 / 2 紫 / 1 金（紫品需通 W%d，金品需通 W%d）。" % [
+				int(unlocks.get("PURPLE", 2)), int(unlocks.get("GOLD", 5))],
 			"仓存上限 %d 件，每期最多刷新 %d 次（每次 %d 灵髓）。随阵眼扩容等级提升，携行预算从 Lv.0 的 %d 点升至 Lv.3 的 %d 点。" % [
-				stash_max, max_reroll, reroll_cost, b0, b3],
-			"战备险：每局最多投保 1 件已装备战备，预付原价 %d%% 保费；若城门失守且该战备未被消耗，退赔原价 %d%%（物品仍遗失）。" % [prem_pct, ref_pct],
-			"安全撤离时武装需扣原价 %d%% 维修费，未使用策令免损带回；出售仓存战备返还原价 %d%%（紫/金需二次确认防误卖）。" % [maint_pct, sell_pct],
+				int(l_rules.get("stash_max", 16)), int(l_rules.get("max_rerolls_per_cycle", 5)),
+				int(l_rules.get("reroll_cost", 60)), int(budgets.get("0", 3)), int(budgets.get("3", 6))],
+			"战备险：每局最多投保 1 件已装备战备，预付原价 %d%% 保费；若城门失守且该战备未被消耗，退赔原价 %d%%（物品仍遗失）。" % [
+				int(l_rules.get("insurance_premium_milli", 120)) / 10, int(l_rules.get("insurance_refund_milli", 700)) / 10],
+			"安全撤离时武装需扣原价 %d%% 维修费，未使用策令免损带回；出售仓存战备返还原价 %d%%（紫/金需二次确认防误卖）。" % [
+				int(l_rules.get("maintenance_fee_milli", 150)) / 10, int(l_rules.get("sellback_milli", 500)) / 10],
 		],
 	]
 	for paragraphs in pages:
@@ -268,7 +269,7 @@ func _build_help(parent: Control, rules: Dictionary, c_rules: Dictionary, l_rule
 		_help_pages.append(page)
 	_help_close.custom_minimum_size.y = 48
 	_help_close.add_theme_font_size_override("font_size", 16)
-	TechChrome.style_button(_help_close, "klein", 8.0, Vector2(14, 8))
+	ClearBanner.style_btn(_help_close, "klein", 7.0, Vector2(14, 8))
 	_help_close.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 	_help_close.pressed.connect(close_help)
 	help_overlay.set_meta(&"_td_focus", _help_close)
@@ -278,12 +279,12 @@ func _show_help_page(index: int) -> void:
 	var idx := clampi(index, 0, _help_pages.size() - 1)
 	for i in _help_tabs.size():
 		_help_pages[i].visible = i == idx
-		TechChrome.style_button(_help_tabs[i], "klein" if i == idx else "dark", 6.0, Vector2(6, 6))
+		ClearBanner.style_btn(_help_tabs[i], "tab_on" if i == idx else "obsidian", 5.0, Vector2(6, 6))
 	_help_scroll.scroll_vertical = 0
 
 func _wrap_total() -> void:
 	var flat := _earnings.text.replace("\n= ", " = ")
-	var width := _earnings.get_theme_font("font").get_string_size(flat,HORIZONTAL_ALIGNMENT_LEFT,-1,_earnings.get_theme_font_size("font_size")).x
+	var width := _earnings.get_theme_font("font").get_string_size(flat, HORIZONTAL_ALIGNMENT_LEFT, -1, _earnings.get_theme_font_size("font_size")).x
 	_earnings.text = flat.replace(" = ", "\n= ") if width + 28 > _earnings.size.x else flat
 
 func _fit_receipt() -> void:
@@ -307,12 +308,12 @@ func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 	# Match the real display scale without letting the modal tween reset it.
 	var center := _summary_panel.get_parent() as CenterContainer
 	var fit := float(summary_overlay.get_window().size.x) / maxf(1, viewport_size.x)
-	_receipt_fit = maxf(minf(fit,1), maxf(352.0/viewport_size.y, 328.0/viewport_size.x))
+	_receipt_fit = maxf(minf(fit, 1), maxf(352.0 / viewport_size.y, 328.0 / viewport_size.x))
 	center.scale = Vector2.ONE / _receipt_fit
 	center.set_anchor_and_offset(SIDE_RIGHT, _receipt_fit, 0.0)
 	center.set_anchor_and_offset(SIDE_BOTTOM, _receipt_fit, 0.0)
-	safe_w = (safe_w+20)*_receipt_fit-20
-	var split := safe_w >= 660.0 and avail_h*_receipt_fit < 520.0
+	safe_w = (safe_w + 20) * _receipt_fit - 20
+	var split := safe_w >= 660.0 and avail_h * _receipt_fit < 520.0
 	_summary_split.vertical = not split
 	_summary_panel.custom_minimum_size.x = minf(816.0 if split else 580.0, safe_w)
 	_summary_title_lbl.add_theme_font_size_override("font_size", 19 if safe_w < 540.0 or split else 24)
@@ -324,7 +325,6 @@ func set_viewport_metrics(viewport_size: Vector2, insets: Dictionary) -> void:
 		tab.add_theme_font_size_override("font_size", 12 if avail_w < 540.0 else 14)
 	_summary_panel.reset_size()
 	_help_panel.reset_size()
-
 
 func set_reduced_motion(reduced: bool) -> void:
 	_reduced = reduced
@@ -350,10 +350,8 @@ func hide_battle_modals_instant() -> void:
 	TransitionDirector.set_modal_open(reward_overlay, false, null, null, true)
 	TransitionDirector.set_modal_open(summary_overlay, false, null, null, true)
 
-func refresh_reward(
-		reward_event: Dictionary, snapshot: Dictionary,
-		module_map: Dictionary, relic_map: Dictionary,
-		_icon_provider: Callable, on_pick_offer: Callable) -> void:
+func refresh_reward(reward_event: Dictionary, snapshot: Dictionary, module_map: Dictionary,
+		relic_map: Dictionary, _icon_provider: Callable, on_pick_offer: Callable) -> void:
 	Guide.record_wave(snapshot)
 	if reward_view != null:
 		reward_view.present_reward(reward_event, snapshot, module_map, relic_map, on_pick_offer)
@@ -405,11 +403,10 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 		Guide.record_relics(snapshot, raw_sec)
 	_details.button_pressed = false
 	_receipt_icons(src, icons, relics)
-	var h := str(src.get("state_hash", ""))
 	match out:
 		"STAGE_CLEARED":
 			_summary_title_lbl.text = "战役通关    /    STAGE CLEARED"
-			_summary_title_lbl.add_theme_color_override("font_color", Color("f5c451"))
+			_summary_title_lbl.add_theme_color_override("font_color", BP_GOLD_HI)
 		"EXTRACTED_FULL":
 			_summary_title_lbl.text = "深渊凯旋    /    EXTRACTED"
 			_summary_title_lbl.add_theme_color_override("font_color", BP_CYAN)
@@ -418,7 +415,7 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 			_summary_title_lbl.add_theme_color_override("font_color", BP_PAPER)
 		_:
 			_summary_title_lbl.text = "城门失守    /    BREACHED"
-			_summary_title_lbl.add_theme_color_override("font_color", Color("ff6e7b"))
+			_summary_title_lbl.add_theme_color_override("font_color", BP_VERM)
 	if out != "STAGE_CLEARED" and src.get("combat", {}).get("extraction", false):
 		_summary_title_lbl.text = "归航失守    /    BREACHED" if out == "FAILED_VAULT_ONLY" else "归航凯旋    /    EXTRACTED"
 	var rate := "护航 ×%.1f    /    未护航 ×1" % mult
@@ -437,13 +434,10 @@ func refresh_summary(summary_event: Dictionary, snapshot: Dictionary, modules: D
 	_loadout_strip.visible = l_cnt > 0
 	if l_cnt > 0:
 		_loadout_lbl.text = "战备结算  //  带回 %d · 消耗 %d · 遗失 %d · 维修 -%d · 险赔 +%d" % [
-			(ls.get("returned", []) as Array).size(),
-			(ls.get("consumed", []) as Array).size(),
-			(ls.get("lost", []) as Array).size(),
-			int(ls.get("maintenance_fee", 0)),
-			int(ls.get("insured_refund_total", 0)),
-		]
+			(ls.get("returned", []) as Array).size(), (ls.get("consumed", []) as Array).size(),
+			(ls.get("lost", []) as Array).size(), int(ls.get("maintenance_fee", 0)),
+			int(ls.get("insured_refund_total", 0))]
 	Diagnosis.render(_diagnosis, src, snapshot, modules, relics)
 	ClearBanner.render(_stage_banner, cr as Dictionary if cr is Dictionary else {}, modules, icons, _reduced)
 	_fit_receipt()
-	_summary_hash_lbl.text = "战局校验  /  %s" % h
+	_summary_hash_lbl.text = "战局校验  /  %s" % str(src.get("state_hash", ""))

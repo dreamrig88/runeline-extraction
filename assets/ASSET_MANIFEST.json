@@ -268,7 +268,9 @@
       "assets/vfx/cards/ae_card_cast_burst.png",
       "assets/vfx/cards/ae_card_buff_aura.png",
       "assets/vfx/reward/ae_reward_armory_cutin.png",
-      "assets/vfx/reward/ae_reward_loot_drop.png"
+      "assets/vfx/reward/ae_reward_loot_drop.png",
+      "assets/vfx/transitions/ae_editorial_shutter.png",
+      "assets/vfx/transitions/ae_operation_stamp.png"
     ],
     "fonts": [
       "assets/fonts/DeskSansSC.ttf",

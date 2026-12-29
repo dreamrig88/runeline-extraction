@@ -46,6 +46,8 @@ var _stage_overlay: StageSelectOverlay
 var _stages_doc: Dictionary = {}
 var _title_intro: TitleIntroOverlay
 var _transition: TransitionDirector
+var _shutter: EditorialShutter
+var _op_card: OperationEntryCard
 var _workshop_overlay: HomePanel
 var _archive_overlay: ArchivePanel
 var _settings_overlay: HomePanel
@@ -259,7 +261,7 @@ func _notification(what: int) -> void:
 			_open_pause()
 
 func _is_battle_blocked() -> bool:
-	return _transition.is_busy() or _tutorial_ctrl.is_visible() or TransitionDirector.is_modal_open(_help_overlay) \
+	return _transition.is_busy() or (_shutter != null and _shutter.is_busy()) or _tutorial_ctrl.is_visible() or TransitionDirector.is_modal_open(_help_overlay) \
 		or _hub.workshop_overlay.visible or _hub.archive_overlay.visible or _hub.settings_overlay.visible \
 		or _hub.armory_overlay.visible or (_pause_modal != null and _pause_modal.is_open())
 
@@ -373,6 +375,10 @@ func _build_ui_tree() -> void:
 	add_child(_tutorial_ctrl.overlay)
 	_transition = TransitionDirector.new()
 	add_child(_transition)
+	_shutter = EditorialShutter.new()
+	add_child(_shutter)
+	_op_card = OperationEntryCard.new()
+	add_child(_op_card)
 	var check_guide := func() -> void: _tutorial_ctrl.check_phase(str(_last_snapshot.get("phase", "")))
 	_transition.stage_guide.connect(check_guide)
 	_transition.transition_finished.connect(check_guide)
@@ -394,9 +400,11 @@ func _build_ui_tree() -> void:
 	_stages_doc = StageHubWidget.load_json_safe("res://data/stages.json")
 	_stage_overlay.configure(_module_map, _stages_doc)
 	_stage_overlay.stage_deploy_requested.connect(func(sid: int) -> void: _stage_overlay.dismiss(); _on_start_run_pressed(sid))
-	_stage_overlay.armory_requested.connect(func(sid: int) -> void: _stage_overlay.dismiss(); _hub.open_armory(sid))
+	_stage_overlay.armory_requested.connect(func(sid: int) -> void:
+		_shutter.play_shutter(func() -> void: _stage_overlay.dismiss(); _hub.open_armory(sid), "ARMORY // PRE-DIVE", TechChrome.GOLD, _hub.reduced_motion))
 	add_child(_stage_overlay)
-	_hub_view.stages_btn.pressed.connect(func() -> void: _stage_overlay.open(_last_snapshot, 0))
+	_hub_view.stages_btn.pressed.connect(func() -> void:
+		_shutter.play_shutter(func() -> void: _stage_overlay.open(_last_snapshot, 0), "CAMPAIGN // 01—10", TechChrome.BLUE, _hub.reduced_motion))
 	_hub_view.endless_btn.pressed.connect(_on_start_run_pressed.bind(99))
 	_layout_refs.merge({"safe_margin": _safe_margin, "hub_view": _hub_view, "title_intro": _title_intro,
 		"overlays": _overlays, "toast_lbl": _toast_lbl, "home_panels": [_workshop_overlay, _archive_overlay, _settings_overlay, _hub.armory_overlay, _draft_overlay, _stage_overlay]}, true)
@@ -732,6 +740,8 @@ func _on_start_run_pressed(stage_id := 0) -> void:
 
 func _enter_run(stage_id := 0) -> void:
 	_home_portal = false
+	if _hub_view.visible and _op_card != null:
+		_op_card.dismiss_instant()
 	if str(_last_snapshot.get("phase", "HUB")) != "HUB":
 		_refresh_all_views()
 		return
@@ -744,6 +754,10 @@ func _enter_run(stage_id := 0) -> void:
 	if stage_id > 0:
 		payload["stage_id"] = stage_id
 	_dispatch_write("CMD_START_RUN", payload)
+	if _op_card != null and stage_id > 0 and not _tutorial_ctrl.is_visible():
+		var st := StageHubWidget.find_stage(_stages_doc, stage_id)
+		_op_card.show_operation(str(st.get("code", "S%02d" % stage_id)), str(st.get("name", "雾蚀外廊")),
+			int(st.get("wave_count", 3)), bool(st.get("boss_stage", false)), stage_id == 99, _hub.reduced_motion)
 
 func _on_toggle_mute() -> void:
 	AudioManager.set_muted(not AudioManager.muted)

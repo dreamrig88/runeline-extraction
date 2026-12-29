@@ -1,9 +1,8 @@
 class_name LoadoutArmoryOverlay
 extends ColorRect
-## Fullscreen Frosted Obsidian Pre-Dive Armory & Extraction Loadout Modal (M9).
+## Fullscreen Obsidian Editorial Pre-Dive Armory & Extraction Loadout Modal (M16).
 ## 6-slot rotating shelf (3W/2P/1G), live Essence & Budget Pips, Stash & Equipped Rail
-## with Insurance (+20% -> 50% breach refund, item still LOST) & 50% Sellback,
-## Extraction Risk Strip, Dual Deploy CTAs, and AE 2024 vault-doors cut-in.
+## with Insurance & 50% Sellback, Risk Strip, Dual Deploy CTAs, and AE 2024 vault-doors cut-in.
 
 const C := preload("res://ui/LoadoutArmoryChrome.gd")
 
@@ -30,7 +29,7 @@ var _naked_btn: Button; var _deploy_btn: Button; var _vfx_front: Control
 func _init() -> void:
 	name = "LoadoutArmoryOverlay"; visible = false; z_index = 16; mouse_filter = MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_blur_mat = TransitionDirector.setup_blur_backdrop(self, Color(0.032, 0.048, 0.098, 0.82))
+	_blur_mat = TransitionDirector.setup_blur_backdrop(self, Color(0.028, 0.036, 0.062, 0.86))
 
 
 func _ready() -> void:
@@ -60,8 +59,11 @@ func _build_tree() -> void:
 	_frame = MarginContainer.new(); _frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(_frame)
 	_root_vb = VBoxContainer.new(); _root_vb.add_theme_constant_override("separation", 8); _frame.add_child(_root_vb)
 
-	# 1. Masthead
-	_masthead = PanelContainer.new(); _masthead.add_theme_stylebox_override("panel", C.make_panel_style(C.KLEIN, Vector2(12, 7))); _root_vb.add_child(_masthead)
+	# 1. Masthead (surgical Klein top rule + ARMORY ghost watermark)
+	_masthead = PanelContainer.new()
+	_masthead.add_theme_stylebox_override("panel", C.make_panel_style(C.KLEIN, Vector2(12, 7), C.PANEL_BG, false))
+	_masthead.draw.connect(func() -> void: C.draw_panel_chrome(_masthead, C.KLEIN, "ARMORY"))
+	_root_vb.add_child(_masthead)
 	var mh_vb := VBoxContainer.new(); mh_vb.add_theme_constant_override("separation", 4); _masthead.add_child(mh_vb)
 	_mh_row1 = HBoxContainer.new(); _mh_row1.add_theme_constant_override("separation", 10); mh_vb.add_child(_mh_row1)
 	_mh_row2 = HBoxContainer.new(); _mh_row2.add_theme_constant_override("separation", 8); _mh_row2.visible = false; mh_vb.add_child(_mh_row2)
@@ -69,7 +71,7 @@ func _build_tree() -> void:
 	_title_lbl = C.make_lbl("PRE-DIVE ARMORY // 深渊军械库", 16, C.PAPER_HI, true)
 	ThemeFactory.heading(_title_lbl, 16, 1); _title_lbl.size_flags_horizontal = SIZE_EXPAND_FILL; _mh_row1.add_child(_title_lbl)
 	_essence_lbl = C.make_lbl("◈ 灵髓 0", 14, C.GOLD_HI)
-	_essence_lbl.add_theme_stylebox_override("normal", TechChrome.make_chamfer("amber", 6.0, Vector2(10, 4), C.GOLD)); _mh_row1.add_child(_essence_lbl)
+	_essence_lbl.add_theme_stylebox_override("normal", C.make_btn_style("amber", 6.0, Vector2(10, 4))); _mh_row1.add_child(_essence_lbl)
 	_budget_ctrl = Control.new(); _budget_ctrl.custom_minimum_size = Vector2(256, 32); _budget_ctrl.size_flags_vertical = SIZE_SHRINK_CENTER
 	_budget_ctrl.draw.connect(_draw_budget); _mh_row1.add_child(_budget_ctrl)
 	_reroll_btn = C.make_btn("刷新货架 · 60 灵髓 (余5)", "dark", 12, Vector2(174, 34), _on_reroll, 6.0, Vector2(10, 4)); _mh_row1.add_child(_reroll_btn)
@@ -80,7 +82,10 @@ func _build_tree() -> void:
 	_body_split.add_theme_constant_override("separation", 10); _root_vb.add_child(_body_split)
 
 	_shelf_panel = PanelContainer.new(); _shelf_panel.size_flags_horizontal = SIZE_EXPAND_FILL; _shelf_panel.size_flags_vertical = SIZE_EXPAND_FILL
-	_shelf_panel.size_flags_stretch_ratio = 1.56; _shelf_panel.add_theme_stylebox_override("panel", C.make_panel_style(C.CYAN, Vector2(10, 8))); _body_split.add_child(_shelf_panel)
+	_shelf_panel.size_flags_stretch_ratio = 1.56
+	_shelf_panel.add_theme_stylebox_override("panel", C.make_panel_style(Color(C.PAPER_HI, 0.50), Vector2(10, 8), C.PANEL_BG, false))
+	_shelf_panel.draw.connect(func() -> void: C.draw_panel_chrome(_shelf_panel, Color(C.PAPER_HI, 0.52), "06"))
+	_body_split.add_child(_shelf_panel)
 	var shelf_vb := VBoxContainer.new(); shelf_vb.add_theme_constant_override("separation", 6); _shelf_panel.add_child(shelf_vb)
 	var shelf_hdr := HBoxContainer.new(); shelf_hdr.add_theme_constant_override("separation", 8); shelf_vb.add_child(shelf_hdr)
 	_shelf_hdr_lbl = C.make_lbl("轮换货架 · 第 1 期 (3白/2紫/1金)", 13, C.PAPER_HI, true); _shelf_hdr_lbl.size_flags_horizontal = SIZE_EXPAND_FILL; shelf_hdr.add_child(_shelf_hdr_lbl)
@@ -96,31 +101,37 @@ func _build_tree() -> void:
 		tile.slot_clicked.connect(_on_shelf_clicked); _shelf_grid.add_child(tile); _tiles.append(tile)
 
 	_stash_panel = PanelContainer.new(); _stash_panel.size_flags_horizontal = SIZE_EXPAND_FILL; _stash_panel.size_flags_vertical = SIZE_EXPAND_FILL
-	_stash_panel.size_flags_stretch_ratio = 1.0; _stash_panel.add_theme_stylebox_override("panel", C.make_panel_style(C.GOLD, Vector2(10, 8))); _body_split.add_child(_stash_panel)
+	_stash_panel.size_flags_stretch_ratio = 1.0
+	_stash_panel.add_theme_stylebox_override("panel", C.make_panel_style(C.GOLD, Vector2(10, 8), C.PANEL_BG, false))
+	_stash_panel.draw.connect(func() -> void: C.draw_panel_chrome(_stash_panel, C.GOLD, "16"))
+	_body_split.add_child(_stash_panel)
 	var stash_vb := VBoxContainer.new(); stash_vb.add_theme_constant_override("separation", 6); _stash_panel.add_child(stash_vb)
 	_stash_hdr_lbl = C.make_lbl("仓存 0/16 · 已携 0 · 险 0/1", 13, C.GOLD_HI, true); stash_vb.add_child(_stash_hdr_lbl)
 	var stash_scroll := ScrollContainer.new(); stash_scroll.size_flags_horizontal = SIZE_EXPAND_FILL; stash_scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	stash_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; stash_vb.add_child(stash_scroll)
 	_stash_list = VBoxContainer.new(); _stash_list.size_flags_horizontal = SIZE_EXPAND_FILL; _stash_list.add_theme_constant_override("separation", 5); stash_scroll.add_child(_stash_list)
 
-	var detail_box := PanelContainer.new(); detail_box.add_theme_stylebox_override("panel", C.make_panel_style(C.KLEIN, Vector2(8, 6), C.PANEL_INNER)); stash_vb.add_child(detail_box)
+	var detail_box := PanelContainer.new(); detail_box.add_theme_stylebox_override("panel", C.make_panel_style(C.KLEIN, Vector2(8, 6), C.PANEL_INNER, true)); stash_vb.add_child(detail_box)
 	var d_vb := VBoxContainer.new(); d_vb.add_theme_constant_override("separation", 6); detail_box.add_child(d_vb)
 	_detail_lbl = C.make_lbl("点选左侧货架购入武装或策令", 11, C.SUB_TXT); _detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_lbl.custom_minimum_size = Vector2(0, 38); d_vb.add_child(_detail_lbl)
 	var act_row := HBoxContainer.new(); act_row.add_theme_constant_override("separation", 6); d_vb.add_child(act_row)
-	_equip_btn = C.make_btn("装备", "klein", 12, Vector2(0, 34), _on_toggle_equip, 6.0, Vector2(6, 4)); _equip_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_equip_btn)
-	_insure_btn = C.make_btn("战备险 +%d%%" % _prem_pct(), "amber", 12, Vector2(0, 34), _on_toggle_insure, 6.0, Vector2(6, 4)); _insure_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_insure_btn)
-	_sell_btn = C.make_btn("出售 +50%", "dark", 12, Vector2(0, 34), _on_sell_selected, 6.0, Vector2(6, 4)); _sell_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_sell_btn)
+	_equip_btn = C.make_btn("装备", "klein_line", 12, Vector2(0, 34), _on_toggle_equip, 5.0, Vector2(6, 4)); _equip_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_equip_btn)
+	_insure_btn = C.make_btn("战备险 +%d%%" % _prem_pct(), "amber", 12, Vector2(0, 34), _on_toggle_insure, 5.0, Vector2(6, 4)); _insure_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_insure_btn)
+	_sell_btn = C.make_btn("出售 +50%", "dark", 12, Vector2(0, 34), _on_sell_selected, 5.0, Vector2(6, 4)); _sell_btn.size_flags_horizontal = SIZE_EXPAND_FILL; act_row.add_child(_sell_btn)
 
-	# 3. Footer Risk Strip & Dual Deploy CTAs
-	_footer = PanelContainer.new(); _footer.add_theme_stylebox_override("panel", C.make_panel_style(C.CRIMSON, Vector2(12, 7))); _root_vb.add_child(_footer)
+	# 3. Footer Risk Strip & Dual Deploy CTAs (single solid Klein CTA: _deploy_btn)
+	_footer = PanelContainer.new()
+	_footer.add_theme_stylebox_override("panel", C.make_panel_style(C.CRIMSON, Vector2(12, 7), C.PANEL_BG, false))
+	_footer.draw.connect(func() -> void: C.draw_panel_chrome(_footer, Color(C.CRIMSON, 0.85), ""))
+	_root_vb.add_child(_footer)
 	_foot_box = BoxContainer.new(); _foot_box.add_theme_constant_override("separation", 10); _footer.add_child(_foot_box)
 	var risk_vb := VBoxContainer.new(); risk_vb.size_flags_horizontal = SIZE_EXPAND_FILL; risk_vb.add_theme_constant_override("separation", 2); _foot_box.add_child(risk_vb)
-	risk_vb.add_child(C.make_lbl("撤离带回(武装%d%%维修 · 未用策令免损) · 失守未保全部遗失（Lv.3 预算上限 %d）" % [_maint_pct(), int((_loadout_rules.get("budget_by_grid_level", {}) as Dictionary).get("3", 6))], 12, Color("ffb3bc"), true))
+	risk_vb.add_child(C.make_lbl("撤离带回(武装%d%%维修 · 未用策令免损) · 失守未保全部遗失（Lv.3 预算上限 %d）" % [_maint_pct(), int((_loadout_rules.get("budget_by_grid_level", {}) as Dictionary).get("3", 6))], 12, Color("e89ba3"), true))
 	_sum_lbl = C.make_lbl("当前空仓：携带 9 件免费起手武装轻装潜入", 11, C.SUB_TXT, true); risk_vb.add_child(_sum_lbl)
 	var cta_row := HBoxContainer.new(); cta_row.add_theme_constant_override("separation", 8); cta_row.size_flags_vertical = SIZE_SHRINK_CENTER; _foot_box.add_child(cta_row)
-	_naked_btn = C.make_btn("轻装潜入", "dark", 13, Vector2(104, 42), _on_naked_deploy, 7.0, Vector2(10, 6)); cta_row.add_child(_naked_btn)
-	_deploy_btn = C.make_btn("携装下潜 · DEPLOY", "klein", 15, Vector2(198, 42), _on_deploy, 9.0, Vector2(14, 6)); _deploy_btn.size_flags_horizontal = SIZE_EXPAND_FILL; cta_row.add_child(_deploy_btn)
+	_naked_btn = C.make_btn("轻装潜入", "dark", 13, Vector2(104, 42), _on_naked_deploy, 6.0, Vector2(10, 6)); cta_row.add_child(_naked_btn)
+	_deploy_btn = C.make_btn("携装下潜 · DEPLOY", "klein", 15, Vector2(198, 42), _on_deploy, 7.0, Vector2(14, 6)); _deploy_btn.size_flags_horizontal = SIZE_EXPAND_FILL; cta_row.add_child(_deploy_btn)
 
 	_vfx_front = Control.new(); _vfx_front.name = "ArmoryVfxFront"; _vfx_front.mouse_filter = MOUSE_FILTER_IGNORE; _vfx_front.z_index = 10
 	_vfx_front.set_anchors_and_offsets_preset(PRESET_FULL_RECT); _vfx_front.draw.connect(func() -> void: C.draw_vfx_front(_vfx_front, _cutin_age, _bursts)); add_child(_vfx_front)
@@ -169,8 +180,8 @@ func _apply_layout() -> void:
 	_body_split.vertical = _portrait; _body_split.add_theme_constant_override("separation", 6 if (_portrait or _short_land) else 10)
 	_foot_box.vertical = _portrait; _foot_box.add_theme_constant_override("separation", 5 if _portrait else 10)
 	var pad_bar := Vector2(8, 4) if _short_land else (Vector2(8, 5) if _portrait else Vector2(12, 7))
-	_masthead.add_theme_stylebox_override("panel", C.make_panel_style(C.KLEIN, pad_bar))
-	_footer.add_theme_stylebox_override("panel", C.make_panel_style(C.CRIMSON, pad_bar))
+	_masthead.add_theme_stylebox_override("panel", C.make_panel_style(C.KLEIN, pad_bar, C.PANEL_BG, false))
+	_footer.add_theme_stylebox_override("panel", C.make_panel_style(C.CRIMSON, pad_bar, C.PANEL_BG, false))
 
 	_mh_row2.visible = _portrait
 	_move_to(_budget_ctrl, _mh_row2 if _portrait else _mh_row1, 0 if _portrait else 2)
@@ -270,19 +281,10 @@ func _rebuild_stash(arm: Dictionary, active_dive: bool) -> void:
 	_detail_lbl.text = str(det["text"]); _equip_btn.text = str(det["equip"]); _insure_btn.text = str(det["insure"])
 	if _sell_armed_uid > 0:
 		_sell_btn.text = "确认出售 +%d" % int(sel_item.get("sell_value", 0))
-		var warn_sb := TechChrome.make_chamfer("dark", 6.0, Vector2(6, 4), C.CRIMSON)
-		warn_sb.fill_color = Color("3a121c", 0.96)
-		_sell_btn.add_theme_stylebox_override("normal", warn_sb)
-		_sell_btn.add_theme_stylebox_override("hover", warn_sb)
-		_sell_btn.add_theme_color_override("font_color", Color("ffb3bc"))
-		_sell_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		C.style_btn(_sell_btn, "vermilion", 5.0, Vector2(6, 4))
 	else:
 		_sell_btn.text = str(det["sell"])
-		TechChrome.style_button(_sell_btn, "dark", 6.0, Vector2(6, 4))
-		var dis_sb := TechChrome.make_chamfer("dark", 6.0, Vector2(6, 4), Color("3d4c66"))
-		dis_sb.fill_color = Color("101828", 0.90)
-		_sell_btn.add_theme_stylebox_override("disabled", dis_sb)
-		_sell_btn.add_theme_color_override("font_disabled_color", Color("7a8ca8"))
+		C.style_btn(_sell_btn, "dark", 5.0, Vector2(6, 4))
 	_insure_btn.tooltip_text = "投保预付 %d%% 不可退；城门失守且未消耗时退还 %d%% 灵髓，物品仍遗失。" % [_prem_pct(), _ref_pct()]
 
 
@@ -316,7 +318,7 @@ func handle_sim_events(events: Array) -> bool:
 			"EVT_LOADOUT_BOUGHT":
 				mutated = true; _selected_uid = int(p.get("stash_uid", _selected_uid))
 				AudioManager.play_sfx("sfx_upgrade", 1.12, -1.5)
-				_spawn_tile_burst(int(p.get("slot_index", 0)), C.GOLD if str(p.get("rarity", "")) == "GOLD" else C.CYAN)
+				_spawn_tile_burst(int(p.get("slot_index", 0)), C.GOLD if str(p.get("rarity", "")) == "GOLD" else C.PAPER_HI)
 			"EVT_LOADOUT_REROLLED":
 				mutated = true; AudioManager.play_sfx("sfx_pick", 1.14, -1.0)
 				if not reduced_motion and DisplayServer.get_name() != "headless":

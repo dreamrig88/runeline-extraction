@@ -1,30 +1,30 @@
 class_name ThemeFactory
 extends RefCounted
-## Deep-Sea Industrial Blueprint UI Theme.
-## Cool archival steel shell (#e6e9ef) + Slate concrete (#d8dde6) + Deep gunmetal (#131a29/#1a2335)
-## + International Klein Blue (#1430ff/#2f5bff) + Antique gold (#d4982a) + Vermilion (#d12638).
+## Editorial-Industrial Gallery Paper UI Theme.
+## Snow-Paper (#eeede8/#f6f5f1) + Stone (#e1e0d9) + Carbon Ink (#121722/#1d2536)
+## + Museum Klein (#0e2eff) + Archival Brass (#c99a45) + Signal Vermilion (#cf2e3b).
 
 const TYPEFACE := preload("res://assets/fonts/DeskSansSC.ttf")
 
-const COL_PAPER := Color("e6e9ef")       # Cool archival steel shell
-const COL_PAPER_CARD := Color("f0f3f7")  # Crisp lifted blueprint card surface
-const COL_STONE := Color("d8dde6")       # Slate concrete surface
-const COL_INK := Color("131a29")         # Deep gunmetal print ink (text & borders)
-const COL_INK_SOFT := Color("1a2335")    # Elevated gunmetal secondary ink
-const COL_MUTED := Color("566277")       # Cool slate archival caption gray
-const COL_LINE := Color("1a2335")        # Crisp 1-1.5px structural gunmetal rule
-const COL_LINE_SUBTLE := Color("aeb7c7") # Subtle slate grid line
+const COL_PAPER := Color("eeede8")       # Gallery snow-paper shell
+const COL_PAPER_CARD := Color("f6f5f1")  # Lifted editorial paper surface
+const COL_STONE := Color("e1e0d9")       # Stone concrete secondary surface
+const COL_INK := Color("121722")         # Carbon print ink (text & hairlines)
+const COL_INK_SOFT := Color("1d2536")    # Soft carbon secondary ink
+const COL_MUTED := Color("616b7d")       # Muted slate archival caption gray
+const COL_LINE := Color("1d2536")        # Crisp 1px architectural carbon rule
+const COL_LINE_SUBTLE := Color("c5c7cd") # Restrained stone grid hairline
 
 # Hero & Surgical Accents
-const COL_KLEIN := Color("1430ff")       # International Klein Blue (hero accent)
-const COL_KLEIN_BRIGHT := Color("2f5bff")# Hover / active luminous Klein
-const COL_KLEIN_DEEP := Color("0c20b8")  # Deep ultramarine pressed state
-const COL_KLEIN_TINT := Color("e0e7ff")  # Subtle cool Klein tint wash
-const COL_OCHRE := Color("d4982a")       # Antique industrial stamp gold (relic accent)
-const COL_OCHRE_BG := Color("f3ead1")    # Warm relic gold card tint
-const COL_CRIMSON := Color("d12638")     # Vermilion (danger / breach / cracked / crit)
-const COL_CRIMSON_BG := Color("f6dfe2")  # Cracked crimson alert card wash
-const COL_TEAL := Color("147a6a")        # Archival cyan-emerald (refining / wall repair)
+const COL_KLEIN := Color("0e2eff")       # Museum Klein Blue (single hero accent)
+const COL_KLEIN_BRIGHT := Color("2040ff")# Hover / active Klein
+const COL_KLEIN_DEEP := Color("0920b5")  # Deep ultramarine pressed state
+const COL_KLEIN_TINT := Color("e7ebfb")  # Subtle cool Klein tint wash
+const COL_OCHRE := Color("c99a45")       # Antique archival brass (rare / relic accent)
+const COL_OCHRE_BG := Color("f3ead4")    # Warm relic brass card tint
+const COL_CRIMSON := Color("cf2e3b")     # Signal vermilion (boss / danger / breach)
+const COL_CRIMSON_BG := Color("f5e0e2")  # Cracked crimson alert card wash
+const COL_TEAL := Color("1b6e61")        # Archival cyan-emerald (refining / repair)
 
 # Legacy-compatible aliases so existing scripts compile seamlessly while taking new palette!
 const COL_VOID := COL_PAPER
@@ -65,10 +65,10 @@ static func build_theme() -> Theme:
 	theme.set_color("font_focus_color", "Button", COL_INK)
 	theme.set_stylebox("focus", "Button", make_box(Color.TRANSPARENT, COL_KLEIN, 0, 2, 0))
 
-	theme.set_stylebox("panel", "PanelContainer", make_box(COL_PAPER_CARD, COL_INK, 0, 1, 8))
-	theme.set_stylebox("normal", "Button", make_print_box(COL_PAPER_CARD, COL_INK, 1, 8, 2))
-	theme.set_stylebox("hover", "Button", make_print_box(COL_KLEIN, COL_INK, 1, 8, 2))
-	theme.set_stylebox("pressed", "Button", make_print_box(COL_KLEIN_DEEP, COL_INK, 1, 8, 0))
+	theme.set_stylebox("panel", "PanelContainer", make_box(COL_PAPER_CARD, Color(COL_INK, 0.24), 0, 1, 8))
+	theme.set_stylebox("normal", "Button", make_print_box(COL_PAPER_CARD, Color(COL_INK, 0.30), 1, 8, 2))
+	theme.set_stylebox("hover", "Button", make_print_box(COL_KLEIN, Color(1.0, 1.0, 1.0, 0.38), 1, 8, 2))
+	theme.set_stylebox("pressed", "Button", make_print_box(COL_KLEIN_DEEP, Color(1.0, 1.0, 1.0, 0.32), 1, 8, 0))
 	theme.set_stylebox("disabled", "Button", make_box(COL_STONE, COL_LINE_SUBTLE, 0, 1, 8))
 	return theme
 
@@ -86,15 +86,16 @@ static func make_box(bg: Color, border: Color, _radius: int = 0, border_w: int =
 
 static func make_print_box(bg: Color, border: Color, border_w: int = 1, pad: int = 8, shadow_px: int = 3) -> StyleBox:
 	var box := TechChrome.ChamferBox.new()
+	var is_light := bg.get_luminance() > 0.4
 	box.fill_color = bg
 	box.border_color = border
 	box.border_width = maxf(1.0, float(border_w))
 	box.chamfer_tr = 7.0 if pad >= 4 else 5.0
 	box.chamfer_bl = 7.0 if pad >= 4 else 5.0
-	box.accent_color = COL_KLEIN if bg != COL_KLEIN else Color("8ae6ff")
-	box.accent_width = 3.0 if shadow_px > 0 else 2.0
-	box.highlight_color = Color(1.0, 1.0, 1.0, 0.42 if bg.get_luminance() > 0.4 else 0.24)
-	box.tick_color = Color(0.10, 0.14, 0.22, 0.44) if bg.get_luminance() > 0.4 else Color(0.55, 0.84, 1.0, 0.56)
+	box.accent_color = COL_KLEIN if bg != COL_KLEIN else Color(1.0, 1.0, 1.0, 0.90)
+	box.accent_width = 2.0 if shadow_px > 0 else 1.5
+	box.highlight_color = Color(1.0, 1.0, 1.0, 0.40 if is_light else 0.14)
+	box.tick_color = Color(0.07, 0.09, 0.13, 0.28) if is_light else Color(0.95, 0.94, 0.91, 0.28)
 	box.show_ticks = shadow_px > 0
 	box.pad_l = float(pad) + 2.0
 	box.pad_r = float(pad) + 2.0
@@ -105,8 +106,8 @@ static func make_print_box(bg: Color, border: Color, border_w: int = 1, pad: int
 
 static func style_primary_button(btn: Button, bg: Color, border: Color, text_col: Color = COL_INK) -> void:
 	btn.add_theme_stylebox_override("normal", make_print_box(bg, border, 1, 7, 2))
-	btn.add_theme_stylebox_override("hover", make_print_box(COL_KLEIN_BRIGHT, Color("8ae6ff"), 1, 7, 3))
-	btn.add_theme_stylebox_override("pressed", make_print_box(COL_KLEIN_DEEP, Color("8ae6ff"), 1, 7, 0))
+	btn.add_theme_stylebox_override("hover", make_print_box(COL_KLEIN_BRIGHT, Color(1.0, 1.0, 1.0, 0.54), 1, 7, 3))
+	btn.add_theme_stylebox_override("pressed", make_print_box(COL_KLEIN_DEEP, Color(1.0, 1.0, 1.0, 0.36), 1, 7, 0))
 	btn.add_theme_stylebox_override("disabled", TechChrome.make_chamfer("disabled", 6.0, Vector2(8, 6)))
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_focus_color", text_col)
@@ -122,7 +123,7 @@ static func style_stark_cta(btn: Button) -> void:
 
 static func style_ink_pill(btn: Button) -> void:
 	TechChrome.style_button(btn, "dark", 6.0, Vector2(8, 4))
-	btn.add_theme_color_override("font_color", COL_PAPER_CARD)
-	btn.add_theme_color_override("font_focus_color", COL_PAPER_CARD)
+	btn.add_theme_color_override("font_color", Color("f3f1eb"))
+	btn.add_theme_color_override("font_focus_color", Color("f3f1eb"))
 	btn.add_theme_color_override("font_hover_color", COL_WHITE)
 	btn.add_theme_color_override("font_pressed_color", COL_WHITE)

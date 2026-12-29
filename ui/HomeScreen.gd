@@ -62,37 +62,23 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(cover)
 	cover.texture = WORLD
-	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	cover.mouse_filter = MOUSE_FILTER_IGNORE
-	cover.hide()
+	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT); cover.mouse_filter = MOUSE_FILTER_IGNORE; cover.hide()
 	add_child(stage)
-	_print.name = "Engraving"
-	_print.mouse_filter = MOUSE_FILTER_IGNORE
+	_print.name = "Engraving"; _print.mouse_filter = MOUSE_FILTER_IGNORE
 	_ink.shader = preload("res://assets/shaders/home_ink_reveal.gdshader")
 	_ink.set_shader_parameter(&"wash", TitleIntroOverlay.SNOW_DISSOLVE)
 	_ink.set_shader_parameter(&"flow", TitleIntroOverlay.SNOW_FLOW)
-	_print.material = _ink
-	_print.hide()
-	add_child(_print)
+	_print.material = _ink; _print.hide(); add_child(_print)
 	_print.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_air)
-	_air.name = "HomeAtmosphere"
-	_air.mouse_filter = MOUSE_FILTER_IGNORE
-	_air.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_air.draw.connect(_draw_air)
-	_init_rail_styles()
-	_build_strips()
-	_build_signature()
+	_air.name = "HomeAtmosphere"; _air.mouse_filter = MOUSE_FILTER_IGNORE
+	_air.set_anchors_and_offsets_preset(PRESET_FULL_RECT); _air.draw.connect(_draw_air)
+	_init_rail_styles(); _build_strips(); _build_signature()
 	_landmarks = [workshop, archive, settings, leave, launch]
-	for mark in _landmarks:
-		add_child(mark)
-	_film.name = "PaperGrain"
-	_film.mouse_filter = MOUSE_FILTER_IGNORE
-	_grain.shader = GRAIN
-	_film.material = _grain
-	add_child(_film)
+	for mark in _landmarks: add_child(mark)
+	_film.name = "PaperGrain"; _film.mouse_filter = MOUSE_FILTER_IGNORE
+	_grain.shader = GRAIN; _film.material = _grain; add_child(_film)
 	_film.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	resized.connect(_layout)
 	_layout()
@@ -255,8 +241,8 @@ func _layout() -> void:
 			var item := _landmarks[i]
 			item.size = Vector2(width, h)
 			item.origin = Vector2(left, bottom - launch.size.y - 22.0 - h - (2 - i) * (h + 10.0))
-			item.set_veil(0.62)
-		leave.set_veil(0.62)
+			item.set_veil(0.76)
+		leave.set_veil(0.76)
 		var emb_h := clampf(area.x * 0.27, 88.0, 118.0)
 		_emblem.size = Vector2(roundf(334.0 * emb_h / 142.0), emb_h)
 		stats.position = Vector2(0.0, emb_h - 2.0)
@@ -274,7 +260,7 @@ func _layout() -> void:
 		var top_min := _safe_start.y + (64.0 if compact else 272.0)
 		var stack_h := item_h * nav_scale + 2.0 * spacing
 		var stack_y := clampf(roundf(_safe_start.y + area.y * 0.3778), top_min, datum_y - 68.0 - stack_h)
-		var nav_veils := [0.84, 0.68, 0.80]
+		var nav_veils := [0.88, 0.86, 0.90]
 		for i in 3:
 			var item := _landmarks[i]
 			item.size = Vector2(col_w, item_h)
@@ -286,7 +272,7 @@ func _layout() -> void:
 		var leave_h := maxf(52.0, ceilf(42.0 * _density / nav_scale))
 		leave.size = Vector2(col_w, leave_h)
 		leave.origin = Vector2(col_x, datum_y - leave_h)
-		leave.set_veil(0.86)
+		leave.set_veil(0.88)
 
 		var swiss_x := roundf(_safe_start.x + area.x * 0.5 - 38.0)
 		var launch_x := clampf(swiss_x, _safe_start.x + 280.0, col_x - launch_w * nav_scale - 28.0)
@@ -414,8 +400,17 @@ func _draw_air() -> void:
 			fposmod(i * 0.411 + _time * (0.005 + depth * 0.020), 1.0))
 		var r := 0.40 + depth * 1.15
 		var pulse := 0.72 + 0.28 * sin(_time * 1.6 + i)
-		_air.draw_circle(uv * size, r * 1.4, Color(0.26, 0.44, 0.81, 0.18 * pulse), true, -1, true)
+		_air.draw_circle(uv * size, r * 1.4, Color(0.18, 0.30, 0.62, 0.14 * pulse), true, -1, true)
 		_air.draw_circle(uv * size, r, Color(Color.WHITE, 0.85 * pulse), true, -1, true)
+	if not _portrait:
+		var sc := stage.get_hero_scale() * stage.get_core_scale()
+		for corner: Vector3 in [Vector3(-396.0, -134.0, 1.0), Vector3(380.0, 182.0, -1.0)]:
+			var p := center + Vector2(corner.x, corner.y) * sc
+			var d := corner.z * 22.0
+			_air.draw_line(p, p + Vector2(d, 0.0), Color(INK, 0.22), 1.0)
+			_air.draw_line(p, p + Vector2(0.0, d), Color(INK, 0.22), 1.0)
+			_air.draw_line(p + Vector2(-4.0, 0.0), p + Vector2(4.0, 0.0), Color(INK, 0.30), 1.0)
+			_air.draw_line(p + Vector2(0.0, -4.0), p + Vector2(0.0, 4.0), Color(INK, 0.30), 1.0)
 	var orbit := radius * 1.12
 	for i in 2:
 		var angle := 0.72 + PI * i - _time * 0.085

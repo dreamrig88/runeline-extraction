@@ -2,10 +2,11 @@ class_name StageHubWidget
 extends PanelContainer
 ## Compact Home expedition progress bar + shared M15 campaign/tier helpers.
 
-const H_INK := Color("10182c")
+const H_INK := Color("121722")
 const H_BLUE := Color("0e2eff")
-const H_GOLD := Color("d4982a")
-const H_PURPLE := Color("b896ff")
+const H_GOLD := Color("cfa354")
+const H_GOLD_INK := Color("8a651b")
+const H_PURPLE := Color("a892e8")
 
 const FALLBACK_UNLOCKS := {
 	200104: 1, 200203: 2, 200106: 3, 200204: 4, 200105: 5,
@@ -29,6 +30,7 @@ var _scan_tween: Tween
 var reduced_motion := false
 var stages_btn: Button
 var endless_btn: Button
+var _endless_div: ColorRect
 var _compact_mode := false
 var _last_snap := {}
 var _last_stages := {}
@@ -92,10 +94,10 @@ static func tier_of(mid: int, stages_doc: Dictionary = {}) -> int:
 
 static func tier_meta(tier: int) -> Dictionary:
 	if tier == 3:
-		return {"label": "T3 曜金", "col": Color("f5c451"), "border": H_GOLD, "bg": Color("241b0c", 0.94)}
+		return {"label": "T3 曜金", "col": Color("e5bf70"), "border": H_GOLD, "bg": Color("1d160b", 0.96)}
 	if tier == 2:
-		return {"label": "T2 紫曜", "col": H_PURPLE, "border": Color("9b72f2"), "bg": Color("1a1530", 0.94)}
-	return {"label": "T1 素印", "col": Color("b8c6e0"), "border": Color("6e81a6"), "bg": Color("131c2e", 0.94)}
+		return {"label": "T2 紫曜", "col": H_PURPLE, "border": Color("7d68c2"), "bg": Color("171326", 0.96)}
+	return {"label": "T1 素印", "col": Color("c8cfdc"), "border": Color("697387"), "bg": Color("121722", 0.96)}
 
 
 static func power_rating(mid: int, spec: Dictionary, stages_doc: Dictionary = {}) -> int:
@@ -180,33 +182,66 @@ func _init() -> void:
 	_row.add_child(_progress_lbl)
 
 
+func _make_divider() -> ColorRect:
+	var line := ColorRect.new()
+	line.color = Color(H_INK, 0.22)
+	line.custom_minimum_size = Vector2(1, 12)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return line
+
+
+func _make_link_box(bg: Color, line_col: Color, line_h: int, pad_r: float) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_width_bottom = line_h
+	sb.border_color = line_col
+	sb.content_margin_left = 7.0
+	sb.content_margin_right = pad_r
+	sb.content_margin_top = 0.0
+	sb.content_margin_bottom = 0.0
+	return sb
+
+
+func _draw_link_arrow(btn: Button, gold: bool) -> void:
+	var lit := btn.is_hovered() or btn.has_focus()
+	var base := H_GOLD_INK if gold else H_INK
+	var active := H_GOLD if gold else H_BLUE
+	var col := base.lerp(active, 1.0 if lit else 0.0)
+	var shift := Vector2(1.5, -1.5) if lit else Vector2.ZERO
+	var tip := Vector2(roundf(btn.size.x - 6.5) + shift.x, roundf(btn.size.y * 0.5 - 3.0) + shift.y)
+	btn.draw_line(tip + Vector2(-6.5, 6.5), tip, col, 1.1, true)
+	btn.draw_polyline(PackedVector2Array([tip + Vector2(-4.0, 0.0), tip, tip + Vector2(0.0, 4.0)]), col, 1.1, true)
+
+
 func bind_buttons(p_stages_btn: Button, p_endless_btn: Button) -> void:
 	stages_btn = p_stages_btn
 	endless_btn = p_endless_btn
+	_row.add_child(_make_divider())
+	_endless_div = _make_divider()
 	for btn in [stages_btn, endless_btn]:
 		var gold: bool = btn == endless_btn
+		var accent: Color = H_GOLD if gold else H_BLUE
+		var rest_ink: Color = H_GOLD_INK if gold else H_INK
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.accessibility_name = "深渊无尽" if gold else "战役航图"
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		btn.mouse_entered.connect(_hover)
 		btn.focus_entered.connect(_trace)
 		btn.pressed.connect(func() -> void: AudioManager.play_ui_click())
-		for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
-			var down: bool = state in ["pressed", "hover_pressed"]
-			var lit: bool = state in ["hover", "focus"]
-			var cut := TechChrome.make_chamfer("amber" if gold else "klein", 6, Vector2(6, 2))
-			cut.accent_width = 0
-			cut.show_ticks = false
-			cut.border_width = 1
-			cut.border_color = Color("ac771c") if gold else H_BLUE
-			if gold:
-				cut.fill_color = Color("fed784") if lit else Color("fff0cc")
-			else:
-				cut.fill_color = H_BLUE if lit else Color("eff2ff")
-			if down: cut.fill_color = H_INK
-			btn.add_theme_stylebox_override(state, cut)
-			var color_name: String = "font_color" if state == "normal" else "font_" + state + "_color"
-			var ink: Color = Color("533611") if gold else H_BLUE
-			btn.add_theme_color_override(color_name, Color.WHITE if down or (lit and not gold) else ink)
+		btn.draw.connect(_draw_link_arrow.bind(btn, gold))
+		var pad_r := 17.0 if gold else 19.0
+		btn.add_theme_stylebox_override("normal", _make_link_box(Color.TRANSPARENT, Color(accent, 0.78 if gold else 0.68), 1, pad_r))
+		btn.add_theme_stylebox_override("hover", _make_link_box(Color(accent, 0.09 if gold else 0.065), accent, 2, pad_r))
+		btn.add_theme_stylebox_override("focus", _make_link_box(Color(accent, 0.09 if gold else 0.065), accent, 2, pad_r))
+		btn.add_theme_stylebox_override("pressed", _make_link_box(Color(accent, 0.18 if gold else 0.14), accent, 2, pad_r))
+		btn.add_theme_stylebox_override("hover_pressed", _make_link_box(Color(accent, 0.18 if gold else 0.14), accent, 2, pad_r))
+		btn.add_theme_color_override("font_color", rest_ink)
+		btn.add_theme_color_override("font_focus_color", rest_ink)
+		btn.add_theme_color_override("font_hover_color", H_GOLD_INK if gold else H_BLUE)
+		btn.add_theme_color_override("font_pressed_color", H_INK if gold else H_BLUE)
+		btn.add_theme_color_override("font_hover_pressed_color", H_INK if gold else H_BLUE)
+		if gold:
+			_row.add_child(_endless_div)
 		_row.add_child(btn)
 	refresh({}, {})
 
@@ -232,20 +267,28 @@ func _set_scan(v: float) -> void:
 
 func _draw_backdrop() -> void:
 	if size.x <= 2.0 or size.y <= 2.0: return
+	# Frosted snow mist backing matching HomeScreen left/right editorial rails.
+	HomeLandmark.draw_mist(self, Rect2(-32.0, -8.0, size.x + 64.0, size.y + 16.0), 0.86)
+	HomeLandmark.draw_mist(self, Rect2(-12.0, -2.0, size.x + 24.0, size.y + 4.0), 0.72)
+	# Razor 1px bottom architectural hairline + vertical end registration ticks.
+	draw_line(Vector2(0.0, size.y - 0.5), Vector2(size.x, size.y - 0.5), Color(H_INK, 0.24), 1.0)
+	draw_line(Vector2(0.5, size.y - 4.0), Vector2(0.5, size.y), Color(H_INK, 0.36), 1.0)
+	draw_line(Vector2(size.x - 0.5, size.y - 4.0), Vector2(size.x - 0.5, size.y), Color(H_INK, 0.36), 1.0)
+	# Ten-segment act tick ruler aligned beneath progress telemetry (wider break S05/S06).
 	var w := _progress_lbl.size.x
-	HomeLandmark.draw_mist(self, Rect2(-36, -7, w + 72, size.y + 14), 0.86)
 	var ink := H_GOLD if endless_btn and endless_btn.visible else H_BLUE
-	# Ten survey marks, with a longer break between the two acts.
 	var step := (w - 4.0) / 10.0
 	for i in 10:
 		var start := roundf(i * step) + (4.0 if i >= 5 else 0.0)
 		var stop := roundf((i + 1) * step) + (4.0 if i >= 5 else 0.0) - 2.0
-		var light := maxf(0, 1.0 - absf(_scan - i)) if not reduced_motion else 0.0
-		var col := ink if i < _cleared else Color(H_INK, 0.25)
-		var h := (3.0 if i < _cleared else 2.0) + roundf(2.0 * light)
-		draw_rect(Rect2(start, size.y - h - 4, stop - start, h), col.lerp(Color("56bcff"), light))
+		var light := maxf(0.0, 1.0 - absf(_scan - i)) if not reduced_motion else 0.0
+		var col := ink if i < _cleared else Color(H_INK, 0.20)
+		var h := (2.5 if i < _cleared else 1.5) + roundf(1.5 * light)
+		draw_rect(Rect2(start, size.y - h - 4.5, stop - start, h), col.lerp(Color("f3f1eb"), light * 0.55))
 		if i == _cleared:
-			draw_rect(Rect2(start, size.y - 7, 3, 3), ink)
+			draw_rect(Rect2(start, size.y - 8.0, 2.0, 2.0), ink)
+	var mid_x := roundf(5.0 * step) + 1.0
+	draw_line(Vector2(mid_x, size.y - 8.0), Vector2(mid_x, size.y - 3.0), Color(H_INK, 0.28), 1.0)
 
 
 func refresh(snap: Dictionary, stages_doc: Dictionary = {}) -> Dictionary:
@@ -255,17 +298,20 @@ func refresh(snap: Dictionary, stages_doc: Dictionary = {}) -> Dictionary:
 	_cleared = (c["cleared_stages"] as Array).size()
 	var args := [_cleared, int(c["unlocked_module_count"]), int(c["total_module_count"]), int(c["total_stars"])]
 	_progress_lbl.text = ("战役 %d/10  ·  武器 %d/%d  ·  ★%d/30" if _compact_mode else "战役  %d/10    ·    武器  %d/%d    ·    ★ %d/30") % args
-	_progress_lbl.add_theme_font_size_override("font_size", 11 if _compact_mode else 13)
-	_progress_lbl.custom_minimum_size.x = 181 if _compact_mode else 246
+	_progress_lbl.add_theme_font_size_override("font_size", 11 if _compact_mode else 12)
+	_progress_lbl.custom_minimum_size.x = 178 if _compact_mode else 238
 	if stages_btn and endless_btn:
-		_row.add_theme_constant_override("separation", 5 if _compact_mode else 12)
+		_row.add_theme_constant_override("separation", 6 if _compact_mode else 10)
 		stages_btn.text = "战役航图"
-		stages_btn.custom_minimum_size = Vector2(68 if _compact_mode else 90, 42)
-		endless_btn.visible = bool(c["endless_unlocked"]) and str(snap.get("phase","HUB")) == "HUB"
+		stages_btn.custom_minimum_size = Vector2(78 if _compact_mode else 96, 42)
+		var show_endless := bool(c["endless_unlocked"]) and str(snap.get("phase", "HUB")) == "HUB"
+		endless_btn.visible = show_endless
+		if _endless_div:
+			_endless_div.visible = show_endless
 		endless_btn.text = "∞ 无尽"
-		endless_btn.custom_minimum_size = Vector2(58 if _compact_mode else 78, 42)
+		endless_btn.custom_minimum_size = Vector2(64 if _compact_mode else 84, 42)
 		for btn in [stages_btn, endless_btn]:
-			btn.add_theme_font_size_override("font_size", 12 if _compact_mode else 14)
+			btn.add_theme_font_size_override("font_size", 11 if _compact_mode else 12)
 	queue_redraw()
 	return format_launch_copy(snap, _last_stages)
 

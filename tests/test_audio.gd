@@ -22,7 +22,7 @@ func _exercise(check: Callable) -> bool:
 
 func test_music_and_foley_resources() -> bool:
 	return _exercise(func(audio: TestAudio) -> bool:
-		if audio._bgm.size() != 3 or audio._streams.size() != 27:
+		if audio._bgm.size() != 3 or audio._streams.size() != 29:
 			return false
 		for name in ["title_serene", "home_scifi", "battle_epic"]:
 			var path := "res://assets/audio/bgm_%s.ogg" % name

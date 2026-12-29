@@ -8,29 +8,29 @@ const TEX_TITANIUM: Texture2D = preload("res://assets/textures/ui_titanium_grain
 const TEX_FIBER: Texture2D = preload("res://assets/textures/ui_editorial_fiber.png")
 const AE_BEACON_TEX: Texture2D = preload("res://assets/vfx/ae_ui_beacon_sheet.png")
 
-const INK := Color("131a29")
-const INK_DEEP := Color("0d1320")
-const INK_ELEVATED := Color("1a2335")
-const PAPER := Color("e6e9ef")
-const PAPER_ALT := Color("d8dde6")
-const BLUE := Color("1430ff")
-const BLUE_BRIGHT := Color("2f5bff")
-const CYAN := Color("38b6ff")
-const GOLD := Color("d4982a")
-const RED := Color("d12638")
-const SLATE_LINE := Color("8b98ae")
+const INK := Color("121722")
+const INK_DEEP := Color("0b0f17")
+const INK_ELEVATED := Color("141b29")
+const PAPER := Color("f4f3ef")
+const PAPER_ALT := Color("e6e5df")
+const BLUE := Color("0e2eff")
+const BLUE_BRIGHT := Color("2040ff")
+const CYAN := Color("c6d0e0")
+const GOLD := Color("cfa354")
+const RED := Color("cf2e3b")
+const SLATE_LINE := Color("8691a4")
 
 
 class ChamferBox extends StyleBox:
-	var fill_color := Color("e6e9ef")
-	var border_color := Color("1a2335")
-	var accent_color := Color("1430ff")
-	var highlight_color := Color(1.0, 1.0, 1.0, 0.36)
-	var tick_color := Color(0.10, 0.14, 0.22, 0.48)
-	var chamfer_tr := 9.0
-	var chamfer_bl := 9.0
-	var border_width := 1.25
-	var accent_width := 3.0
+	var fill_color := Color("f4f3ef")
+	var border_color := Color(0.07, 0.09, 0.13, 0.28)
+	var accent_color := Color("0e2eff")
+	var highlight_color := Color(1.0, 1.0, 1.0, 0.34)
+	var tick_color := Color(0.07, 0.09, 0.13, 0.28)
+	var chamfer_tr := 8.0
+	var chamfer_bl := 8.0
+	var border_width := 1.0
+	var accent_width := 2.0
 	var show_ticks := true
 	var pad_l := 10.0
 	var pad_t := 6.0
@@ -98,12 +98,12 @@ class ChamferBox extends StyleBox:
 		var loop := PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[5], poly[0]])
 		RenderingServer.canvas_item_add_polyline(ci, loop, PackedColorArray([border_color]), border_width, true)
 
-		# Top-right micro-calibration ticks (Arknights HUD telemetry accent)
+		# Top-right 3-tick micro-calibration ruler (Arknights editorial accent)
 		if show_ticks and rect.size.x > 64.0:
-			for i in 4:
-				var tx := x1 - ctr - 10.0 - float(i) * 5.0
+			for i in 3:
+				var tx := x1 - ctr - 9.0 - float(i) * 4.5
 				if tx > x0 + 24.0:
-					var h := 4.0 if i == 0 else 2.5
+					var h := 3.5 if i == 0 else 2.0
 					RenderingServer.canvas_item_add_line(
 						ci,
 						Vector2(tx, y0 + 2.0),
@@ -111,20 +111,15 @@ class ChamferBox extends StyleBox:
 						tick_color,
 						1.0
 					)
-			# Bottom-right precision corner bracket tick
+		# Bottom-right micro '+' registration crosshair
+		if show_ticks and rect.size.x > 44.0 and rect.size.y > 22.0:
+			var cx := x1 - 5.5
+			var cy := y1 - 5.5
 			RenderingServer.canvas_item_add_line(
-				ci,
-				Vector2(x1 - 7.0, y1 - 2.0),
-				Vector2(x1 - 2.0, y1 - 2.0),
-				tick_color,
-				1.2
+				ci, Vector2(cx - 2.5, cy), Vector2(cx + 2.5, cy), tick_color, 1.0
 			)
 			RenderingServer.canvas_item_add_line(
-				ci,
-				Vector2(x1 - 2.0, y1 - 7.0),
-				Vector2(x1 - 2.0, y1 - 2.0),
-				tick_color,
-				1.2
+				ci, Vector2(cx, cy - 2.5), Vector2(cx, cy + 2.5), tick_color, 1.0
 			)
 
 
@@ -145,7 +140,7 @@ class AeBeaconOverlay extends Control:
 	var _use_ratio := true
 	var _anchor_ratio := Vector2(0.88, 0.5)
 	var _draw_size := 64.0
-	var _tint := Color("5cd6ff")
+	var _tint := Color("dce4f2")
 
 	func setup(ratio: Vector2, draw_sz: float, tint: Color, idle_every: float = 0.0) -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -210,101 +205,120 @@ static func make_chamfer(
 	sb._sync_margins()
 	match variant:
 		"dark":
-			sb.fill_color = INK
-			sb.border_color = Color(0.36, 0.52, 0.80, 0.78)
-			sb.accent_color = CYAN if accent == BLUE else accent
-			sb.highlight_color = Color(0.55, 0.78, 1.0, 0.28)
-			sb.tick_color = Color(0.52, 0.80, 1.0, 0.58)
+			sb.fill_color = INK_DEEP
+			sb.border_color = Color(0.88, 0.90, 0.95, 0.18)
+			sb.accent_color = Color(0.84, 0.87, 0.93, 0.24) if accent == BLUE else accent
+			sb.accent_width = 2.0
+			sb.highlight_color = Color(0.95, 0.94, 0.91, 0.08)
+			sb.tick_color = Color(0.76, 0.80, 0.88, 0.24)
 		"dark_hover":
 			sb.fill_color = INK_ELEVATED
-			sb.border_color = Color(0.45, 0.84, 1.0, 0.94)
-			sb.accent_color = CYAN
-			sb.highlight_color = Color(0.68, 0.90, 1.0, 0.42)
-			sb.tick_color = Color(0.58, 0.88, 1.0, 0.86)
+			sb.border_color = Color(0.95, 0.94, 0.91, 0.42)
+			sb.accent_color = accent
+			sb.accent_width = 2.5
+			sb.highlight_color = Color(0.95, 0.94, 0.91, 0.16)
+			sb.tick_color = Color(0.95, 0.94, 0.91, 0.46)
 		"klein":
 			sb.fill_color = BLUE
-			sb.border_color = Color(0.54, 0.88, 1.0, 0.94)
-			sb.accent_color = Color("99e6ff")
-			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.44)
-			sb.tick_color = Color(0.76, 0.94, 1.0, 0.78)
+			sb.border_color = Color(1.0, 1.0, 1.0, 0.34)
+			sb.accent_color = Color(1.0, 1.0, 1.0, 0.92)
+			sb.accent_width = 2.5
+			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.18)
+			sb.tick_color = Color(1.0, 1.0, 1.0, 0.46)
 		"klein_hover":
 			sb.fill_color = BLUE_BRIGHT
-			sb.border_color = Color(1.0, 1.0, 1.0, 0.94)
-			sb.accent_color = Color(1.0, 1.0, 1.0, 0.96)
-			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.56)
-			sb.tick_color = Color(1.0, 1.0, 1.0, 0.92)
+			sb.border_color = Color(1.0, 1.0, 1.0, 0.68)
+			sb.accent_color = Color(1.0, 1.0, 1.0, 0.98)
+			sb.accent_width = 2.5
+			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.30)
+			sb.tick_color = Color(1.0, 1.0, 1.0, 0.72)
 		"amber":
-			sb.fill_color = Color("1f180c")
-			sb.border_color = Color(GOLD, 0.88)
-			sb.accent_color = GOLD
-			sb.highlight_color = Color(0.95, 0.82, 0.48, 0.30)
-			sb.tick_color = Color(GOLD, 0.74)
-		"relic":
-			sb.fill_color = Color("f3ead1")
-			sb.border_color = Color("9e721a")
-			sb.accent_color = GOLD
-			sb.highlight_color = Color(1.0, 0.98, 0.90, 0.62)
-			sb.tick_color = Color(0.62, 0.44, 0.10, 0.58)
-		"relic_hover":
-			sb.fill_color = Color("ede0ba")
+			sb.fill_color = Color("1b150c")
 			sb.border_color = GOLD
-			sb.accent_color = BLUE_BRIGHT
-			sb.highlight_color = Color(1.0, 0.98, 0.90, 0.74)
-			sb.tick_color = Color(0.08, 0.19, 1.0, 0.76)
+			sb.accent_color = Color("e8c77b")
+			sb.accent_width = 2.0
+			sb.highlight_color = Color(0.91, 0.78, 0.48, 0.14)
+			sb.tick_color = Color("e8c77b", 0.68)
+		"amber_hover":
+			sb.fill_color = Color("261d10")
+			sb.border_color = Color("e8c77b")
+			sb.accent_color = Color("f0d394")
+			sb.accent_width = 2.5
+			sb.highlight_color = Color(0.94, 0.83, 0.58, 0.22)
+			sb.tick_color = Color("f0d394", 0.86)
+		"relic":
+			sb.fill_color = Color("f3ead4")
+			sb.border_color = Color("a67d2e", 0.78)
+			sb.accent_color = GOLD
+			sb.accent_width = 2.0
+			sb.highlight_color = Color(1.0, 0.98, 0.92, 0.46)
+			sb.tick_color = Color(0.65, 0.49, 0.18, 0.42)
+		"relic_hover":
+			sb.fill_color = Color("ede0be")
+			sb.border_color = GOLD
+			sb.accent_color = BLUE
+			sb.accent_width = 2.0
+			sb.highlight_color = Color(1.0, 0.98, 0.92, 0.58)
+			sb.tick_color = Color(0.055, 0.18, 1.0, 0.52)
 		"relic_cracked":
-			sb.fill_color = Color("f6dfe2")
-			sb.border_color = Color("b22030")
+			sb.fill_color = Color("f5e0e2")
+			sb.border_color = Color(RED, 0.78)
 			sb.accent_color = RED
-			sb.highlight_color = Color(1.0, 0.92, 0.93, 0.62)
-			sb.tick_color = Color(0.82, 0.15, 0.22, 0.62)
+			sb.accent_width = 2.0
+			sb.highlight_color = Color(1.0, 0.94, 0.94, 0.42)
+			sb.tick_color = Color(RED, 0.48)
 		"relic_cracked_hover":
-			sb.fill_color = Color("f0cdd2")
+			sb.fill_color = Color("efd0d4")
 			sb.border_color = RED
 			sb.accent_color = RED
-			sb.highlight_color = Color(1.0, 0.92, 0.93, 0.74)
-			sb.tick_color = Color(0.82, 0.15, 0.22, 0.82)
+			sb.accent_width = 2.0
+			sb.highlight_color = Color(1.0, 0.94, 0.94, 0.56)
+			sb.tick_color = Color(RED, 0.70)
 		"light_hover":
-			sb.fill_color = Color("edf1fa")
-			sb.border_color = BLUE_BRIGHT
+			sb.fill_color = Color("ecebe6")
+			sb.border_color = Color(BLUE, 0.68)
 			sb.accent_color = BLUE
-			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.68)
-			sb.tick_color = Color(0.08, 0.19, 1.0, 0.80)
+			sb.accent_width = 2.0
+			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.52)
+			sb.tick_color = Color(BLUE, 0.52)
 		"subtle":
 			sb.fill_color = PAPER_ALT
-			sb.border_color = Color(0.10, 0.14, 0.21, 0.44)
-			sb.accent_color = Color(0.08, 0.19, 1.0, 0.52)
-			sb.accent_width = 2.0
-			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.45)
-			sb.tick_color = Color(0.10, 0.14, 0.21, 0.36)
+			sb.border_color = Color(0.07, 0.09, 0.13, 0.24)
+			sb.accent_color = Color(0.07, 0.09, 0.13, 0.34)
+			sb.accent_width = 1.5
+			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.36)
+			sb.tick_color = Color(0.07, 0.09, 0.13, 0.24)
 		"disabled":
 			sb.fill_color = PAPER_ALT
-			sb.border_color = Color(0.42, 0.48, 0.59, 0.62)
-			sb.accent_color = Color(0.42, 0.48, 0.59, 0.45)
-			sb.accent_width = 2.0
-			sb.tick_color = Color(0.42, 0.48, 0.59, 0.42)
-			sb.show_ticks = true
+			sb.border_color = Color(0.07, 0.09, 0.13, 0.16)
+			sb.accent_color = Color(0.38, 0.42, 0.49, 0.30)
+			sb.accent_width = 1.5
+			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.20)
+			sb.tick_color = Color(0.38, 0.42, 0.49, 0.22)
+			sb.show_ticks = false
 		_:
 			sb.fill_color = PAPER
-			sb.border_color = Color(0.10, 0.14, 0.21, 0.72)
+			sb.border_color = Color(0.07, 0.09, 0.13, 0.28)
 			sb.accent_color = accent
-			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.55)
-			sb.tick_color = Color(0.08, 0.19, 0.68, 0.50)
+			sb.accent_width = 2.0
+			sb.highlight_color = Color(1.0, 1.0, 1.0, 0.46)
+			sb.tick_color = Color(0.07, 0.09, 0.13, 0.28)
 	return sb
 
 
 static func style_button(btn: Button, variant: String = "light", chamfer_px: float = 7.0, pad: Vector2 = Vector2(10, 5)) -> void:
-	var hover_var := variant + "_hover" if variant in ["dark", "klein", "light"] else "light_hover"
+	var hover_var := variant + "_hover" if variant in ["dark", "klein", "light", "amber"] else "light_hover"
 	btn.add_theme_stylebox_override("normal", make_chamfer(variant, chamfer_px, pad))
 	btn.add_theme_stylebox_override("hover", make_chamfer(hover_var, chamfer_px, pad))
 	btn.add_theme_stylebox_override("pressed", make_chamfer("klein" if variant == "dark" else "dark", chamfer_px, pad))
 	btn.add_theme_stylebox_override("focus", make_chamfer(hover_var, chamfer_px, pad))
 	btn.add_theme_stylebox_override("disabled", make_chamfer("disabled", chamfer_px, pad))
-	var fg := PAPER if variant in ["dark", "klein", "amber"] else INK
+	var fg := Color("f0d394") if variant == "amber" else (Color("f3f1eb") if variant in ["dark", "klein"] else INK)
 	btn.add_theme_color_override("font_color", fg)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE if variant in ["dark", "klein"] else BLUE)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE if variant in ["dark", "klein", "amber"] else BLUE)
 	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
 	btn.add_theme_color_override("font_focus_color", fg)
-	btn.add_theme_color_override("font_disabled_color", Color("6e788a"))
+	btn.add_theme_color_override("font_disabled_color", Color("6e7787"))
 
 
 static func style_panel(panel: PanelContainer, variant: String = "light", chamfer_px: float = 8.0, pad: Vector2 = Vector2(8, 6)) -> void:

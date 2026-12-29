@@ -5,7 +5,7 @@ extends RefCounted
 ## whale's orbital ellipses, zero outlines or circuit dots.
 
 const BLUE := HomeLandmark.BLUE
-const INK := Color("1b2847")
+const INK := Color("121722")
 const WHITE_END := 1.09
 const INK_END := 1.31
 const START := 1.39
@@ -114,7 +114,8 @@ func _menu(marks: Array[HomeLandmark], energy: float) -> void:
 		if focus > 0.01:
 			_sheet.draw_line(top, Vector2(_rail.x, lerpf(top.y, y, focus)), Color(BLUE, focus * 0.9), 1.0)
 	if energy <= 0.01:
-		_sheet.draw_line(top - Vector2(3.0, 0.0), top + Vector2(3.0, 0.0), Color(INK, 0.30 * down), 1.0)
+		_sheet.draw_line(top - Vector2(3.0, 0.0), top + Vector2(3.0, 0.0), Color(INK, 0.32 * down), 1.0)
+		_sheet.draw_line(top - Vector2(0.0, 3.0), top + Vector2(0.0, 3.0), Color(INK, 0.32 * down), 1.0)
 
 func _baseline(launch: HomeLandmark, leave: HomeLandmark, seal: Vector2, time: float) -> void:
 	var progress := smoothstep(1.55, 1.84, _progress)
@@ -131,9 +132,12 @@ func _baseline(launch: HomeLandmark, leave: HomeLandmark, seal: Vector2, time: f
 	var lit_a := launch.highlight
 	var lit_b := leave.highlight
 	if enter.x > from.x + 12.0:
-		_sheet.draw_line(from, from.lerp(enter, first), Color(INK.lerp(BLUE, lit_a), 0.18 + 0.52 * lit_a), 1.0)
+		_sheet.draw_line(from, from.lerp(enter, first), Color(INK.lerp(BLUE, lit_a), 0.20 + 0.50 * lit_a), 1.0)
+		_sheet.draw_line(from + Vector2(0.0, -3.0), from + Vector2(0.0, 3.0), Color(INK, 0.28 * first), 1.0)
 	if exit.x > start.x + 12.0:
-		_sheet.draw_line(start, start.lerp(exit, second), Color(INK.lerp(BLUE, lit_b), 0.18 + 0.52 * lit_b), 1.0)
+		_sheet.draw_line(start, start.lerp(exit, second), Color(INK.lerp(BLUE, lit_b), 0.20 + 0.50 * lit_b), 1.0)
+		_sheet.draw_line(start + Vector2(0.0, -3.0), start + Vector2(0.0, 3.0), Color(INK, 0.28 * second), 1.0)
+		_sheet.draw_line(exit + Vector2(0.0, -3.0), exit + Vector2(0.0, 3.0), Color(INK, 0.28 * second), 1.0)
 		if progress >= 1.0:
 			var t := fposmod(time * 0.11, 1.0)
 			var glide := start.lerp(exit, t)

@@ -38,6 +38,7 @@ const SFX_NAMES := [
 	"sfx_fire_obelisk", "sfx_crit", "sfx_kill", "sfx_wall_hit", "sfx_refine", "sfx_extract",
 	"sfx_fail", "sfx_upgrade", "sfx_boss_horn", "sfx_wave_clear", "sfx_hp_alarm", "sfx_extract_tick",
 	"sfx_railgun_heavy", "sfx_arc_zap", "sfx_ice_shatter", "sfx_socket_snap",
+	"sfx_shutter_transit", "sfx_op_stamp",
 ]
 
 const UI_SFX := {
@@ -47,7 +48,7 @@ const UI_SFX := {
 }
 const HERO_SFX := {
 	"sfx_extract": true, "sfx_fail": true, "sfx_boss_horn": true, "sfx_wave_clear": true,
-	"sfx_ui_launch": true,
+	"sfx_ui_launch": true, "sfx_shutter_transit": true, "sfx_op_stamp": true,
 }
 const SFX_COOLDOWN_MS := {
 	"sfx_ui_hover": 65, "sfx_socket_snap": 45, "sfx_fire_ballista": 70, "sfx_fire_obelisk": 90,

@@ -1,26 +1,28 @@
 class_name LoadoutArmoryChrome
 extends RefCounted
-## Stateless Hypergryph / Arknights styling, localized reject copy, telemetry formatters,
-## stash row / widget builders, budget pip meter, and AE 2024 vault-door / burst VFX renderer.
+## Stateless Hypergryph / Arknights Obsidian Editorial styling, localized reject copy,
+## telemetry formatters, stash row/widget builders, budget pip meter, and AE 2024 VFX renderer.
 
 const S := preload("res://ui/DirectiveCardStyle.gd")
 const M8 := preload("res://ui/ArsenalRequisitionChrome.gd")
 
-const INK := Color("070a12")
-const PANEL_BG := Color("0c1220", 0.94)
-const PANEL_INNER := Color("11192b", 0.94)
+const INK := Color("0b0f17")
+const PANEL_BG := Color("0b0f17", 0.96)
+const PANEL_INNER := Color("111724", 0.96)
 const KLEIN := Color("0e2eff")
-const CYAN := Color("56d2ff")
-const GOLD := Color("f5c451")
-const GOLD_HI := Color("fff1be")
-const PAPER_HI := Color("f4f1ea")
-const SUB_TXT := Color("9fb0cf")
-const CRIMSON := Color("d12638")
-const TEAL := Color("189a84")
+const CYAN := Color("c8d3e6")
+const GOLD := Color("cfa354")
+const GOLD_HI := Color("f0d394")
+const PAPER_HI := Color("f3f1eb")
+const SUB_TXT := Color("8792a6")
+const CRIMSON := Color("cf2e3b")
+const CRIMSON_HI := Color("eb6370")
+const TEAL := Color("207a6c")
+const HAIRLINE := Color(0.953, 0.945, 0.922, 0.18)
 
 const TIER_CN := {"WHITE": "素制", "PURPLE": "精工", "GOLD": "重器"}
 const KIND_CN := {"MODULE": "武装", "CARD": "策令"}
-const TIER_SPINE := {"WHITE": Color("8ba4d6"), "PURPLE": Color("b896ff"), "GOLD": Color("f5c451")}
+const TIER_SPINE := {"WHITE": Color("9aa6ba"), "PURPLE": Color("a48cd9"), "GOLD": Color("cfa354")}
 
 const REJECT_TEXT := {
 	"LOADOUT_TIER_LOCKED": "该品阶货架尚未解锁 · 精工需通 W2 / 重器需通 W5",
@@ -70,22 +72,99 @@ static func item_texture(kind: String, tid: int, card_map: Dictionary) -> Textur
 	return M8.module_tex(tid)
 
 
-static func make_panel_style(accent: Color = KLEIN, pad := Vector2(10, 8), bg := PANEL_BG) -> TechChrome.ChamferBox:
+static func draw_ticks(cv: Control, rect: Rect2, col: Color, chamfer := 7.0, arm := 3.2) -> void:
+	for pt in [
+		rect.position + Vector2(6.0, 6.0),
+		Vector2(rect.end.x - chamfer - 5.0, rect.position.y + 6.0),
+		Vector2(rect.position.x + chamfer + 5.0, rect.end.y - 6.0),
+		rect.end - Vector2(6.0, 6.0),
+	]:
+		ThemeFactory.registration(cv, pt, col, arm)
+
+
+static func draw_panel_chrome(cv: Control, accent: Color, watermark := "", chamfer := 7.0) -> void:
+	var sz := cv.size
+	if sz.x < 40.0 or sz.y < 24.0:
+		return
+	cv.draw_rect(Rect2(1.0, 1.0, maxf(0.0, sz.x - chamfer - 2.0), 2.0), Color(accent, 0.86))
+	draw_ticks(cv, Rect2(Vector2.ZERO, sz), Color(PAPER_HI, 0.24), chamfer, 3.0)
+	if not watermark.is_empty() and sz.y >= 46.0:
+		var fsz := int(clampf(sz.y * 0.56 if watermark.length() <= 2 else sz.y * 0.44, 24.0, 64.0))
+		cv.draw_string(ThemeFactory.TYPEFACE, Vector2(0.0, minf(sz.y - 8.0, float(fsz) + 4.0)), watermark,
+			HORIZONTAL_ALIGNMENT_RIGHT, sz.x - 14.0, fsz, Color(PAPER_HI, 0.045))
+
+
+static func make_panel_style(accent: Color = KLEIN, pad := Vector2(10, 8), bg := PANEL_BG, show_spine := true) -> TechChrome.ChamferBox:
 	var sb := TechChrome.ChamferBox.new()
-	sb.fill_color = bg; sb.border_color = Color(accent, 0.52); sb.accent_color = accent
-	sb.accent_width = 3.0; sb.chamfer_tr = 9.0; sb.chamfer_bl = 9.0
-	sb.highlight_color = Color(0.55, 0.80, 1.0, 0.22); sb.tick_color = Color(accent, 0.55)
+	sb.fill_color = bg; sb.border_color = HAIRLINE; sb.accent_color = Color(accent, 0.88)
+	sb.accent_width = 2.0 if show_spine else 0.0; sb.border_width = 1.0
+	sb.chamfer_tr = 7.0; sb.chamfer_bl = 7.0
+	sb.highlight_color = Color(PAPER_HI, 0.09); sb.tick_color = Color(PAPER_HI, 0.22)
+	sb.show_ticks = show_spine
 	sb.pad_l = pad.x; sb.pad_r = pad.x; sb.pad_t = pad.y; sb.pad_b = pad.y
 	sb._sync_margins()
 	return sb
 
 
+static func make_btn_style(variant: String, chamfer := 6.0, pad := Vector2(10, 5)) -> TechChrome.ChamferBox:
+	var sb := TechChrome.ChamferBox.new()
+	sb.chamfer_tr = chamfer; sb.chamfer_bl = chamfer; sb.border_width = 1.0; sb.accent_width = 2.0
+	sb.pad_l = pad.x; sb.pad_r = pad.x; sb.pad_t = pad.y; sb.pad_b = pad.y; sb._sync_margins()
+	sb.tick_color = Color(PAPER_HI, 0.24)
+	match variant:
+		"klein":
+			sb.fill_color = KLEIN; sb.border_color = Color(PAPER_HI, 0.28); sb.accent_color = PAPER_HI
+			sb.highlight_color = Color(PAPER_HI, 0.34); sb.tick_color = Color(PAPER_HI, 0.44)
+		"klein_hover":
+			sb.fill_color = Color("2442ff"); sb.border_color = Color(PAPER_HI, 0.62); sb.accent_color = PAPER_HI
+			sb.highlight_color = Color(PAPER_HI, 0.48)
+		"klein_line":
+			sb.fill_color = Color("111828", 0.96); sb.border_color = Color(PAPER_HI, 0.22); sb.accent_color = KLEIN
+			sb.accent_width = 3.0; sb.highlight_color = Color(PAPER_HI, 0.14)
+		"amber":
+			sb.fill_color = Color("1b150c", 0.96); sb.border_color = Color(GOLD, 0.52); sb.accent_color = GOLD
+			sb.highlight_color = Color(GOLD, 0.18); sb.tick_color = Color(GOLD, 0.40)
+		"amber_hover":
+			sb.fill_color = Color("271e11", 0.98); sb.border_color = Color(GOLD_HI, 0.85); sb.accent_color = GOLD_HI
+			sb.highlight_color = Color(GOLD_HI, 0.26); sb.tick_color = Color(GOLD_HI, 0.55)
+		"vermilion":
+			sb.fill_color = Color("2c1218", 0.98); sb.border_color = Color(CRIMSON_HI, 0.78); sb.accent_color = CRIMSON_HI
+			sb.highlight_color = Color(CRIMSON_HI, 0.18); sb.tick_color = Color(CRIMSON_HI, 0.48)
+		"dark_hover":
+			sb.fill_color = Color("192234", 0.98); sb.border_color = Color(PAPER_HI, 0.40); sb.accent_color = PAPER_HI
+			sb.highlight_color = Color(PAPER_HI, 0.18)
+		"disabled":
+			sb.fill_color = Color("0e131e", 0.90); sb.border_color = Color(PAPER_HI, 0.10)
+			sb.accent_color = Color(SUB_TXT, 0.28); sb.highlight_color = Color(PAPER_HI, 0.04)
+			sb.tick_color = Color(SUB_TXT, 0.16)
+		_:
+			sb.fill_color = Color("111724", 0.95); sb.border_color = HAIRLINE
+			sb.accent_color = Color(SUB_TXT, 0.52); sb.highlight_color = Color(PAPER_HI, 0.10)
+	return sb
+
+
+static func style_btn(btn: Button, variant: String, chamfer := 6.0, pad := Vector2(10, 5)) -> void:
+	var hov := "klein_hover" if variant == "klein" else ("amber_hover" if variant == "amber" else ("vermilion" if variant == "vermilion" else "dark_hover"))
+	btn.add_theme_stylebox_override("normal", make_btn_style(variant, chamfer, pad))
+	btn.add_theme_stylebox_override("hover", make_btn_style(hov, chamfer, pad))
+	btn.add_theme_stylebox_override("pressed", make_btn_style("klein" if variant != "klein" else "dark", chamfer, pad))
+	btn.add_theme_stylebox_override("focus", make_btn_style(hov, chamfer, pad))
+	btn.add_theme_stylebox_override("disabled", make_btn_style("disabled", chamfer, pad))
+	var fg := GOLD_HI if variant == "amber" else (Color("f5b2b9") if variant == "vermilion" else PAPER_HI)
+	btn.add_theme_color_override("font_color", fg)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
+	btn.add_theme_color_override("font_focus_color", fg)
+	btn.add_theme_color_override("font_disabled_color", Color("7e8aa0"))
+
+
 static func make_stash_row_style(rarity: String, selected: bool, hovered: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	var spine: Color = TIER_SPINE.get(rarity, Color("8ba4d6"))
-	sb.bg_color = Color("192646", 0.96) if selected else (Color("15203a", 0.94) if hovered else Color("0f1729", 0.90))
-	sb.border_color = GOLD if selected else (Color(CYAN, 0.72) if hovered else Color(spine, 0.36))
-	sb.border_width_left = 4; sb.border_width_top = 1; sb.border_width_right = 1; sb.border_width_bottom = 1
+	var spine: Color = TIER_SPINE.get(rarity, Color("9aa6ba"))
+	sb.bg_color = Color("192133", 0.96) if selected else (Color("141b2b", 0.94) if hovered else Color("0e131e", 0.92))
+	sb.border_color = Color(GOLD, 0.72) if selected else (Color(PAPER_HI, 0.34) if hovered else (Color(spine, 0.38) if rarity != "WHITE" else Color(PAPER_HI, 0.14)))
+	sb.border_width_left = 3 if selected else 2
+	sb.border_width_top = 1; sb.border_width_right = 1; sb.border_width_bottom = 1
 	sb.content_margin_left = 8; sb.content_margin_right = 8; sb.content_margin_top = 5; sb.content_margin_bottom = 5
 	return sb
 
@@ -98,17 +177,12 @@ static func make_lbl(txt: String, fsz: int, col: Color, clip := false) -> Label:
 	return l
 
 
-static func make_btn(txt: String, variant: String, fsz: int, min_sz: Vector2, cb: Callable, chamfer := 7.0, pad := Vector2(10, 5)) -> Button:
+static func make_btn(txt: String, variant: String, fsz: int, min_sz: Vector2, cb: Callable, chamfer := 6.0, pad := Vector2(10, 5)) -> Button:
 	var b := Button.new()
 	b.text = txt; b.custom_minimum_size = min_sz
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size", fsz)
-	TechChrome.style_button(b, variant, chamfer, pad)
-	var dis := TechChrome.make_chamfer("dark", chamfer, pad, Color("384969"))
-	dis.fill_color = Color("0d1424", 0.78); dis.border_color = Color("2b3a59", 0.62)
-	dis.highlight_color = Color(0.35, 0.48, 0.72, 0.12); dis.tick_color = Color("354769", 0.36)
-	b.add_theme_stylebox_override("disabled", dis)
-	b.add_theme_color_override("font_disabled_color", Color("5c6e8f"))
+	style_btn(b, variant, chamfer, pad)
 	b.mouse_entered.connect(func() -> void: AudioManager.play_ui_hover())
 	b.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -168,9 +242,9 @@ static func make_stash_row(item: Dictionary, selected: bool, short_land: bool,
 	col.add_child(make_lbl(item_tag(kind, tid, module_map, card_map, true), 10, SUB_TXT, true))
 
 	if bool(item.get("equipped", false)):
-		row.add_child(make_pill("已携", KLEIN, Color.WHITE))
+		row.add_child(make_pill("已携", KLEIN, PAPER_HI))
 	if bool(item.get("insured", false)):
-		row.add_child(make_pill("保", Color("3d2c0a"), GOLD_HI, GOLD))
+		row.add_child(make_pill("保", Color("261c0c"), GOLD_HI, Color(GOLD, 0.78)))
 	return btn
 
 
@@ -243,9 +317,9 @@ static func draw_budget_pips(cv: Control, used: int, cap: int, cards_used: int, 
 	var h := cv.size.y; var w := cv.size.x
 	if w < 40.0 or h < 16.0:
 		return
-	cv.draw_rect(Rect2(Vector2.ZERO, cv.size), Color("0b1325", 0.92))
-	cv.draw_rect(Rect2(Vector2.ZERO, cv.size), Color(KLEIN, 0.48), false, 1.0)
-	cv.draw_rect(Rect2(0.0, 0.0, 3.0, h), GOLD if (used >= cap and cap > 0) else CYAN)
+	cv.draw_rect(Rect2(Vector2.ZERO, cv.size), Color("0d121c", 0.96))
+	cv.draw_rect(Rect2(Vector2.ZERO, cv.size), Color(PAPER_HI, 0.16), false, 1.0)
+	cv.draw_rect(Rect2(0.0, 0.0, 2.0, h), GOLD if (used >= cap and cap > 0) else KLEIN)
 
 	var fsz := 11 if compact else 12
 	var cy := h * 0.5; var x := 10.0
@@ -257,15 +331,15 @@ static func draw_budget_pips(cv: Control, used: int, cap: int, cards_used: int, 
 	for i in total:
 		var pr := Rect2(x + float(i) * (pip_sz + pip_gap), cy - pip_sz * 0.5, pip_sz, pip_sz)
 		var filled := i < used
-		cv.draw_rect(pr, GOLD if (filled and used >= total) else (KLEIN if filled else Color("1d2a45")))
-		cv.draw_rect(pr, Color(GOLD_HI if filled else SUB_TXT, 0.85 if filled else 0.45), false, 1.0)
+		cv.draw_rect(pr, GOLD if (filled and used >= total) else (KLEIN if filled else Color("171f2e")))
+		cv.draw_rect(pr, Color(GOLD_HI if (filled and used >= total) else (PAPER_HI if filled else SUB_TXT), 0.72 if filled else 0.36), false, 1.0)
 		if filled:
-			cv.draw_rect(pr.grow(-3.0), Color(Color.WHITE, 0.45))
+			cv.draw_rect(pr.grow(-3.0), Color(PAPER_HI, 0.38))
 	x += float(total) * (pip_sz + pip_gap) + 5.0
 	cv.draw_string(font, Vector2(x, cy + float(fsz) * 0.36), "%d/%d" % [used, cap], HORIZONTAL_ALIGNMENT_LEFT, 32.0, fsz, GOLD_HI if used >= cap else PAPER_HI)
 	var ctxt := ("策%d/%d" if compact else "起手策令 %d/%d") % [cards_used, cards_max]
 	cv.draw_string(font, Vector2(x + 24.0, cy + float(fsz) * 0.36), ctxt, HORIZONTAL_ALIGNMENT_RIGHT,
-		maxf(36.0, w - x - 32.0), fsz, GOLD if cards_used >= cards_max else (CYAN if cards_used > 0 else SUB_TXT))
+		maxf(36.0, w - x - 32.0), fsz, GOLD_HI if cards_used >= cards_max else (PAPER_HI if cards_used > 0 else SUB_TXT))
 
 
 static func draw_vfx_front(cv: Control, cutin_age: float, bursts: Array) -> void:

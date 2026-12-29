@@ -124,29 +124,35 @@ func _draw_entry(focus: float) -> void:
 	if wide:
 		# Portrait full-width rows cross both halftones and the matte-black block:
 		# use a crisp borderless frosted vellum strip instead of radial ovals.
-		draw_rect(Rect2(Vector2.ZERO, size), Color(FROST, 0.90 + 0.06 * focus))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(FROST, 0.93 + 0.05 * focus))
 		if focus > 0.01:
-			draw_rect(Rect2(Vector2.ZERO, size), Color("e6ecff", 0.24 * focus))
+			draw_rect(Rect2(Vector2.ZERO, size), Color("e6ecff", 0.22 * focus))
 	else:
 		# Edge-free layered snow mist: snow stays open, dark strokes & splatters
 		# soften cleanly behind glyphs while staying razor-crisp around the edges.
-		var base := clampf(veil + 0.16 * focus, 0.0, 0.96)
-		draw_mist(self, Rect2(-24.0, -14.0, w + 52.0, h + 28.0), base)
-		draw_mist(self, Rect2(-12.0, 4.0, w + 28.0, h - 6.0), clampf(base * 0.94, 0.0, 0.92))
-		draw_mist(self, Rect2(-14.0, 6.0, w * 0.80, h - 8.0), clampf(base * 0.88, 0.0, 0.90))
+		var base := clampf(veil + 0.14 * focus, 0.0, 0.97)
+		draw_mist(self, Rect2(-34.0, -18.0, w + 72.0, h + 38.0), base * 0.96)
+		draw_mist(self, Rect2(-14.0, 2.0, w + 32.0, h - 2.0), clampf(base * 0.98, 0.0, 0.96))
+		draw_mist(self, Rect2(-16.0, 6.0, w * 0.86, h - 8.0), clampf(base * 0.94, 0.0, 0.94))
+		if index in [3, 4]:
+			draw_mist(self, Rect2(w * 0.34, -6.0, w * 0.72 + 26.0, h + 14.0), clampf(base * 0.88, 0.0, 0.92))
 		if exit:
-			draw_mist(self, Rect2(w - 58.0, 2.0, 84.0, h - 2.0), 0.88)
-			draw_mist(self, Rect2(w - 42.0, 10.0, 58.0, h - 14.0), 0.84)
+			draw_mist(self, Rect2(w - 64.0, 0.0, 92.0, h + 4.0), 0.90)
+			draw_mist(self, Rect2(w - 44.0, 8.0, 62.0, h - 10.0), 0.86)
 		if focus > 0.01:
-			draw_mist(self, Rect2(-8.0, -4.0, w + 16.0, h + 8.0), 0.12 * focus, Color("e6ecff"))
+			draw_mist(self, Rect2(-10.0, -4.0, w + 20.0, h + 8.0), 0.12 * focus, Color("e6ecff"))
 		if below:
-			draw_mist(self, Rect2(-16.0, h - 2.0, w + 42.0, 24.0), 0.94 * focus)
-			draw_mist(self, Rect2(-6.0, h + 1.0, w + 24.0, 18.0), 0.90 * focus)
+			draw_mist(self, Rect2(-16.0, h - 2.0, w + 42.0, 24.0), 0.95 * focus)
+			draw_mist(self, Rect2(-6.0, h + 1.0, w + 24.0, 18.0), 0.92 * focus)
 	# Architectural 1px hairline datum + subtle left registration tick.
 	var rule_y := (h - 0.5) if exit else 0.5
 	draw_line(Vector2(0.0, rule_y), Vector2(w, rule_y), Color(INK, 0.24 + 0.14 * focus), 1.0)
 	if not exit:
 		draw_line(Vector2(0.5, 0.0), Vector2(0.5, 8.0), Color(INK, 0.30 + 0.22 * focus), 1.0)
+		if focus > 0.01:
+			var tx := w - 4.5
+			draw_line(Vector2(tx - 2.5, rule_y + 6.0), Vector2(tx + 2.5, rule_y + 6.0), Color(BLUE, 0.56 * focus), 1.0)
+			draw_line(Vector2(tx, rule_y + 3.5), Vector2(tx, rule_y + 8.5), Color(BLUE, 0.56 * focus), 1.0)
 	# Tactile hover: 2px left Klein-blue accent bar + sweeping hairline rule.
 	if focus > 0.01:
 		var bar_h := roundf((h - 4.0) * ease)
@@ -199,30 +205,45 @@ func _draw_launch(focus: float) -> void:
 	var paper := FROST
 	if button_pressed:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.22))
+	# Crisp architectural 1px perimeter hairline + corner '+' registration crosshairs.
+	draw_rect(Rect2(0.5, 0.5, w - 1.0, h - 1.0), Color(paper, 0.28 + 0.26 * ease), false, 1.0)
+	draw_line(Vector2(1.0, 1.5), Vector2(w - 1.0, 1.5), Color(paper, 0.16 + 0.14 * ease), 1.0)
+	var tick_col := Color(paper, 0.44 + 0.36 * ease)
+	for cp: Vector2 in [Vector2(6.5, 6.5), Vector2(w - 6.5, 6.5), Vector2(6.5, h - 6.5), Vector2(w - 6.5, h - 6.5)]:
+		draw_line(cp + Vector2(-2.5, 0.0), cp + Vector2(2.5, 0.0), tick_col, 1.0)
+		draw_line(cp + Vector2(0.0, -2.5), cp + Vector2(0.0, 2.5), tick_col, 1.0)
 	# Fine architectural hairlines engraved directly into flat Klein-blue pigment.
-	var tag_y := roundf(h * 0.23)
+	var tag_y := roundf(h * 0.24)
 	draw_string(_tag_font, Vector2(18.0, tag_y), "01  /  INITIATE DIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 8,
-		Color(paper, 0.74 + 0.22 * ease))
+		Color(paper, 0.78 + 0.20 * ease))
 	var rule_x := 18.0 + _tag_font.get_string_size("01  /  INITIATE DIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 10.0
 	if w - 16.0 > rule_x + 8.0:
 		draw_line(Vector2(rule_x, tag_y - 3.0), Vector2(w - 16.0, tag_y - 3.0), Color(paper, 0.28 + 0.30 * ease), 1.0)
 	var head_size := 24 if h >= 58.0 else 21
-	var head_y := roundf(h * 0.64)
+	var head_y := roundf(h * 0.63)
 	draw_string(_heading_font, Vector2(17.0 + roundf(4.0 * ease), head_y), heading,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, head_size, paper)
 	var subtitle_size := 9
-	while subtitle_size > 8 and _tag_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle_size).x > w - 42.0:
+	while subtitle_size > 8 and _tag_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle_size).x > w - 58.0:
 		subtitle_size -= 1
-	draw_string(_tag_font, Vector2(18.0, roundf(h * 0.88)), caption, HORIZONTAL_ALIGNMENT_LEFT,
-		w - 34.0, subtitle_size, Color(paper, 0.80 + 0.16 * ease))
+	draw_string(_tag_font, Vector2(18.0, roundf(h * 0.86)), caption, HORIZONTAL_ALIGNMENT_LEFT,
+		w - 50.0, subtitle_size, Color(paper, 0.80 + 0.16 * ease))
 	var arrow_y := roundf(head_y - head_size * 0.34) + 0.5
 	var tip := Vector2(roundf(w - 20.0 + 6.0 * ease), arrow_y)
 	draw_line(Vector2(tip.x - 24.0 - 12.0 * ease, arrow_y), tip, paper, 1.5, true)
 	draw_polyline(PackedVector2Array([tip + Vector2(-6.0, -6.0), tip, tip + Vector2(-6.0, 6.0)]), paper, 1.5, true)
+	draw_line(Vector2(tip.x - 24.0 - 12.0 * ease, arrow_y - 3.0), Vector2(tip.x - 24.0 - 12.0 * ease, arrow_y + 3.0), Color(paper, 0.58 + 0.30 * ease), 1.0)
+	if ease > 0.02:
+		draw_line(Vector2(tip.x + 2.5, arrow_y - 4.0), Vector2(tip.x + 2.5, arrow_y + 4.0), Color(paper, 0.65 * ease), 1.0)
+	# Bottom edge subtle coordinate ticks (clear of subtitle copy).
+	for i in 4:
+		var bx := w - 16.0 - float(i) * 7.0
+		var bh := 4.5 if i == 0 else 2.5
+		draw_line(Vector2(bx, h - 1.0), Vector2(bx, h - 1.0 - bh), Color(paper, 0.36 + 0.32 * ease), 1.0)
 	draw_line(Vector2(0.0, h - 0.5), Vector2(w, h - 0.5), Color(INK, 0.28), 1.0)
 	if focus > 0.01:
 		draw_rect(Rect2(0.0, h - 2.0, roundf(w * ease), 2.0), paper)
-		draw_rect(Rect2(0.0, 0.0, 2.0, roundf(h * ease)), Color(paper, 0.85))
+		draw_rect(Rect2(0.0, 0.0, 2.0, roundf(h * ease)), Color(paper, 0.88))
 
 func _diamond(p: Vector2, r: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2.UP * r, p + Vector2.RIGHT * r,
