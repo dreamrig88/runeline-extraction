@@ -1,12 +1,12 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Organic snow-grain & ink-luminance feathered dissolve for AE v3 -> live HomeScreen hand-off.
+// Organic snow-grain & ink-luminance feathered dissolve for AE Tide -> live HomeScreen hand-off.
 // Loop-free and gl_compatibility / WebGL 2 safe; guarantees exact 1.0 hold before fade_start
-// and clean 0.0 exit at fade_end with zero visual pop on pixel-locked home_stage_exact.png.
+// and clean 0.0 exit at fade_end with zero visual pop on pixel-locked tide_home.png.
 uniform float elapsed = 0.0;
-uniform float fade_start = 2.48;
-uniform float fade_end = 2.92;
+uniform float fade_start = 2.80;
+uniform float fade_end = 3.32;
 uniform float feather : hint_range(0.10, 1.0) = 0.66;
 uniform float ink_linger : hint_range(0.0, 0.5) = 0.18;
 

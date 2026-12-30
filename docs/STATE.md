@@ -1,8 +1,14 @@
-<!-- state-meta: current_milestone=M13; last_updated=2026-12-28 -->
+<!-- state-meta: current_milestone=M13; last_updated=2026-12-30 -->
 
 # 《灵纹产线：深渊撤离》跨会话实时进度账本（STATE.md）
 
 > 新会话开工必读：本文件记录项目当前所处里程碑、最近落地的改动与下一站在哪，防止跨天/跨工具对话失忆。每次完成里程碑子项或切换里程碑时必须更新本文件。
+
+### 2026-12-30 · 潮门开场独立试玩
+
+- 制作人指定 Blender、AE 和 Godot Shader。当前分支 `feat/m19-tide` 从 M18 的 `3d30b7e` 创建，独立验证标题、转场与首页，未合入主线。玩法、存档协议及锁定原画保持原样。
+- Windows 样片在 `E:/AntigravityDownloads/Runeline_M19_Tide/play`。保留同目录 override.cfg 即使用独立存档。图像源、剪辑与验证记录见同级上层目录 `制作说明.md`。以制作人实机反馈决定是否合并，不直接发布此分支。
+
 
 ## 1. 当前所处位置
 

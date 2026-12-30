@@ -6,16 +6,15 @@ extends VideoStreamPlayer
 signal world_ready
 signal finished_film
 
-const FILM := "res://assets/dive/intro_reveal.ogv"
-const FOLEY := "res://assets/dive/intro_reveal.wav"
+const FILM := "res://assets/dive/tide.ogv"
+const TALL := "res://assets/dive/tide_tall.ogv"
+const FOLEY := "res://assets/dive/tide.wav"
 const SHADER_REVEAL := preload("res://ui/IntroReveal.gdshader")
-const DESIGN_SIZE := Vector2(1280.0, 720.0)
-const CORE := Vector2(0.500, 0.4854)
-const REVEAL_HOME_AT := 2.38
-const BGM_HOME_AT := 1.02
-const FADE_START := 2.48
-const FADE_END := 2.92
-const STALL_LIMIT := 0.6
+const REVEAL_HOME_AT := 2.72
+const BGM_HOME_AT := 1.45
+const FADE_START := 2.80
+const FADE_END := 3.32
+const STALL_LIMIT := 0.8
 
 var _audio: Node
 var _sound := AudioStreamPlayer.new()
@@ -32,19 +31,16 @@ var _first_frame := false
 
 
 static func supported(view: Vector2) -> bool:
-	if view.y <= 0.0:
-		return false
-	if OS.get_name() == "Web":
-		var r := view.aspect()
-		return r >= 1.25 and r <= 2.40 and ResourceLoader.exists(FILM)
-	return OS.get_name() == "Windows" and DisplayServer.get_name() != "headless" \
-		and absf(view.aspect() - 16.0 / 9.0) < 0.12 \
-		and ResourceLoader.exists(FILM)
+	return view.y > 0.0 and OS.get_name() == "Windows" \
+		and DisplayServer.get_name() != "headless" and ResourceLoader.exists(FILM)
 
 
-func prepare() -> bool:
+var _vertical := false
+
+func prepare(vp: Vector2) -> bool:
+	_vertical = TitlePosterChrome.vertical(vp)
 	add_child(_sound)
-	stream = load(FILM) as VideoStream
+	stream = load(TALL if _vertical else FILM) as VideoStream
 	if ResourceLoader.exists(FOLEY):
 		_sound.stream = load(FOLEY) as AudioStream
 	else:
@@ -66,7 +62,9 @@ func _ready() -> void:
 	_mat.set_shader_parameter(&"fade_end", FADE_END)
 	material = _mat
 	_audio = get_node_or_null("/root/AudioManager")
-	_sound.volume_db = -5.0
+	_sound.bus = "SFX"
+	_sound.volume_db = -0.8
+	hide()
 	finished.connect(_release)
 	play()
 	if _audio != null and not bool(_audio.get(&"muted")) and _sound.stream != null:
@@ -78,18 +76,13 @@ func _layout_to_stage() -> void:
 	var vp := parent.size if parent != null else get_viewport_rect().size
 	if vp.x <= 1.0 or vp.y <= 1.0 or vp == _last_vp:
 		return
+	if _vertical != TitlePosterChrome.vertical(vp):
+		_release()
+		return
 	_last_vp = vp
-	# Match HomeParallaxStage._cover_metrics() pixel-for-pixel so non-16:9 Web/desktop
-	# viewports never stretch the 1280x720 film out of registration with the live stage.
-	var bg_scale := maxf(vp.x / DESIGN_SIZE.x, vp.y / DESIGN_SIZE.y)
-	var cover_size := DESIGN_SIZE * bg_scale
-	var bg_pivot := Vector2(vp.x * 0.5, HomeParallaxStage.paper_center_y(vp, bg_scale))
-	anchor_left = 0.0
-	anchor_top = 0.0
-	anchor_right = 0.0
-	anchor_bottom = 0.0
-	position = bg_pivot - cover_size * CORE
-	size = cover_size
+	var box := TitlePosterChrome.aperture(vp)
+	position = box.position
+	size = box.size
 
 
 func has_first_frame() -> bool:
@@ -111,12 +104,13 @@ func _process(delta: float) -> void:
 		_stall_time = 0.0
 	else:
 		_stall_time += delta
-	if OS.get_name() == "Web" and _last_stream_pos <= 0.01 and _stall_time > STALL_LIMIT:
+	if _stall_time > STALL_LIMIT:
 		_stalled = true
 		_release()
 		return
 	if t > 0.01:
 		_first_frame = true
+		show()
 	_mat.set_shader_parameter(&"elapsed", t)
 	if t >= BGM_HOME_AT and not _bgm_switched:
 		_bgm_switched = true
@@ -125,7 +119,7 @@ func _process(delta: float) -> void:
 	if t >= REVEAL_HOME_AT and not _world_fired:
 		_world_fired = true
 		world_ready.emit()
-	var max_wait := 5.5 if OS.get_name() == "Web" else 4.2
+	var max_wait := 4.2
 	if t >= FADE_END or _elapsed > max_wait or not is_playing():
 		_release()
 
