@@ -1,36 +1,41 @@
 class_name TitleIntroOverlay
 extends Control
-## M18 Obsidian Editorial Title Poster + AE 2024 intro_reveal.ogv / 60fps GLSL 5-blade fracture.
-## Preserves public contract used by Main.gd, HomeScreen.gd, and tools/smoke_ui.gd.
+## M19 Pure-DCC 《众生行记》 Title Poster (Blender 5.3 Cycles OPTIX + AE 2024 16bpc + GLSL Shader)
+## + AE/Blender intro_reveal.ogv seamless match-cut onto live 4-layer Whale Home.
+## Zero procedural draw_arc/draw_line/polygon hero art!
 
 signal progress_changed(progress: float, preview: bool)
 signal home_lock_changed
 
 const SNOW_FLOW := preload("res://assets/textures/snow_flow_tile.png")
 const SNOW_DISSOLVE := preload("res://assets/textures/snow_dissolve_mask.png")
-const WIPE_SHADER := preload("res://assets/shaders/editorial_cut_wipe.gdshader")
-const GRAIN := preload("res://assets/shaders/film_grain_overlay.gdshader")
+const POSTER_TEX := preload("res://assets/art/title_m19/title_poster_m19.png")
+const POSTER_SHADER := preload("res://assets/shaders/title_zs_live.gdshader")
+const GLASS_SHADER := preload("res://assets/shaders/home_glass_plaque.gdshader")
+const LAUNCH_PLATE := preload("res://assets/art/home_ui/plate_launch_klein.png")
 
-const BURIAL_SECONDS := 0.50
-const REVEAL_SECONDS := 0.62
+const BURIAL_SECONDS := 0.60
+const REVEAL_SECONDS := 0.85
 const DURATION := BURIAL_SECONDS + REVEAL_SECONDS
 const HOME_READY := 1.84
 
-var _poster := TitlePosterChrome.new()
-var _wipe_rect := ColorRect.new()
-var _wipe_mat := ShaderMaterial.new()
-var _cut_fx := Control.new()
-var _grain := ShaderMaterial.new()
-var _film := ColorRect.new()
-var _prev_tex: ImageTexture
-var _mono := FontVariation.new()
+var _poster := TextureRect.new()
+var _poster_mat := ShaderMaterial.new()
+var _cta_wrap := Control.new()
+var _cta_plate := TextureRect.new()
+var _cta_mat := ShaderMaterial.new()
+var _cta_lbl := Label.new()
+var _hint := Label.new()
+var _wash := ColorRect.new()
 var _progress := 0.0
 var _elapsed := 0.0
 var _time := 0.0
+var _pointer := Vector2.ZERO
 var reduced_motion := false
 var _entering := false
 var _preview := false
 var _returning := false
+var _safe_bottom := 0.0
 var _film_player: IntroFilm
 
 
@@ -40,37 +45,76 @@ func _ready() -> void:
 	clip_contents = true
 	mouse_filter = MOUSE_FILTER_STOP
 
+	_poster_mat.shader = POSTER_SHADER
+	_poster.name = "CyclesAETitlePoster"
+	_poster.texture = POSTER_TEX
+	_poster.material = _poster_mat
+	_poster.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_poster.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_poster.mouse_filter = MOUSE_FILTER_IGNORE
+	_poster.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_poster)
 
-	_wipe_mat.shader = WIPE_SHADER
-	_wipe_mat.set_shader_parameter(&"ink_tex", SNOW_DISSOLVE)
-	_wipe_mat.set_shader_parameter(&"accent_col", Color("0e2eff"))
-	_wipe_rect.name = "TitleFractureWipe"
-	_wipe_rect.material = _wipe_mat
-	_wipe_rect.mouse_filter = MOUSE_FILTER_IGNORE
-	_wipe_rect.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_wipe_rect.hide()
-	add_child(_wipe_rect)
+	# Real Blender 5.3 Cycles anodized Klein-blue CTA plate + optical sheen shader
+	_cta_wrap.name = "TitleCTA"
+	_cta_wrap.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_cta_wrap)
+	_cta_mat.shader = GLASS_SHADER
+	_cta_mat.set_shader_parameter(&"blue_rim", 0.40)
+	_cta_mat.set_shader_parameter(&"sheen_power", 0.62)
+	_cta_plate.texture = LAUNCH_PLATE
+	_cta_plate.material = _cta_mat
+	_cta_plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cta_plate.stretch_mode = TextureRect.STRETCH_SCALE
+	_cta_plate.mouse_filter = MOUSE_FILTER_IGNORE
+	_cta_plate.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_cta_wrap.add_child(_cta_plate)
 
-	_mono.base_font = ThemeFactory.TYPEFACE
-	_mono.spacing_glyph = 4
-	_cut_fx.name = "TitleCutFx"
-	_cut_fx.mouse_filter = MOUSE_FILTER_IGNORE
-	_cut_fx.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_cut_fx.draw.connect(_draw_cut_fx)
-	_cut_fx.hide()
-	add_child(_cut_fx)
+	var bold := FontVariation.new()
+	bold.base_font = ThemeFactory.TYPEFACE
+	bold.variation_embolden = 0.55
+	bold.spacing_glyph = 3
+	_cta_lbl.text = "接入雪原终端   →"
+	_cta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cta_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cta_lbl.add_theme_font_override("font", bold)
+	_cta_lbl.add_theme_font_size_override("font_size", 15)
+	_cta_lbl.add_theme_color_override("font_color", Color("f7f9fc"))
+	_cta_lbl.mouse_filter = MOUSE_FILTER_IGNORE
+	_cta_lbl.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_cta_wrap.add_child(_cta_lbl)
 
-	_grain.shader = GRAIN
-	_grain.set_shader_parameter(&"strength", 0.020)
-	_film.name = "PosterGrain"
-	_film.material = _grain
-	_film.mouse_filter = MOUSE_FILTER_IGNORE
-	_film.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(_film)
+	_hint.text = "轻触任意处进入" if DisplayServer.is_touchscreen_available() else "CLICK ANYWHERE  ·  PRESS ENTER"
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.add_theme_font_size_override("font_size", 11)
+	_hint.add_theme_color_override("font_color", Color("1f325c", 0.78))
+	_hint.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_hint)
 
+	# High-key sunlit porcelain dissolve wash (fallback path when Web video stalls or portrait)
+	_wash.name = "SunlitWashFallback"
+	_wash.color = Color("f6f8fc")
+	_wash.mouse_filter = MOUSE_FILTER_IGNORE
+	_wash.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_wash.hide()
+	add_child(_wash)
+
+	resized.connect(_layout_cta)
+	_layout_cta()
 	hide()
 	set_process(false)
+
+
+func _layout_cta() -> void:
+	var w := maxf(size.x, 1.0)
+	var h := maxf(size.y, 1.0)
+	var portrait := h > w * 1.05
+	var cw := clampf(w * (0.64 if portrait else 0.22), 236.0, 296.0)
+	var ch := 54.0 if portrait else 52.0
+	_cta_wrap.position = Vector2(roundf((w - cw) * 0.5), roundf(h - (108.0 if portrait else 96.0) - ch - _safe_bottom))
+	_cta_wrap.size = Vector2(cw, ch)
+	_hint.position = Vector2(0.0, _cta_wrap.position.y + ch + 10.0)
+	_hint.size = Vector2(w, 20.0)
 
 
 static func progress_at(seconds: float) -> float:
@@ -78,7 +122,7 @@ static func progress_at(seconds: float) -> float:
 		var u := clampf(seconds / BURIAL_SECONDS, 0.0, 1.0)
 		return u * u * (3.0 - 2.0 * u)
 	var v := clampf((seconds - BURIAL_SECONDS) / REVEAL_SECONDS, 0.0, 1.0)
-	return 1.0 + (1.0 - pow(1.0 - v, 2.6))
+	return 1.0 + (1.0 - pow(1.0 - v, 2.4))
 
 
 static func _seconds_at(p: float) -> float:
@@ -106,7 +150,6 @@ func _cleanup_film() -> void:
 
 func show_title(fade_in := false) -> void:
 	_cleanup_film()
-	_prev_tex = null
 	_preview = false
 	_entering = false
 	_elapsed = 0.0
@@ -114,7 +157,6 @@ func show_title(fade_in := false) -> void:
 	var skip := DisplayServer.get_name() == "headless"
 	_returning = fade_in and not skip
 	modulate.a = 0.0 if _returning else 1.0
-	_grain.set_shader_parameter(&"preview_frame", -1.0)
 	_seek(2.0 if skip else 0.0)
 
 
@@ -127,7 +169,6 @@ func set_preview_state(progress_val: float) -> void:
 	var p := clampf(progress_val, 0.0, 2.0)
 	_elapsed = _seconds_at(p)
 	_time = 1.25 + _elapsed
-	_grain.set_shader_parameter(&"preview_frame", floorf(_time * 8.0))
 	_seek(p)
 
 
@@ -145,14 +186,12 @@ func hub_bgm() -> String:
 
 func replay_entrance() -> void:
 	_cleanup_film()
-	_prev_tex = null
 	_preview = false
 	_entering = false
 	_returning = false
 	_elapsed = 0.0
 	_time = 0.0
 	modulate.a = 1.0
-	_grain.set_shader_parameter(&"preview_frame", -1.0)
 	if DisplayServer.get_name() == "headless":
 		_seek(2.0)
 		return
@@ -161,19 +200,6 @@ func replay_entrance() -> void:
 	visible = true
 	set_process(true)
 	_begin()
-
-
-func _capture_poster_snapshot() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var vp_tex := get_viewport().get_texture()
-	if vp_tex == null:
-		return
-	var img := vp_tex.get_image()
-	if img != null and not img.is_empty():
-		_prev_tex = ImageTexture.create_from_image(img)
-		_wipe_mat.set_shader_parameter(&"prev_tex", _prev_tex)
-		_wipe_mat.set_shader_parameter(&"vp_size", size if size.x > 10.0 else get_viewport_rect().size)
 
 
 func _begin() -> void:
@@ -185,10 +211,27 @@ func _begin() -> void:
 		_elapsed = DURATION
 		_seek(2.0)
 		return
-	# Use the razor-sharp 60fps native GLSL 5-blade obsidian fracture + ignition slit on BOTH
-	# Desktop & Web so Frame 0 matches our new TitlePosterChrome pixel-exact and Frame N lands
-	# pixel-exact on live HomeParallaxStage (zero white-snow mismatch, zero video stall).
-	_capture_poster_snapshot()
+	if not _preview and IntroFilm.supported(size):
+		var film := IntroFilm.new()
+		if film.prepare():
+			_film_player = film
+			_cta_wrap.hide()
+			_hint.hide()
+			_wash.hide()
+			film.world_ready.connect(func() -> void: progress_changed.emit(2.0, false))
+			film.finished_film.connect(func() -> void:
+				var stalled := film.was_stalled()
+				_film_player = null
+				if stalled:
+					AudioManager.set_bgm("home")
+					_elapsed = 0.0
+					_seek(0.02)
+				else:
+					_seek(2.0)
+			)
+			add_child(film)
+			return
+		film.free()
 	AudioManager.set_bgm("home")
 
 
@@ -221,7 +264,7 @@ func _process(delta: float) -> void:
 		return
 	if _film_player != null:
 		if not _film_player.has_first_frame():
-			_poster.set_state(_time, 0.0)
+			_update_poster_uniforms()
 		else:
 			_poster.hide()
 		return
@@ -229,7 +272,20 @@ func _process(delta: float) -> void:
 		_elapsed = minf(_elapsed + delta, DURATION)
 		_seek(progress_at(_elapsed))
 	else:
-		_poster.set_state(_time, 0.0)
+		_update_poster_uniforms()
+
+
+func _update_poster_uniforms() -> void:
+	if size.x > 1.0 and size.y > 1.0 and DisplayServer.get_name() != "headless":
+		var mp := get_local_mouse_position()
+		var target := Vector2(clampf((mp.x / size.x - 0.5) * 2.0, -1.0, 1.0), clampf((mp.y / size.y - 0.5) * 2.0, -1.0, 1.0))
+		_pointer = _pointer.lerp(target, 0.08)
+	_poster_mat.set_shader_parameter(&"pointer_uv", _pointer)
+	_poster_mat.set_shader_parameter(&"time_sec", _time)
+	_cta_mat.set_shader_parameter(&"time_sec", _time)
+	var hov := 1.0 if Rect2(_cta_wrap.position, _cta_wrap.size).has_point(get_local_mouse_position()) else 0.0
+	_cta_mat.set_shader_parameter(&"hover", 0.35 + 0.65 * hov)
+	_hint.modulate.a = (0.65 + 0.25 * sin(_time * 1.8)) * (1.0 - smoothstep(0.0, 0.22, _progress))
 
 
 func _seek(value: float) -> void:
@@ -238,65 +294,28 @@ func _seek(value: float) -> void:
 	mouse_filter = MOUSE_FILTER_STOP if value < HOME_READY else MOUSE_FILTER_IGNORE
 	visible = value < 2.0
 	set_process(visible and not _preview)
-
-	var use_wipe := _prev_tex != null and value > 0.0 and value < HOME_READY
-	_poster.visible = value < 1.0 and not use_wipe
-	_poster.set_state(_time, value if not use_wipe else 0.0)
-	_film.visible = value < 1.0
-
-	if use_wipe:
-		# One unbroken 5-blade obsidian fracture directly unveiling the live full-color Whale Home!
-		_wipe_rect.show()
-		_cut_fx.show()
-		_wipe_mat.set_shader_parameter(&"mode", 0.0)
-		_wipe_mat.set_shader_parameter(&"progress", clampf(value / 1.55, 0.0, 1.0))
-		_cut_fx.queue_redraw()
+	_poster.visible = value < 1.0
+	_cta_wrap.visible = value < 0.30
+	_hint.visible = value < 0.30
+	_poster.modulate.a = 1.0 - smoothstep(0.35, 0.98, value)
+	_cta_wrap.modulate.a = 1.0 - smoothstep(0.0, 0.26, value)
+	_hint.modulate.a = _cta_wrap.modulate.a
+	if value > 0.0 and value < 1.96:
+		_wash.show()
+		var w_in := smoothstep(0.18, 0.92, value)
+		var w_out := 1.0 - smoothstep(1.05, 1.94, value)
+		_wash.modulate.a = w_in * w_out
 	else:
-		_wipe_rect.hide()
-		_cut_fx.hide()
-		if value >= 2.0:
-			_prev_tex = null
-
+		_wash.hide()
+	_update_poster_uniforms()
 	if not _returning:
-		# Keep Home already colored/crisp directly behind shattering blades in live fallback mode.
-		var home_p := 2.0 if (use_wipe and not _preview) else value
+		var home_p := 2.0 if (not _preview and value >= 0.95) else value
 		progress_changed.emit(home_p, _preview)
 	if locked != blocks_home():
 		AudioManager.set_bgm(hub_bgm())
 		home_lock_changed.emit()
 
 
-func _draw_cut_fx() -> void:
-	if size.x <= 10.0 or size.y <= 10.0:
-		return
-	var u := clampf(_progress / 1.55, 0.0, 1.0)
-	var c := size * 0.5
-	var sc := minf(size.x / 1280.0, size.y / 720.0)
-	# 1. Surgical -19deg diagonal ignition laser slit across the shattering poster
-	if u < 0.42:
-		var flash := sin(clampf(u / 0.42, 0.0, 1.0) * PI)
-		var dir := Vector2(cos(-0.332), sin(-0.332))
-		var half := maxf(size.x, size.y) * 0.78
-		_cut_fx.draw_line(c - dir * half, c + dir * half, Color(0.055, 0.180, 1.0, 0.65 * flash), 8.0 * sc * flash)
-		_cut_fx.draw_line(c - dir * half, c + dir * half, Color(0.96, 0.95, 0.92, 0.95 * flash), 2.2 * sc)
-	# 2. Expanding precision astrolabe shockwave ring + brass tick
-	if u > 0.06 and u < 0.92:
-		var rt := clampf((u - 0.06) / 0.86, 0.0, 1.0)
-		var ease_r := 1.0 - pow(1.0 - rt, 3.0)
-		var rad := lerpf(90.0, maxf(size.x, size.y) * 0.62, ease_r)
-		var alpha := (1.0 - rt) * 0.72
-		_cut_fx.draw_arc(c, rad, 0.0, TAU, 72, Color(0.055, 0.180, 1.0, alpha), 2.2 * sc, true)
-		_cut_fx.draw_arc(c, rad * 0.92, -0.6 + rt * 1.4, 1.3 + rt * 1.4, 36, Color(0.96, 0.95, 0.92, alpha * 0.85), 1.4 * sc, true)
-		var node := c + Vector2(cos(-0.6 + rt * 1.4), sin(-0.6 + rt * 1.4)) * (rad * 0.92)
-		_cut_fx.draw_circle(node, 4.0 * sc, Color(0.81, 0.64, 0.33, alpha))
-	# 3. Fleeting editorial link pill in lower-left corner (opaque strip so it never collides with corner coords)
-	if u > 0.04 and u < 0.72:
-		var ba := sin(clampf((u - 0.04) / 0.68, 0.0, 1.0) * PI)
-		var pill_r := Rect2(24.0 * sc, size.y - 68.0 * sc, 376.0 * sc, 24.0 * sc)
-		_cut_fx.draw_rect(pill_r, Color(0.031, 0.047, 0.078, 0.90 * ba))
-		_cut_fx.draw_rect(Rect2(pill_r.position, Vector2(3.0 * sc, pill_r.size.y)), Color(0.055, 0.180, 1.0, ba))
-		_cut_fx.draw_string(_mono, pill_r.position + Vector2(12.0 * sc, 16.5 * sc), "00 // LINK ESTABLISHED → WHALE CITADEL", HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(10.5 * sc, 9.0, 12.0)), Color(0.957, 0.945, 0.918, ba))
-
-
 func set_insets(insets: Dictionary) -> void:
-	_poster.set_insets(insets)
+	_safe_bottom = float(maxi(0, int(insets.get("bottom", 0))))
+	_layout_cta()

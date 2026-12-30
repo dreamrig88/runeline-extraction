@@ -11,11 +11,11 @@ const FOLEY := "res://assets/dive/intro_reveal.wav"
 const SHADER_REVEAL := preload("res://ui/IntroReveal.gdshader")
 const DESIGN_SIZE := Vector2(1280.0, 720.0)
 const CORE := Vector2(0.500, 0.4854)
-const REVEAL_HOME_AT := 2.38
-const BGM_HOME_AT := 1.02
-const FADE_START := 2.48
-const FADE_END := 2.92
-const STALL_LIMIT := 0.6
+const REVEAL_HOME_AT := 2.58
+const BGM_HOME_AT := 0.90
+const FADE_START := 2.70
+const FADE_END := 3.16
+const STALL_LIMIT := 0.75
 
 var _audio: Node
 var _sound := AudioStreamPlayer.new()
