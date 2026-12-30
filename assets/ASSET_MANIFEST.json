@@ -178,15 +178,6 @@
       "assets/art/home_layers/layer_2_core.png",
       "assets/art/home_layers/layer_3_orbits.png"
     ],
-    "home_ui_cycles": [
-      "assets/art/home_ui/plate_launch_klein.png",
-      "assets/art/home_ui/plate_nav_ceramic.png",
-      "assets/art/home_ui/plate_rail_glass.png",
-      "assets/art/home_ui/sigil_star_4pt.png"
-    ],
-    "title_m19_cinema": [
-      "assets/art/title_m19/title_poster_m19.png"
-    ],
     "textures": [
       "assets/textures/snow_flow_tile.png",
       "assets/textures/snow_dissolve_mask.png",
@@ -215,10 +206,7 @@
       "assets/shaders/ui_blur_backdrop.gdshader",
       "assets/shaders/combat_flash.gdshader",
       "assets/shaders/tech_ui_panel.gdshader",
-      "assets/shaders/editorial_cut_wipe.gdshader",
-      "assets/shaders/title_logo_platinum.gdshader",
-      "assets/shaders/title_zs_live.gdshader",
-      "assets/shaders/home_glass_plaque.gdshader"
+      "assets/shaders/editorial_cut_wipe.gdshader"
     ],
     "cards": [
       "assets/cards/card_back.png",

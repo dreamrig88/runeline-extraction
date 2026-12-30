@@ -168,7 +168,6 @@ static func format_launch_copy(snap: Dictionary, stages_doc: Dictionary = {}) ->
 func _init() -> void:
 	name = "StageHubWidget"
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	HomeLandmark.add_glass_plate(self, HomeLandmark.PLATE_RAIL, Color(1.0, 1.0, 1.0, 0.92), 0.0)
 	draw.connect(_draw_backdrop)
 	_row.add_theme_constant_override("separation", 10)
 	add_child(_row)
@@ -268,8 +267,13 @@ func _set_scan(v: float) -> void:
 
 func _draw_backdrop() -> void:
 	if size.x <= 2.0 or size.y <= 2.0: return
-	# Razor 1px bottom architectural hairline over real Blender quartz plate (zero muddy draw_mist ovals!)
+	# Frosted snow mist backing matching HomeScreen left/right editorial rails.
+	HomeLandmark.draw_mist(self, Rect2(-32.0, -8.0, size.x + 64.0, size.y + 16.0), 0.86)
+	HomeLandmark.draw_mist(self, Rect2(-12.0, -2.0, size.x + 24.0, size.y + 4.0), 0.72)
+	# Razor 1px bottom architectural hairline + vertical end registration ticks.
 	draw_line(Vector2(0.0, size.y - 0.5), Vector2(size.x, size.y - 0.5), Color(H_INK, 0.24), 1.0)
+	draw_line(Vector2(0.5, size.y - 4.0), Vector2(0.5, size.y), Color(H_INK, 0.36), 1.0)
+	draw_line(Vector2(size.x - 0.5, size.y - 4.0), Vector2(size.x - 0.5, size.y), Color(H_INK, 0.36), 1.0)
 	# Ten-segment act tick ruler aligned beneath progress telemetry (wider break S05/S06).
 	var w := _progress_lbl.size.x
 	var ink := H_GOLD if endless_btn and endless_btn.visible else H_BLUE

@@ -97,11 +97,27 @@ func _init_rail_styles() -> void:
 func _strip(panel: PanelContainer, veil_alpha: float) -> HBoxContainer:
 	add_child(panel)
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	HomeLandmark.add_glass_plate(panel, HomeLandmark.PLATE_RAIL, Color(1.0, 1.0, 1.0, clampf(maxf(0.84, veil_alpha), 0.0, 0.96)), 0.0)
+	panel.draw.connect(_draw_rail.bind(panel, veil_alpha))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)
 	panel.add_child(row)
 	return row
+
+func _draw_rail(panel: PanelContainer, veil_alpha: float) -> void:
+	var w := panel.size.x
+	var h := panel.size.y
+	if w <= 2.0 or h <= 2.0:
+		return
+	if (_ultrawide or _portrait) and panel == _left:
+		panel.draw_rect(Rect2(Vector2.ZERO, panel.size), Color(HomeLandmark.FROST, 0.90))
+	else:
+		var mist_alpha := maxf(veil_alpha, 0.56 if _portrait else veil_alpha)
+		HomeLandmark.draw_mist(panel, Rect2(-32.0, -8.0, w + 64.0, h + 16.0), mist_alpha)
+		if mist_alpha >= 0.70:
+			HomeLandmark.draw_mist(panel, Rect2(-12.0, -2.0, w + 24.0, h + 4.0), mist_alpha * 0.85)
+	panel.draw_line(Vector2(0.0, h - 0.5), Vector2(w, h - 0.5), Color(INK, 0.24), 1.0)
+	panel.draw_line(Vector2(0.5, h - 4.0), Vector2(0.5, h), Color(INK, 0.36), 1.0)
+	panel.draw_line(Vector2(w - 0.5, h - 4.0), Vector2(w - 0.5, h), Color(INK, 0.36), 1.0)
 
 func _utility(row: HBoxContainer, button: Button, title: String, width: int) -> void:
 	if row.get_child_count():
@@ -177,10 +193,10 @@ func _build_signature() -> void:
 
 func _draw_signature_mist() -> void:
 	var w := maxf(_emblem.size.x, stats.size.x)
-	var h := stats.position.y + 22.0
+	var h := stats.position.y + 20.0
 	var base_x := _emblem.position.x if _portrait else 0.0
-	_signature.draw_rect(Rect2(base_x - 8.0, -4.0, w + 18.0, h + 10.0), Color(HomeLandmark.FROST, 0.82))
-	_signature.draw_line(Vector2(base_x - 8.0, -4.0), Vector2(base_x + w + 10.0, -4.0), Color(INK, 0.16), 1.0)
+	HomeLandmark.draw_mist(_signature, Rect2(base_x - 44.0, -14.0, w + 96.0, h + 44.0), 0.86)
+	HomeLandmark.draw_mist(_signature, Rect2(stats.position.x - 24.0, stats.position.y - 10.0, stats.size.x + 56.0, 36.0), 0.78)
 
 func set_insets(insets: Dictionary) -> void:
 	_safe_start = Vector2(float(insets.get("left", 0)), float(insets.get("top", 0)))
@@ -376,11 +392,47 @@ func _process(delta: float) -> void:
 		_air.queue_redraw()
 
 func _draw_air() -> void:
-	# Pure Blender/locked-art centerpiece — no procedural draw_arc rings or fake code circles!
+	var center := stage.get_core_center()
+	var radius := 158.0 * stage.get_hero_scale() * stage.get_core_scale()
+	for i in 36:
+		var depth := float(i % 3 + 1) / 3.0
+		var uv := Vector2(fposmod(0.618 * i + _time * depth * 0.014 + 0.02 * sin(i + _time * 0.5), 1.0),
+			fposmod(i * 0.411 + _time * (0.005 + depth * 0.020), 1.0))
+		var r := 0.40 + depth * 1.15
+		var pulse := 0.72 + 0.28 * sin(_time * 1.6 + i)
+		_air.draw_circle(uv * size, r * 1.4, Color(0.18, 0.30, 0.62, 0.14 * pulse), true, -1, true)
+		_air.draw_circle(uv * size, r, Color(Color.WHITE, 0.85 * pulse), true, -1, true)
+	if not _portrait:
+		var sc := stage.get_hero_scale() * stage.get_core_scale()
+		for corner: Vector3 in [Vector3(-396.0, -134.0, 1.0), Vector3(380.0, 182.0, -1.0)]:
+			var p := center + Vector2(corner.x, corner.y) * sc
+			var d := corner.z * 22.0
+			_air.draw_line(p, p + Vector2(d, 0.0), Color(INK, 0.22), 1.0)
+			_air.draw_line(p, p + Vector2(0.0, d), Color(INK, 0.22), 1.0)
+			_air.draw_line(p + Vector2(-4.0, 0.0), p + Vector2(4.0, 0.0), Color(INK, 0.30), 1.0)
+			_air.draw_line(p + Vector2(0.0, -4.0), p + Vector2(0.0, 4.0), Color(INK, 0.30), 1.0)
+	var orbit := radius * 1.12
+	for i in 2:
+		var angle := 0.72 + PI * i - _time * 0.085
+		var node := center + Vector2.from_angle(angle) * orbit
+		_air.draw_arc(center, orbit, angle, angle + 2.55, 96, Color("35477838"), 1.0, true)
+		_air.draw_arc(center, orbit - 1.0, angle, angle + 0.62, 32, Color("e1efff78"), 1.0, true)
+		_air.draw_circle(node, 2.0, Color(BLUE, 0.55), true, -1, true)
+	for i in 4:
+		var start := _time * 0.042 + i * PI * 0.5
+		_air.draw_arc(center, radius, start, start + 1.24, 54, Color(BLUE, 0.18), 1.0, true)
+		for j in 5:
+			var axis := Vector2.from_angle(start + j * 0.045)
+			var pulse := 0.36 + 0.22 * sin(_time * 1.6 - j * 0.42)
+			_air.draw_line(center + axis * (radius + 2.0), center + axis * (radius + (8.0 if j == 0 else 4.0)),
+				Color(BLUE, pulse), 1.0, true)
 	_guide.layout(stage, workshop, _portrait)
 	var sig_right := _signature.position.x + maxf(_emblem.size.x, minf(stats.size.x, 300.0)) + 16.0
 	var seal := Vector2(sig_right, launch.origin.y + launch.size.y)
 	_guide.draw(_air, _landmarks, seal, _time)
+	if _status.visible and _status.modulate.a > 0.01:
+		var sr := Rect2(_status.position + Vector2(-18.0, -6.0), _status.size + Vector2(36.0, 12.0))
+		HomeLandmark.draw_mist(_air, sr, 0.68 * _status.modulate.a)
 
 func refresh_campaign(snap: Dictionary, stages_doc: Dictionary = {}) -> void:
 	var copy := stage_hub.refresh(snap, stages_doc)

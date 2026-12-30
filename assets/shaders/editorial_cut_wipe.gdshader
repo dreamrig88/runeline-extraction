@@ -40,10 +40,12 @@ void fragment() {
 	float sweep = mode < 0.5 ? mix(-1.15, 1.35, e) : mix(-1.15, 1.35, e);
 	float dist = (dir * rot_x + tear) - sweep;
 
-	// Halftone screen along fracture lip (razor-fine editorial Risograph dots)
-	vec2 ht_uv = uv * (vp_size / 5.5);
+	// Halftone screen along fracture lip
+	vec2 ht_uv = uv * (vp_size / 7.5);
 	float ht_dot = length(fract(ht_uv) - 0.5);
-	float glow_zone = 1.0 - smoothstep(0.0, 0.085, abs(dist));
+	float lip_mask = smoothstep(0.0, 0.12, abs(dist)) * (1.0 - smoothstep(0.0, 0.12, abs(dist)));
+	float edge_zone = 1.0 - smoothstep(0.0, 0.032, abs(dist));
+	float glow_zone = 1.0 - smoothstep(0.0, 0.11, abs(dist));
 
 	if (mode < 0.5) {
 		// OUT: Prev screenshot fractures & flies off with RGB chromatic aberration
@@ -59,14 +61,14 @@ void fragment() {
 		col.r = texture(prev_tex, clamp(suv + vec2(ca, 0.0), 0.0, 1.0)).r;
 		col.g = texture(prev_tex, clamp(suv, 0.0, 1.0)).g;
 		col.b = texture(prev_tex, clamp(suv - vec2(ca, 0.0), 0.0, 1.0)).b;
-		// Halftone ink fringe burning tightly inside lip
-		float ht = step(ht_dot, (1.0 - smoothstep(0.0, 0.048, dist)) * 0.46) * visible_m;
-		col = mix(col, accent_col.rgb, ht * 0.76 * smoothstep(0.02, 0.25, progress));
+		// Halftone ink fringe burning inside lip
+		float ht = step(ht_dot, (1.0 - smoothstep(0.0, 0.085, dist)) * 0.55) * visible_m;
+		col = mix(col, accent_col.rgb, ht * 0.72 * smoothstep(0.02, 0.25, progress));
 		// Razor bone-white & accent leading blade edge
 		float a = visible_m;
 		vec3 out_col = col;
-		float core_line = 1.0 - smoothstep(0.0, 0.009, abs(dist));
-		float blade_line = 1.0 - smoothstep(0.006, 0.026, abs(dist));
+		float core_line = 1.0 - smoothstep(0.0, 0.014, abs(dist));
+		float blade_line = 1.0 - smoothstep(0.010, 0.036, abs(dist));
 		out_col = mix(out_col, accent_col.rgb * 1.15, blade_line * 0.92);
 		out_col = mix(out_col, edge_col.rgb, core_line * 0.95);
 		a = max(a, max(blade_line * 0.96, core_line));
@@ -81,10 +83,10 @@ void fragment() {
 		float grain = (ink_n - 0.5) * 0.08;
 		base += vec3(grain * 0.6, grain * 0.7, grain);
 		// Halftone edge burning strictly along the retreating fracture lip
-		float ht = step(ht_dot, (1.0 - smoothstep(0.0, 0.052, dist)) * 0.46) * covered;
-		base = mix(base, accent_col.rgb * 0.85, ht * 0.58);
-		float core_line = 1.0 - smoothstep(0.0, 0.009, abs(dist));
-		float blade_line = 1.0 - smoothstep(0.006, 0.026, abs(dist));
+		float ht = step(ht_dot, (1.0 - smoothstep(0.0, 0.09, dist)) * 0.52) * covered;
+		base = mix(base, accent_col.rgb * 0.85, ht * 0.55);
+		float core_line = 1.0 - smoothstep(0.0, 0.012, abs(dist));
+		float blade_line = 1.0 - smoothstep(0.008, 0.034, abs(dist));
 		vec3 out_col = mix(base, accent_col.rgb * 1.2, blade_line * 0.88);
 		out_col = mix(out_col, edge_col.rgb, core_line * 0.95);
 		float a = max(covered * (1.0 - smoothstep(0.86, 1.0, progress)), max(blade_line * 0.95, core_line));

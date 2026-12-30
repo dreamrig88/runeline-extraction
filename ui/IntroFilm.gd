@@ -11,11 +11,11 @@ const FOLEY := "res://assets/dive/intro_reveal.wav"
 const SHADER_REVEAL := preload("res://ui/IntroReveal.gdshader")
 const DESIGN_SIZE := Vector2(1280.0, 720.0)
 const CORE := Vector2(0.500, 0.4854)
-const REVEAL_HOME_AT := 2.58
-const BGM_HOME_AT := 0.90
-const FADE_START := 2.70
-const FADE_END := 3.16
-const STALL_LIMIT := 0.75
+const REVEAL_HOME_AT := 2.38
+const BGM_HOME_AT := 1.02
+const FADE_START := 2.48
+const FADE_END := 2.92
+const STALL_LIMIT := 0.6
 
 var _audio: Node
 var _sound := AudioStreamPlayer.new()
@@ -36,24 +36,17 @@ static func supported(view: Vector2) -> bool:
 		return false
 	if OS.get_name() == "Web":
 		var r := view.aspect()
-		return r >= 1.25 and r <= 2.40 and ResourceLoader.exists(FILM)
+		return r >= 1.25 and r <= 2.40 and ResourceLoader.exists(FILM) and ResourceLoader.exists(FOLEY)
 	return OS.get_name() == "Windows" and DisplayServer.get_name() != "headless" \
 		and absf(view.aspect() - 16.0 / 9.0) < 0.12 \
-		and ResourceLoader.exists(FILM)
+		and ResourceLoader.exists(FILM) and ResourceLoader.exists(FOLEY)
 
 
 func prepare() -> bool:
 	add_child(_sound)
 	stream = load(FILM) as VideoStream
-	if ResourceLoader.exists(FOLEY):
-		_sound.stream = load(FOLEY) as AudioStream
-	else:
-		_sound.stream = null
-	return stream != null
-
-
-func was_stalled() -> bool:
-	return _stalled
+	_sound.stream = load(FOLEY) as AudioStream
+	return stream != null and _sound.stream != null
 
 
 func _ready() -> void:
@@ -69,7 +62,7 @@ func _ready() -> void:
 	_sound.volume_db = -5.0
 	finished.connect(_release)
 	play()
-	if _audio != null and not bool(_audio.get(&"muted")) and _sound.stream != null:
+	if _audio != null and not bool(_audio.get(&"muted")):
 		_sound.play()
 
 
