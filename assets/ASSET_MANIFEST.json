@@ -128,6 +128,17 @@
     }
   ],
   "active_assets": {
+    "tide_native": [
+      "assets/art/tide_cover.png",
+      "assets/art/tide_home.png",
+      "assets/art/tide_seal.png",
+      "assets/art/tide_tall.png",
+      "assets/dive/tide_tall.ogv",
+      "assets/dive/tide_return.ogv",
+      "assets/dive/tide.ogv",
+      "assets/dive/tide.wav",
+      "assets/shaders/tide_light.gdshader"
+    ],
     "campaign_chart": [
       "assets/art/bathymetry.png",
       "assets/art/waypoints.png"
